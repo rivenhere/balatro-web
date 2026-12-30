@@ -80,7 +80,7 @@
 
   // 给运行时的 IndexedDB 数据库加前缀，避免与其他应用混用。
   // 语言中立前缀：游戏已支持六语切换，早期 _zh_ 后缀只是汉化期遗留，不再代表语言。
-  var GAME_VER = '1140826c60';
+  var GAME_VER = 'c862668ede';
   var PREFIX = 'Balatro_1.0.1o_';
   var originalOpen = indexedDB.open.bind(indexedDB);
   var originalDeleteDatabase = indexedDB.deleteDatabase.bind(indexedDB);

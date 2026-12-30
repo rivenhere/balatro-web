@@ -6,4 +6,5 @@ Dockerfile
 compose.yaml
 data
 test
+tools
 node_modules

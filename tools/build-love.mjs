@@ -1,0 +1,621 @@
+#!/usr/bin/env bun
+/**
+ * 从「网页移植版」Balatro 的 game.love 构建本项目使用的 public/game/game.love。
+ *
+ * 用法：
+ *   bun run build:love -- <base-game.love> [--out <path>] [--no-split]
+ *
+ * 仓库不包含游戏本体。base 需要是带 web_patches.lua 网页桥的移植版 game.love
+ * （例如用 W0W53R/web-balatro 从正版游戏构建出的移植版）。脚本只打本项目必要的
+ * web 补丁，不改动其它内容；base 本身是否带有原版全部功能不影响构建。
+ *
+ * 必要的补丁：排行榜/进度上报字段（slot/profile_name/all_unlocked）、存档落盘通知（fs-dirty）、
+ * 语言桥（lang）、主菜单排行榜入口、隐藏「视频」设置页签。不改任何外链。
+ *
+ * 构建完成后会：
+ *   - 写出 game.love，并按两半切成 game.love.part1 / game.love.part2（与 run.js 分片回退一致）
+ *   - 把 public/js/run.js 里的 GAME_VER 更新为产物 SHA-256 前 10 位
+ */
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DEFAULT_OUT = path.join(ROOT, 'public', 'game', 'game.love');
+const RUN_JS = path.join(ROOT, 'public', 'js', 'run.js');
+// 本脚本打过补丁的标记（写在 web_patches.lua 末尾），用于拒绝重复构建已打过补丁的包
+const PATCH_MARKER = '-- [balatro-web]';
+
+// 主菜单排行榜按钮（b_web_leaderboard）各语言文案
+const LEADERBOARD_LABEL = {
+  'en-us': 'LEADERBOARD', 'zh_CN': '排行榜', 'zh_TW': '排行榜',
+  'de': 'RANGLISTE', 'es_ES': 'CLASIFICACIÓN', 'es_419': 'CLASIFICACIÓN',
+  'fr': 'CLASSEMENT', 'id': 'PERINGKAT', 'it': 'CLASSIFICA',
+  'ja': 'ランキング', 'ko': '순위표', 'nl': 'RANGLIJST',
+  'pl': 'RANKING', 'pt_BR': 'CLASSIFICAÇÃO', 'ru': 'РЕЙТИНГ',
+};
+
+// ---------------------------------------------------------------------------
+// 参数
+// ---------------------------------------------------------------------------
+function parseArgs(argv) {
+  const args = { base: null, out: DEFAULT_OUT, split: true, help: false };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--help' || a === '-h') args.help = true;
+    else if (a === '--no-split') args.split = false;
+    else if (a === '--out') args.out = path.resolve(argv[++i] ?? '');
+    else if (a.startsWith('--out=')) args.out = path.resolve(a.slice(6));
+    else if (a.startsWith('-')) throw new Error(`未知参数：${a}`);
+    else if (!args.base) args.base = path.resolve(a);
+    else throw new Error(`多余参数：${a}`);
+  }
+  return args;
+}
+
+const USAGE = `用法：bun run build:love -- <base-game.love> [选项]
+
+base 为带 web_patches.lua 网页桥的移植版 game.love（如用 W0W53R/web-balatro 构建）。
+脚本只打本项目必要的 web 补丁，不改动其它内容。
+
+选项：
+  --out <path>       输出路径（默认 public/game/game.love）
+  --no-split         不生成 game.love.part1 / game.love.part2
+  -h, --help         显示帮助`;
+
+// ---------------------------------------------------------------------------
+// 极简 ZIP 读写（保留条目顺序与元数据，未改动的条目直接复用原压缩数据）
+// ---------------------------------------------------------------------------
+const CRC_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+
+function crc32(buf) {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function readZip(buf) {
+  let eocd = -1;
+  const min = Math.max(0, buf.length - 22 - 0xffff);
+  for (let i = buf.length - 22; i >= min; i--) {
+    if (buf.readUInt32LE(i) === 0x06054b50) {
+      eocd = i;
+      break;
+    }
+  }
+  if (eocd < 0) throw new Error('输入文件不是有效的 ZIP / game.love');
+  const total = buf.readUInt16LE(eocd + 10);
+  const cdOffset = buf.readUInt32LE(eocd + 16);
+  const entries = [];
+  let p = cdOffset;
+  for (let n = 0; n < total; n++) {
+    if (buf.readUInt32LE(p) !== 0x02014b50) throw new Error('ZIP 中央目录损坏');
+    const madeBy = buf.readUInt16LE(p + 4);
+    const needed = buf.readUInt16LE(p + 6);
+    const flags = buf.readUInt16LE(p + 8);
+    const method = buf.readUInt16LE(p + 10);
+    const time = buf.readUInt16LE(p + 12);
+    const date = buf.readUInt16LE(p + 14);
+    const crc = buf.readUInt32LE(p + 16);
+    const csize = buf.readUInt32LE(p + 20);
+    const usize = buf.readUInt32LE(p + 24);
+    const fnLen = buf.readUInt16LE(p + 28);
+    const extraLen = buf.readUInt16LE(p + 30);
+    const commentLen = buf.readUInt16LE(p + 32);
+    const intAttr = buf.readUInt16LE(p + 36);
+    const extAttr = buf.readUInt32LE(p + 38);
+    const lho = buf.readUInt32LE(p + 42);
+    const name = buf.toString('utf8', p + 46, p + 46 + fnLen);
+    const extra = Buffer.from(buf.subarray(p + 46 + fnLen, p + 46 + fnLen + extraLen));
+    const comment = Buffer.from(buf.subarray(p + 46 + fnLen + extraLen, p + 46 + fnLen + extraLen + commentLen));
+
+    if (buf.readUInt32LE(lho) !== 0x04034b50) throw new Error(`ZIP 本地头损坏：${name}`);
+    const lfnLen = buf.readUInt16LE(lho + 26);
+    const lexLen = buf.readUInt16LE(lho + 28);
+    const localExtra = Buffer.from(buf.subarray(lho + 30 + lfnLen, lho + 30 + lfnLen + lexLen));
+    const dataStart = lho + 30 + lfnLen + lexLen;
+
+    entries.push({
+      name, madeBy, needed, flags, method, time, date, crc, csize, usize,
+      intAttr, extAttr, extra, comment, localExtra,
+      comp: Buffer.from(buf.subarray(dataStart, dataStart + csize)),
+    });
+    p += 46 + fnLen + extraLen + commentLen;
+  }
+  return entries;
+}
+
+function readEntry(entry) {
+  if (entry.data) return entry.data;
+  if (entry.method === 0) return entry.comp;
+  if (entry.method === 8) return inflateRawSync(entry.comp);
+  throw new Error(`不支持的 ZIP 压缩方式 ${entry.method}：${entry.name}`);
+}
+
+function writeZip(entries) {
+  const chunks = [];
+  const central = [];
+  let offset = 0;
+  for (const e of entries) {
+    let comp = e.comp;
+    let crc = e.crc;
+    let usize = e.usize;
+    if (!comp) {
+      const data = e.data;
+      comp = e.method === 0 ? data : deflateRawSync(data);
+      crc = crc32(data);
+      usize = data.length;
+    }
+    const nameBuf = Buffer.from(e.name, 'utf8');
+    const localExtra = e.localExtra ?? e.extra ?? Buffer.alloc(0);
+    const extra = e.extra ?? Buffer.alloc(0);
+    const comment = e.comment ?? Buffer.alloc(0);
+    const flags = (e.flags ?? 0) & ~0x8;
+
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(e.needed ?? 20, 4);
+    local.writeUInt16LE(flags, 6);
+    local.writeUInt16LE(e.method, 8);
+    local.writeUInt16LE(e.time, 10);
+    local.writeUInt16LE(e.date, 12);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(comp.length, 18);
+    local.writeUInt32LE(usize, 22);
+    local.writeUInt16LE(nameBuf.length, 26);
+    local.writeUInt16LE(localExtra.length, 28);
+    chunks.push(local, nameBuf, localExtra, comp);
+
+    const cen = Buffer.alloc(46);
+    cen.writeUInt32LE(0x02014b50, 0);
+    cen.writeUInt16LE(e.madeBy ?? 0x0014, 4);
+    cen.writeUInt16LE(e.needed ?? 20, 6);
+    cen.writeUInt16LE(flags, 8);
+    cen.writeUInt16LE(e.method, 10);
+    cen.writeUInt16LE(e.time, 12);
+    cen.writeUInt16LE(e.date, 14);
+    cen.writeUInt32LE(crc, 16);
+    cen.writeUInt32LE(comp.length, 20);
+    cen.writeUInt32LE(usize, 24);
+    cen.writeUInt16LE(nameBuf.length, 28);
+    cen.writeUInt16LE(extra.length, 30);
+    cen.writeUInt16LE(comment.length, 32);
+    cen.writeUInt16LE(0, 34);
+    cen.writeUInt16LE(e.intAttr ?? 0, 36);
+    cen.writeUInt32LE(e.extAttr ?? 0, 38);
+    cen.writeUInt32LE(offset, 42);
+    central.push(cen, nameBuf, extra, comment);
+
+    offset += 30 + nameBuf.length + localExtra.length + comp.length;
+  }
+  const cd = Buffer.concat(central);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(entries.length, 8);
+  eocd.writeUInt16LE(entries.length, 10);
+  eocd.writeUInt32LE(cd.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+  return Buffer.concat([...chunks, cd, eocd]);
+}
+
+// ---------------------------------------------------------------------------
+// 文本补丁
+// ---------------------------------------------------------------------------
+function replaceOnce(text, oldStr, newStr, label) {
+  const count = text.split(oldStr).length - 1;
+  if (count !== 1) throw new Error(`${label}：期望匹配 1 次，实际 ${count} 次`);
+  return text.replace(oldStr, () => newStr);
+}
+
+function patchGlobals(files) {
+  const oldStr = '    self.F_VIDEO_SETTINGS = true            --Let the player change their video settings';
+  if (!files['globals.lua'].includes(oldStr)) return false;
+  files['globals.lua'] = replaceOnce(
+    files['globals.lua'],
+    oldStr,
+    '    self.F_VIDEO_SETTINGS = false           --web 移植：隐藏「视频」设置页签（网页版全屏/窗口模式不可用）',
+    'globals.lua',
+  );
+  return true;
+}
+
+function patchWebPatches(files) {
+  let s = files['web_patches.lua'];
+
+  // 1) 通知页面侧当前 UI 语言（语言钩子 + 打开排行榜时同步一次）
+  s = replaceOnce(
+    s,
+    'local function web_hook_game()\n    web_hook_controller()\n    web_hook_paste_buttons()\nend',
+    'local web_last_lang = nil\n'
+    + 'local function web_hook_lang()\n'
+    + '    if not (G and G.SETTINGS) then return end\n'
+    + '    local cur = G.SETTINGS.language\n'
+    + '    if cur and cur ~= web_last_lang then\n'
+    + '        -- only mark as seen when the bridge is live, so a missed notify is retried\n'
+    + "        if web_bridge('lang', cur) then web_last_lang = cur end\n"
+    + '    end\n'
+    + 'end\n\n'
+    + 'local function web_hook_game()\n    web_hook_controller()\n    web_hook_paste_buttons()\n    web_hook_lang()\nend',
+    'web_patches.lua (lang hook)',
+  );
+  s = replaceOnce(
+    s,
+    "    love.system.openURL('web-balatro:leaderboard:')\nend",
+    "    love.system.openURL('web-balatro:lang:' .. web_urlencode(tostring(G and G.SETTINGS and G.SETTINGS.language or 'zh_CN')))\n"
+    + "    love.system.openURL('web-balatro:leaderboard:')\nend",
+    'web_patches.lua (leaderboard lang)',
+  );
+
+  // 2) 成绩 / 进度上报附带 slot、profile_name、all_unlocked
+  s = replaceOnce(
+    s,
+    `        local payload = string.format(
+            '{"name":"","score":%.0f,"ante":%d,"dollars":%d,"rounds":%d,"deck":"%s","win":%s,"date":"%s"}',
+            score, math.floor(ante), math.floor(dollars), math.floor(rounds),
+            web_json_escape(deck), tostring(win == true), os.date('!%Y-%m-%dT%H:%M:%SZ'))`,
+    `        local prof = G.PROFILES and G.PROFILES[G.SETTINGS.profile]
+        local slot = math.floor(tonumber(G.SETTINGS and G.SETTINGS.profile or 1) or 1)
+        local payload = string.format(
+            '{"name":"","score":%.0f,"ante":%d,"dollars":%d,"rounds":%d,"deck":"%s","win":%s,"date":"%s",' ..
+            '"slot":%d,"profile_name":"%s","all_unlocked":%s}',
+            score, math.floor(ante), math.floor(dollars), math.floor(rounds),
+            web_json_escape(deck), tostring(win == true), os.date('!%Y-%m-%dT%H:%M:%SZ'),
+            slot, web_json_escape(tostring(prof and prof.name or '')),
+            tostring((prof and prof.all_unlocked) == true))`,
+    'web_patches.lua (score payload)',
+  );
+  s = replaceOnce(
+    s,
+    `                '"jokers":[%s]}',`,
+    `                '"jokers":[%s],"slot":%d,"profile_name":"%s","all_unlocked":%s}',`,
+    'web_patches.lua (snapshot format)',
+  );
+  s = replaceOnce(
+    s,
+    `                web_rat(pr.discovered), web_rat(pr.challenges), web_rat(pr.joker_stickers), web_rat(pr.deck_stakes),
+                table.concat(jarr, ','))`,
+    `                web_rat(pr.discovered), web_rat(pr.challenges), web_rat(pr.joker_stickers), web_rat(pr.deck_stakes),
+                table.concat(jarr, ','),
+                math.floor(tonumber(G.SETTINGS and G.SETTINGS.profile or 1) or 1),
+                web_json_escape(tostring(prof.name or '')),
+                tostring(prof.all_unlocked == true))`,
+    'web_patches.lua (snapshot args)',
+  );
+  s = s.replace(/\s*$/, '\n') + PATCH_MARKER + ' 排行榜/进度上报字段、语言桥\n';
+  files['web_patches.lua'] = s;
+}
+
+// 只有剪贴板/输入桥的移植版（W0W53R/web-balatro）的 web_patches.lua 没有排行榜/进度上报与
+// 存档落盘通知；这里追加一段本项目需要的钩子（成绩/进度上报、fs-dirty、语言桥）。
+const WEB_EXTRA_LUA = String.raw`-- [balatro-web] 本项目追加：排行榜/进度上报、存档落盘通知、语言桥
+local function web_extra_json_escape(s)
+    s = tostring(s or '')
+    s = s:gsub('\\', '\\\\'):gsub('"', '\\"'):gsub('\n', ' '):gsub('\r', '')
+    return s
+end
+
+local function web_extra_urlencode(s)
+    return (tostring(s or ''):gsub('[^%w%-_%.~]', function(ch)
+        return string.format('%%%02X', string.byte(ch))
+    end))
+end
+
+local function web_extra_rat(t)
+    t = t or {}
+    return string.format('{"h":%d,"o":%d}', tonumber(t.tally) or 0, tonumber(t.of) or 0)
+end
+
+function web_submit_score(win)
+    local ok, err = pcall(function()
+        local game = G.GAME
+        if not game then return end
+        local ante = tonumber(game.round_resets and game.round_resets.ante or 1) or 1
+        local dollars = tonumber(game.dollars or 0) or 0
+        local rounds = tonumber(game.round or 0) or 0
+        -- 最终分数 = 整局累计筹码（对局中左侧分数显示），终局值可达 1e30 级浮点
+        local score = tonumber(game.chips or 0) or 0
+        local deck = '红牌组'
+        if game.selected_back and game.selected_back.effect and game.selected_back.effect.center then
+            local c = game.selected_back.effect.center
+            deck = c.loc_name or c.name or deck
+        end
+        local prof = G.PROFILES and G.PROFILES[G.SETTINGS.profile]
+        local slot = math.floor(tonumber(G.SETTINGS and G.SETTINGS.profile or 1) or 1)
+        local payload = string.format(
+            '{"name":"","score":%.0f,"ante":%d,"dollars":%d,"rounds":%d,"deck":"%s","win":%s,"date":"%s",' ..
+            '"slot":%d,"profile_name":"%s","all_unlocked":%s}',
+            score, math.floor(ante), math.floor(dollars), math.floor(rounds),
+            web_extra_json_escape(deck), tostring(win == true), os.date('!%Y-%m-%dT%H:%M:%SZ'),
+            slot, web_extra_json_escape(tostring(prof and prof.name or '')),
+            tostring((prof and prof.all_unlocked) == true))
+        love.system.openURL('web-balatro:score-submit:' .. web_extra_urlencode(payload))
+    end)
+    if not ok then print('[web] submit score failed:', tostring(err)) end
+end
+
+function web_leaderboard_open()
+    local ok, err = pcall(function()
+        local prof = G.PROFILES and G.PROFILES[G.SETTINGS.profile]
+        if prof then
+            local cs = prof.career_stats or {}
+            local hs = prof.high_scores or {}
+            local pr = prof.progress or {}
+            local function num(t, k) return tonumber(t and t[k] or 0) or 0 end
+            local jlist = {}
+            for key, u in pairs(prof.joker_usage or {}) do
+                local disp = key
+                local c = G.P_CENTERS[key]
+                if c then
+                    disp = c.name or key
+                    local dset = c.set or 'Joker'
+                    local ld = G.localization and G.localization.descriptions and G.localization.descriptions[dset]
+                    if ld and ld[key] and ld[key].name then
+                        local dn = ld[key].name
+                        disp = (type(dn) == 'table') and table.concat(dn, ' ') or dn
+                    end
+                end
+                local w, l = 0, 0
+                if type(u.wins) == 'table' then for _, n in pairs(u.wins) do w = w + (tonumber(n) or 0) end end
+                if type(u.losses) == 'table' then for _, n in pairs(u.losses) do l = l + (tonumber(n) or 0) end end
+                jlist[#jlist + 1] = { n = disp, c = tonumber(u.count) or 0, w = w, l = l }
+            end
+            table.sort(jlist, function(a, b) return a.c > b.c end)
+            if #jlist > 40 then
+                for i = #jlist, 41, -1 do jlist[i] = nil end
+            end
+            local jarr = {}
+            for _, j in ipairs(jlist) do
+                jarr[#jarr + 1] = string.format('{"n":"%s","c":%d,"w":%d,"l":%d}',
+                    web_extra_json_escape(j.n), j.c, j.w, j.l)
+            end
+            local slot = math.floor(tonumber(G.SETTINGS and G.SETTINGS.profile or 1) or 1)
+            local payload = string.format(
+                '{"name":"","career":{"wins":%d,"losses":%d,"rounds":%d,"hands":%d,"dollars":%d,' ..
+                '"cards_played":%d,"discarded":%d,"shop_spent":%d,"rerolls":%d,"face_cards":%d},' ..
+                '"best":{"hand":%d,"ante":%d,"round":%d,"money":%d,"streak":%d},' ..
+                '"progress":{"discovered":%s,"challenges":%s,"joker_stickers":%s,"deck_stakes":%s},' ..
+                '"jokers":[%s],"slot":%d,"profile_name":"%s","all_unlocked":%s}',
+                num(cs, 'c_wins'), num(cs, 'c_losses'), num(cs, 'c_rounds'), num(cs, 'c_hands_played'),
+                num(cs, 'c_dollars_earned'), num(cs, 'c_cards_played'), num(cs, 'c_cards_discarded'),
+                num(cs, 'c_shop_dollars_spent'), num(cs, 'c_shop_rerolls'), num(cs, 'c_face_cards_played'),
+                num(hs.hand, 'amt'), num(hs.furthest_ante, 'amt'), num(hs.furthest_round, 'amt'),
+                num(hs.most_money, 'amt'), num(hs.win_streak, 'amt'),
+                web_extra_rat(pr.discovered), web_extra_rat(pr.challenges), web_extra_rat(pr.joker_stickers), web_extra_rat(pr.deck_stakes),
+                table.concat(jarr, ','),
+                slot, web_extra_json_escape(tostring(prof.name or '')),
+                tostring(prof.all_unlocked == true))
+            love.system.openURL('web-balatro:lb-sync:' .. web_extra_urlencode(payload))
+        end
+    end)
+    if not ok then print('[web] lb sync failed:', tostring(err)) end
+    love.system.openURL('web-balatro:leaderboard:')
+end
+
+-- 存档落盘：每写/删一个存档文件就通知页面（save_sync / server_sync 据此落盘与同步）
+for _, _name in ipairs({'write', 'append', 'remove'}) do
+    local _fs_fn = love.filesystem[_name]
+    love.filesystem[_name] = function(path, ...)
+        local _ret, _err = _fs_fn(path, ...)
+        if _ret then love.system.openURL('web-balatro:fs-dirty:' .. tostring(path)) end
+        return _ret, _err
+    end
+end
+
+-- 语言桥：游戏内语言变化时通知页面，DOM 弹窗文案跟随切换
+local web_extra_last_lang = nil
+local function web_hook_lang_extra()
+    if not (G and G.SETTINGS) then return end
+    local cur = G.SETTINGS.language
+    if cur and cur ~= web_extra_last_lang then
+        -- only mark as seen when the bridge is live, so a missed notify is retried
+        if web_bridge('lang', cur) then web_extra_last_lang = cur end
+    end
+end
+
+for _, _h in ipairs({'keypressed', 'mousepressed', 'touchpressed'}) do
+    local _orig = love.handlers[_h]
+    love.handlers[_h] = function(...)
+        web_hook_lang_extra()
+        return _orig(...)
+    end
+end`;
+
+function patchStateEvents(files) {
+  files['functions/state_events.lua'] = replaceOnce(
+    files['functions/state_events.lua'],
+    '            if game_over then\n                G.STATE = G.STATES.GAME_OVER',
+    '            if game_over or game_won then\n                web_submit_score(game_won == true)\n            end\n            if game_over then\n                G.STATE = G.STATES.GAME_OVER',
+    'functions/state_events.lua',
+  );
+}
+
+// 主菜单「退出」按钮位置换成「排行榜」，并挂上 G.FUNCS.web_leaderboard
+function patchUiDefinitions(files) {
+  let ui = files['functions/UI_definitions.lua'];
+
+  if (!ui.includes('G.FUNCS.web_leaderboard')) {
+    ui = replaceOnce(
+      ui,
+      "  local quit_func = 'quit'\n",
+      "  local quit_func = 'quit'\n  G.FUNCS.web_leaderboard = G.FUNCS.web_leaderboard or function(e) web_leaderboard_open() end\n",
+      'UI_definitions.lua (web_leaderboard func)',
+    );
+  }
+  if (ui.includes("label = {'排行榜'}")) {
+    ui = replaceOnce(
+      ui,
+      "label = {'排行榜'}",
+      "label = {localize('b_web_leaderboard')}",
+      'UI_definitions.lua (leaderboard label)',
+    );
+  } else {
+    ui = replaceOnce(
+      ui,
+      "G.F_QUIT_BUTTON and UIBox_button{button = quit_func, colour = G.C.RED, minw = 2.65, minh = 1.35, label = {localize('b_quit_cap')}, scale = text_scale * 1.2, col = true} or nil,",
+      "G.F_QUIT_BUTTON and UIBox_button{button = 'web_leaderboard', colour = G.C.RED, minw = 2.65, minh = 1.35, label = {localize('b_web_leaderboard')}, scale = text_scale * 1.2, col = true} or nil,",
+      'UI_definitions.lua (leaderboard button)',
+    );
+  }
+  files['functions/UI_definitions.lua'] = ui;
+}
+
+function injectLeaderboardLabel(src, label) {
+  const miscPos = src.includes('    misc={\n') ? src.indexOf('    misc={\n') : src.indexOf('    misc={\r\n');
+  if (miscPos < 0) throw new Error('本地化文件里找不到 misc 表');
+  for (const marker of ['    dictionary={\n', '    dictionary={\r\n']) {
+    const at = src.indexOf(marker, miscPos);
+    if (at >= 0) {
+      const eol = marker.endsWith('\r\n') ? '\r\n' : '\n';
+      const line = `            b_web_leaderboard="${label}",${eol}`;
+      return src.slice(0, at + marker.length) + line + src.slice(at + marker.length);
+    }
+  }
+  throw new Error('本地化文件里找不到 misc.dictionary');
+}
+
+// 往 base 自带的语言文件里注入排行榜按钮文案
+function patchExistingLocalizations(files, zipEntries, readEntry) {
+  for (const e of zipEntries) {
+    const m = /^localization\/(.+)\.lua$/.exec(e.name);
+    if (!m) continue;
+    const label = LEADERBOARD_LABEL[m[1]] ?? 'LEADERBOARD';
+    files[e.name] = injectLeaderboardLabel(readEntry(e).toString('utf8'), label);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 主流程
+// ---------------------------------------------------------------------------
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  if (args.help || !args.base) {
+    console.log(USAGE);
+    process.exit(args.help ? 0 : 1);
+  }
+  if (!existsSync(args.base)) throw new Error(`找不到输入文件：${args.base}`);
+
+  const zipEntries = readZip(readFileSync(args.base));
+  const baseNames = new Set(zipEntries.map((e) => e.name));
+  const readText = (name) => {
+    const entry = zipEntries.find((e) => e.name === name);
+    return entry ? readEntry(entry).toString('utf8') : null;
+  };
+
+  // 校验 base：必须是带 web 桥的移植版，且尚未打过本项目的补丁
+  for (const required of ['web_patches.lua', 'functions/UI_definitions.lua', 'globals.lua']) {
+    if (!baseNames.has(required)) {
+      throw new Error(`base 缺少 ${required}：需要带 web_patches.lua 网页桥的移植版 game.love，而不是原版/已打补丁的包`);
+    }
+  }
+  const baseWebPatches = readText('web_patches.lua');
+  if (baseWebPatches.includes(PATCH_MARKER)) {
+    throw new Error('base 看起来已经打过本项目补丁；请使用未改动的移植版 game.love');
+  }
+  // web_patches.lua 已自带成绩/进度上报与落盘钩子：只补字段与语言桥；
+  // 只有剪贴板/输入桥（W0W53R/web-balatro）：追加本项目钩子并接管上报调用
+  const hasReporting = baseWebPatches.includes('web_submit_score');
+
+  // 1) 读出需要打补丁的 Lua 文本
+  const PATCHED_TEXT = ['web_patches.lua', 'globals.lua', 'functions/UI_definitions.lua'];
+  if (!hasReporting) PATCHED_TEXT.push('functions/state_events.lua');
+  const files = {};
+  for (const name of PATCHED_TEXT) {
+    const entry = zipEntries.find((e) => e.name === name);
+    if (!entry) throw new Error(`base 缺少 ${name}`);
+    files[name] = readEntry(entry).toString('utf8');
+  }
+
+  // 2) 应用补丁
+  const applied = [];
+  if (patchGlobals(files)) applied.push('隐藏视频页签');
+
+  patchUiDefinitions(files);
+  applied.push('主菜单排行榜入口');
+
+  if (hasReporting) {
+    patchWebPatches(files);
+    applied.push('排行榜/进度上报字段、语言桥');
+  } else {
+    files['web_patches.lua'] = files['web_patches.lua'].replace(/\s*$/, '\n') + WEB_EXTRA_LUA + '\n';
+    patchStateEvents(files);
+    applied.push('排行榜/进度上报、存档落盘通知、语言桥');
+  }
+
+  patchExistingLocalizations(files, zipEntries, readEntry);
+  applied.push('排行榜按钮文案本地化');
+
+  // 3) 组装条目：保留 base 顺序与元数据，未改动的条目复用原压缩数据
+  const outEntries = [];
+  let changed = 0;
+  for (const e of zipEntries) {
+    if (e.name.endsWith('/')) {
+      outEntries.push(e);
+      continue;
+    }
+    const replacement = files[e.name];
+    if (replacement === undefined) {
+      outEntries.push(e);
+    } else {
+      outEntries.push({ ...e, comp: null, data: Buffer.from(replacement, 'utf8') });
+      changed++;
+    }
+  }
+
+  // 校验：条目集合与 base 一致（不增删条目）
+  const outNames = new Set(outEntries.map((e) => e.name));
+  for (const n of baseNames) if (!outNames.has(n)) throw new Error(`输出缺少条目：${n}`);
+  for (const n of outNames) if (!baseNames.has(n)) throw new Error(`输出多出条目：${n}`);
+
+  // 4) 写出
+  const zipBuf = writeZip(outEntries);
+  const hash = createHash('sha256').update(zipBuf).digest('hex');
+  const short = hash.slice(0, 10);
+
+  mkdirSync(path.dirname(args.out), { recursive: true });
+  writeFileSync(args.out, zipBuf);
+
+  let partSizes = '';
+  if (args.split) {
+    const half = Math.ceil(zipBuf.length / 2);
+    writeFileSync(`${args.out}.part1`, zipBuf.subarray(0, half));
+    writeFileSync(`${args.out}.part2`, zipBuf.subarray(half));
+    partSizes = `，分片 ${half} + ${zipBuf.length - half}`;
+  }
+
+  let verNote = '';
+  const isDefaultOut = path.resolve(args.out) === path.resolve(DEFAULT_OUT);
+  if (isDefaultOut && existsSync(RUN_JS)) {
+    const runJs = readFileSync(RUN_JS, 'utf8');
+    const re = /var GAME_VER = '[0-9a-f]{10}';/;
+    if (re.test(runJs)) {
+      const updated = runJs.replace(re, `var GAME_VER = '${short}';`);
+      if (updated !== runJs) {
+        writeFileSync(RUN_JS, updated);
+        verNote = '（已更新 public/js/run.js 的 GAME_VER）';
+      } else {
+        verNote = '（GAME_VER 未变）';
+      }
+    }
+  }
+
+  console.log(`base    ${args.base}  （web_patches.lua ${hasReporting ? '自带上报/落盘钩子' : '仅剪贴板/输入桥，追加本项目钩子'}）`);
+  console.log(`patches ${applied.join('；') || '（无）'}`);
+  console.log(`output  ${args.out}  ${zipBuf.length} 字节${partSizes}`);
+  console.log(`entries ${outEntries.length}（改动 ${changed} 个）`);
+  console.log(`sha256  ${hash}  GAME_VER=${short}${verNote}`);
+}
+
+main().catch((err) => {
+  console.error(`构建失败：${err.message}`);
+  process.exit(1);
+});

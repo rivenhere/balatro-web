@@ -1,0 +1,160 @@
+# Balatro Web
+
+[English](README.md) | **简体中文**
+
+基于 LÖVE wasm（love.js）的 Balatro 网页版，自带一个 Bun + Express 本地服务器：静态托管、按槽位同步存档、本地 PK 排行榜。
+
+> **关于游戏本体**：本仓库**不包含** `game.love`。它来自网页移植版 [`W0W53R/web-balatro`](https://github.com/W0W53R/web-balatro)（用自备的 `Balatro.exe` 在浏览器里构建，是否能直接下载 `.love` 以该项目为准）；本仓库只包含网页外壳、本地服务器与补丁脚本。Balatro 版权归 LocalThunk 所有。
+
+## 功能
+
+- **浏览器直接游玩**：LÖVE 11 编译为 wasm，游戏逻辑原样运行；加载页、剪贴板桥、ATB 存档导入等网页外壳在 `public/js/`。
+- **15 种官方语言**：`en-us`、`de`、`es_419`、`es_ES`、`fr`、`id`、`it`、`ja`、`ko`、`nl`、`pl`、`pt_BR`、`ru`、`zh_CN`、`zh_TW`，可在主菜单切换；中文/日文/韩文使用 Noto Sans CJK 字体。
+- **存档同步（按槽位）**：服务器端 `saves` 表保存槽位 `0`（`settings.jkr`、`metrics.jkr` 等根目录共享文件）与 `1/2/3`（P1/P2/P3 三个档案，各自独立 ETag）。谁玩哪个档案就只写对应槽位；`If-Match` 乐观锁，冲突返回 412，不会静默覆盖。
+- **本地 PK 排行榜**：底注征程榜与进度榜（`/api/local/leaderboard`、`/api/local/progress`），作弊档（`all_unlocked`）不上榜。
+- **纯静态部署自动降级**：只部署 `public/` 时，前端探测不到 `/api/local/status` 就静默进入 `nosync` 模式，存档只落浏览器 IndexedDB。
+- **Docker**：`oven/bun:1-alpine` 多阶段镜像，监听 3000 端口；`compose.yaml` 直接本地 `build`。
+
+## 目录结构
+
+```
+/
+├── public/                 静态站点（站点根）
+│   ├── index.html
+│   ├── css/style.css
+│   ├── js/                 run.js · save_sync.js · server_sync.js · ui_lang.js
+│   ├── engine/             love.min.js · love.wasm（love.js 运行时）
+│   ├── fonts/              balatro-cjk.ttf · m6x11plus.ttf
+│   └── game/               移植版 game.love 目录（.gitignore 忽略，不入库）
+│       ├── game.love
+│       ├── game.love.part1
+│       └── game.love.part2
+├── src/                    本地服务器（Clean Architecture）
+│   ├── domain/             纯业务规则（存档快照/槽位、榜单、进度实体）
+│   ├── application/        ports + use-cases
+│   ├── adapters/           HTTP 控制器（框架无关 DTO）+ SQLite 仓储
+│   ├── infrastructure/     Express 装配、http.Server、config、clock、logger
+│   └── main.js             组合根
+├── test/                   bun:test 用例（domain / use-cases / integration / architecture）
+├── tools/                  构建脚本
+│   └── build-love.mjs      由 base game.love 生成 public/game/game.love + 分片
+├── Dockerfile
+└── compose.yaml
+```
+
+## 快速开始
+
+要求 [Bun](https://bun.sh/) >= 1.3。
+
+```bash
+bun install
+
+# 准备 game.love：从移植版 W0W53R/web-balatro 构建得到 base（见下节），
+# 运行前必须先打补丁生成 public/game/game.love
+bun run build:love -- <base-game.love>
+
+bun run dev      # http://127.0.0.1:3000
+bun test         # 47 个用例
+```
+
+生产模式：`bun start`。可用环境变量：
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `BALATRO_WEB_DIR` | `<repo>/public` | 静态站点目录 |
+| `BALATRO_DATA_DIR` | `<repo>/data` | SQLite 数据目录（`balatro.db`） |
+| `BALATRO_LISTEN` | `0.0.0.0` | 监听地址 |
+| `BALATRO_PORT` | `3000` | 监听端口（`0` 为随机端口） |
+
+## 获取 game.love 与构建脚本
+
+本项目的 `game.love` 是在网页移植版 [`W0W53R/web-balatro`](https://github.com/W0W53R/web-balatro) 的移植包（带 `web_patches.lua` 网页桥）基础上，打上本项目必要的 web 补丁得到的。仓库不提供移植包本身，也不提供补丁后的成品。
+
+**获取移植版**：前往 [`W0W53R/web-balatro`](https://github.com/W0W53R/web-balatro)，按它的 README 提供 `Balatro.exe` 在浏览器里 Build 得到移植版 `game.love`（该项目是否提供现成 `.love` 下载以其说明为准）。正版玩家这样构建出的包自带原版全部功能（15 语、官方 CJK 字体、P1/P2/P3 档案标签页、昵称输入、解锁全部等）；拿到后必须先运行下面的 `build:love` 打补丁生成 `public/game/game.love` 才能运行。
+
+**打补丁（运行前必须执行）**：本项目需要几处必要的 web 补丁才能完整接入网页外壳（排行榜/进度上报、存档落盘通知、语言桥、主菜单排行榜入口、隐藏视频页签），执行：
+
+```bash
+bun run build:love -- <base-game.love>
+```
+
+脚本只打必要的补丁，不改动 base 的其它内容；base 是否带有原版全部功能不影响构建。
+
+选项：
+
+- `--out <path>`：输出路径，默认 `public/game/game.love`
+- `--no-split`：不生成 `game.love.part1` / `game.love.part2`
+- `-h, --help`：帮助
+
+脚本会先校验 base 必须是带 `web_patches.lua` 的移植版且尚未打过补丁，然后打上：
+
+1. **排行榜/进度上报**：若 base 的 `web_patches.lua` 已自带 `web_submit_score`、`web_leaderboard_open` 与 `fs-dirty` 存档落盘通知，只补 `slot`/`profile_name`/`all_unlocked` 字段与语言桥；否则往 `web_patches.lua` 追加这些钩子，并由 `functions/state_events.lua` 在败局/通关时调用上报。payload 附带 `slot`、`profile_name`、`all_unlocked`。
+2. **主菜单排行榜入口**：把主菜单的「退出」按钮换成「排行榜」（`web_leaderboard`），文案走 `b_web_leaderboard` 本地化，并往 base 自带的语言文件注入该文案。
+3. **语言桥**：游戏内语言变化时通知页面（`web-balatro:lang`），DOM 弹窗文案跟随切换。
+4. **隐藏视频页签**：`F_VIDEO_SETTINGS = false`（网页版全屏/窗口模式不可用）。
+5. 不修改任何外链。
+
+构建产物：
+
+- `public/game/game.love`：完整包；若未指定 `--no-split`，同时按两半切成 `game.love.part1` / `game.love.part2`（单文件 25 MiB 限制的静态托管用；`run.js` 先请求整包，404 时回退分片）。
+- 自动把 `public/js/run.js` 的 `GAME_VER` 更新为产物 SHA-256 前 10 位。
+- 构建是确定性的：同一份 base + 同一版本 Bun 得到相同字节与哈希。
+
+## Docker / Compose
+
+```bash
+# 先用 build:love 打补丁生成 public/game/game.love（运行前必须执行）
+docker compose up -d --build
+```
+
+- 服务 `balatro-web`：镜像 `balatro-web:v0.2`，映射 `3000:3000`，数据卷 `./data:/data`，`restart: unless-stopped`。
+- `Dockerfile` 多阶段：`$BUILDPLATFORM` 阶段 `bun install --frozen-lockfile --production`，再把 `node_modules` 拷入目标架构的 `oven/bun:1-alpine`（arm64 交叉构建无需 qemu）。
+- 也可以手动构建运行：
+
+```bash
+docker build -t balatro-web:v0.2 .
+docker run -d --name balatro-web -p 3000:3000 -v "$PWD/data:/data" balatro-web:v0.2
+```
+
+## 本地服务器 API
+
+全部在 `/api/local` 下，JSON 请求/响应；`Cache-Control: no-store`、`X-Content-Type-Options: nosniff`。写请求校验 `Sec-Fetch-Site`（跨站 403），非 JSON 415，超过 8 MiB 的存档 413。
+
+| 方法与路径 | 说明 |
+|---|---|
+| `GET /api/local/status` | `{ ok: true, local: true, version, save: true }`，前端据此判断是否启用同步/本地榜 |
+| `GET /api/local/leaderboard` | 底注征程榜：`{ ok: true, top: [...前 20], total }` |
+| `POST /api/local/leaderboard` | 提交成绩：`{ name, score, cid, ante, dollars, rounds, deck, win, date, slot, profile_name, all_unlocked }`；`all_unlocked: true` 返回 `{ ok: true, skipped: true }` |
+| `GET /api/local/progress` | 进度榜：`{ ok: true, players: [...] }`（每人最新快照，按完成度排序） |
+| `POST /api/local/progress` | 提交进度：`{ name, cid, synced_at, progress: { discovered, challenges, joker_stickers, deck_stakes } }`（白名单字段） |
+| `GET /api/local/save` | 聚合存档：`{ version: 2, slots: { "0".."3": { etag, files } } }`；`files` 为 `{ 相对路径: base64 }` |
+| `PUT /api/local/save/:slot` | 更新单个槽位（`slot` 为 `0`–`3`）。必须带 `If-Match`：缺失 428、不匹配 412 `conflict`、内容相同 204（幂等）、槽位非法 400 `invalid slot`。请求体为快照 `{ version: 1, files: { 相对路径: base64 } }` |
+
+存档槽位约定：
+
+- 槽位 `0`：存档根目录的共享文件（`settings.jkr`、`metrics.jkr`）。
+- 槽位 `1` / `2` / `3`：游戏内 P1 / P2 / P3 档案目录（`profile.jkr`、`save.jkr`、`meta.jkr`、`unlock_notify.jkr`），快照内路径相对各自槽位目录，不能再带 `1/`、`2/`、`3/` 前缀。
+- 所有人共用这三个档案位；两个页面同时改同一槽位时，后提交方收到 412，前端提示并让用户「载入服务器存档」。
+
+## 存档同步机制（前端）
+
+`public/js/server_sync.js`（`window.BalatroServerSync`）：
+
+1. 启动前探测 `/api/local/status`；不可达则 `nosync`（纯静态部署）。
+2. 拉取 `GET /api/local/save`，在 wasm FS 启动前（`Module.preRun`）按槽位水合到 `/home/web_user/love/game`：槽位 0 的文件直接放根，槽位 1–3 放 `N/` 下。
+3. 游戏写盘触发 `fs-dirty` 后防抖比较各槽位文件，只 `PUT` 变化的槽位；`localStorage` 里的 journal（`balatro_local_sync_journal`）记录每次尝试，刷新后未确认的上传会重试。
+4. 收到 412 时全局停止自动上传，提示冲突，并提供「载入服务器存档」按钮（清 journal 后重载）。
+5. 导入存档 / ATB 导入等本地替换操作会先标记 `markLocalReplacement`，避免被误判。
+
+## 开发与约定
+
+- 架构依赖方向由 `test/architecture.test.js` 强制：`domain` 只允许 `node:crypto`；`application` 不依赖运行时；第三方依赖仅允许 `infrastructure` 使用 `express`；`bun:sqlite` 仅允许 `adapters` 使用。
+- SQLite 使用 `bun:sqlite`，WAL 模式；`SqliteDatabase` 统一登记预编译语句，`close()` 前逐个 `finalize()`（避免 Windows 上 WAL/SHM 句柄未释放导致临时目录删除失败）。
+- 提交信息使用英文，格式：`<type>: <标题>`（新功能 `feat`，其余按性质用 `fix` / `refactor` / `chore` / `docs`），正文用 `- ` 逐条写用户可见的改动点。
+
+## 第三方说明
+
+- love.js（`public/engine/love.min.js`、`love.wasm`）：MIT
+- Noto Sans CJK（`public/fonts/balatro-cjk.ttf`）：SIL Open Font License 1.1，见 `public/fonts/OFL.txt`
+- `m6x11plus.ttf`：Daniel Linssen 的 m6x11 字体，免费使用需署名
+- Balatro 游戏本体及官方文本/美术资源：版权归 LocalThunk，**不在本仓库中**；`tools/build-love.mjs` 只包含补丁逻辑
