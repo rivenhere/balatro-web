@@ -236,43 +236,59 @@ describe('/api/local/progress', () => {
 
 describe('/api/local/save', () => {
   const etag0 = revisionOf(EMPTY_SAVE);
-  const payload1 = encodeSave({ 'settings.jkr': b64('hello'), '1/profile.jkr': b64('profile-data') });
+  const payload1 = encodeSave({ 'profile.jkr': b64('profile-data'), 'save.jkr': b64('run') });
   const etag1 = revisionOf(payload1);
+  const payload2 = encodeSave({ 'profile.jkr': b64('other') });
+  const slot2Payload = encodeSave({ 'profile.jkr': b64('p2') });
+  const sharedPayload = encodeSave({ 'settings.jkr': b64('hello') });
+  const sharedEtag = revisionOf(sharedPayload);
 
-  test('初始为空快照，带 ETag', async () => {
+  test('初始为四个槽位空快照，各带 ETag', async () => {
     const res = await call('GET', '/api/local/save');
     assert.equal(res.status, 200);
-    assert.equal(res.headers.get('etag'), etag0);
     assert.equal(res.headers.get('cache-control'), 'no-store');
-    assert.deepEqual(res.raw, EMPTY_SAVE);
+    assert.equal(res.headers.get('etag'), null);
+    assert.equal(res.json.version, 2);
+    assert.deepEqual(Object.keys(res.json.slots).sort(), ['0', '1', '2', '3']);
+    for (const slot of ['0', '1', '2', '3']) {
+      assert.deepEqual(res.json.slots[slot], { etag: etag0, files: {} });
+    }
   });
 
-  test('If-Match / Content-Type / 空请求体 / 跨站校验', async () => {
-    const noIfMatch = await call('PUT', '/api/local/save', {
+  test('If-Match / Content-Type / 槽位 / 空请求体 / 跨站校验', async () => {
+    const noIfMatch = await call('PUT', '/api/local/save/1', {
       body: payload1, headers: { 'Content-Type': 'application/json' },
     });
     assert.equal(noIfMatch.status, 428);
     assert.deepEqual(noIfMatch.json, { ok: false, error: 'If-Match required' });
 
-    const wrongType = await call('PUT', '/api/local/save', {
+    const wrongType = await call('PUT', '/api/local/save/1', {
       body: payload1, headers: { 'Content-Type': 'text/plain', 'If-Match': etag0 },
     });
     assert.equal(wrongType.status, 415);
     assert.deepEqual(wrongType.json, { ok: false, error: 'unsupported media type' });
 
-    const empty = await call('PUT', '/api/local/save', {
+    for (const badSlot of ['4', '-1', 'x', '01']) {
+      const res = await call('PUT', `/api/local/save/${badSlot}`, {
+        body: payload1, headers: { 'Content-Type': 'application/json', 'If-Match': etag0 },
+      });
+      assert.equal(res.status, 400, `槽位 ${badSlot} 应返回 400`);
+      assert.deepEqual(res.json, { ok: false, error: 'invalid slot' });
+    }
+
+    const empty = await call('PUT', '/api/local/save/1', {
       body: Buffer.alloc(0), headers: { 'Content-Type': 'application/json', 'If-Match': etag0 },
     });
     assert.equal(empty.status, 400);
     assert.deepEqual(empty.json, { ok: false, error: 'invalid save data' });
 
-    const crossSite = await call('PUT', '/api/local/save', {
+    const crossSite = await call('PUT', '/api/local/save/1', {
       body: payload1, headers: { 'Content-Type': 'application/json', 'If-Match': etag0, 'Sec-Fetch-Site': 'cross-site' },
     });
     assert.equal(crossSite.status, 403);
     assert.deepEqual(crossSite.json, { ok: false, error: 'forbidden' });
 
-    const wrongEtag = await call('PUT', '/api/local/save', {
+    const wrongEtag = await call('PUT', '/api/local/save/1', {
       body: payload1, headers: { 'Content-Type': 'application/json', 'If-Match': '"deadbeef"' },
     });
     assert.equal(wrongEtag.status, 412);
@@ -280,7 +296,7 @@ describe('/api/local/save', () => {
   });
 
   test('成功写入 → 204 + 新 ETag，读取一致，同内容重试幂等', async () => {
-    const saved = await call('PUT', '/api/local/save', {
+    const saved = await call('PUT', '/api/local/save/1', {
       body: payload1, headers: { 'Content-Type': 'application/json; charset=utf-8', 'If-Match': etag0 },
     });
     assert.equal(saved.status, 204);
@@ -288,27 +304,64 @@ describe('/api/local/save', () => {
     assert.equal(saved.raw.length, 0);
 
     const read = await call('GET', '/api/local/save');
-    assert.equal(read.headers.get('etag'), etag1);
-    assert.deepEqual(read.raw, payload1);
+    assert.equal(read.json.slots['1'].etag, etag1);
+    assert.deepEqual(read.json.slots['1'].files, {
+      'profile.jkr': b64('profile-data'),
+      'save.jkr': b64('run'),
+    });
+    // 其他槽位不受影响
+    assert.deepEqual(read.json.slots['0'], { etag: etag0, files: {} });
+    assert.deepEqual(read.json.slots['2'], { etag: etag0, files: {} });
+    assert.deepEqual(read.json.slots['3'], { etag: etag0, files: {} });
 
-    const retry = await call('PUT', '/api/local/save', {
+    const retry = await call('PUT', '/api/local/save/1', {
       body: payload1, headers: { 'Content-Type': 'application/json', 'If-Match': etag0 },
     });
     assert.equal(retry.status, 204);
     assert.equal(retry.headers.get('etag'), etag1);
   });
 
-  test('过期版本 + 新内容 → 412 且不覆盖', async () => {
-    const payload2 = encodeSave({ 'settings.jkr': b64('other') });
-    const conflict = await call('PUT', '/api/local/save', {
+  test('过期版本 + 新内容 → 412 且不覆盖；各槽位独立写入互不影响', async () => {
+    const conflict = await call('PUT', '/api/local/save/1', {
       body: payload2, headers: { 'Content-Type': 'application/json', 'If-Match': etag0 },
     });
     assert.equal(conflict.status, 412);
     assert.deepEqual(conflict.json, { ok: false, error: 'conflict' });
 
     const read = await call('GET', '/api/local/save');
-    assert.equal(read.headers.get('etag'), etag1);
-    assert.deepEqual(read.raw, payload1);
+    assert.equal(read.json.slots['1'].etag, etag1);
+    assert.deepEqual(read.json.slots['1'].files, {
+      'profile.jkr': b64('profile-data'),
+      'save.jkr': b64('run'),
+    });
+
+    // 槽位 2 用空 ETag 独立写入成功
+    const saved2 = await call('PUT', '/api/local/save/2', {
+      body: slot2Payload, headers: { 'Content-Type': 'application/json', 'If-Match': etag0 },
+    });
+    assert.equal(saved2.status, 204);
+    assert.equal(saved2.headers.get('etag'), revisionOf(slot2Payload));
+
+    // 槽位 2 的写入不影响槽位 1 的版本：槽位 1 用旧 ETag 仍然冲突
+    const stillConflict = await call('PUT', '/api/local/save/1', {
+      body: payload2, headers: { 'Content-Type': 'application/json', 'If-Match': etag0 },
+    });
+    assert.equal(stillConflict.status, 412);
+
+    // 共享槽位 0（settings.jkr 等根目录文件）同样独立
+    const shared = await call('PUT', '/api/local/save/0', {
+      body: sharedPayload, headers: { 'Content-Type': 'application/json', 'If-Match': etag0 },
+    });
+    assert.equal(shared.status, 204);
+    assert.equal(shared.headers.get('etag'), sharedEtag);
+
+    const after = await call('GET', '/api/local/save');
+    assert.deepEqual(after.json.slots['0'], { etag: sharedEtag, files: { 'settings.jkr': b64('hello') } });
+    assert.equal(after.json.slots['1'].etag, etag1);
+    assert.deepEqual(after.json.slots['2'], {
+      etag: revisionOf(slot2Payload), files: { 'profile.jkr': b64('p2') },
+    });
+    assert.deepEqual(after.json.slots['3'], { etag: etag0, files: {} });
   });
 
   test('非法存档数据 → 400，超大 → 413', async () => {
@@ -318,20 +371,23 @@ describe('/api/local/save', () => {
       Buffer.from('{"version":2,"files":{}}'),
       encodeSave({ '../evil': b64('x') }),
       encodeSave({ '/abs.jkr': b64('x') }),
+      // 槽位快照内不允许带 1/ 2/ 3/ 前缀
+      encodeSave({ '1/profile.jkr': b64('x') }),
+      encodeSave({ '2/save.jkr': b64('x') }),
       encodeSave({ 'ok.jkr': '!!!' }),
       encodeSave({ 'ok.jkr': 'abc' }),
       encodeSave({ 'ok.jkr': 123 }),
       encodeSave(Object.fromEntries(Array.from({ length: 129 }, (_, i) => [`${i}.jkr`, '']))),
     ];
     for (const body of badCases) {
-      const res = await call('PUT', '/api/local/save', {
+      const res = await call('PUT', '/api/local/save/1', {
         body, headers: { 'Content-Type': 'application/json', 'If-Match': etag1 },
       });
       assert.equal(res.status, 400);
       assert.deepEqual(res.json, { ok: false, error: 'invalid save data' });
     }
 
-    const tooLarge = await call('PUT', '/api/local/save', {
+    const tooLarge = await call('PUT', '/api/local/save/1', {
       body: Buffer.alloc(8 * 1024 * 1024 + 1, 0x20),
       headers: { 'Content-Type': 'application/json', 'If-Match': etag1 },
     });
@@ -340,18 +396,19 @@ describe('/api/local/save', () => {
 
     // 数据未被非法请求改动
     const read = await call('GET', '/api/local/save');
-    assert.equal(read.headers.get('etag'), etag1);
+    assert.equal(read.json.slots['1'].etag, etag1);
   });
 
   test('用最新 ETag 写入新内容成功', async () => {
-    const payload3 = encodeSave({ 'settings.jkr': b64('v3'), '1/save.jkr': b64('save-v3') });
-    const saved = await call('PUT', '/api/local/save', {
+    const payload3 = encodeSave({ 'profile.jkr': b64('v3') });
+    const saved = await call('PUT', '/api/local/save/1', {
       body: payload3, headers: { 'Content-Type': 'application/json', 'If-Match': etag1 },
     });
     assert.equal(saved.status, 204);
     assert.equal(saved.headers.get('etag'), revisionOf(payload3));
     const read = await call('GET', '/api/local/save');
-    assert.equal(read.headers.get('etag'), revisionOf(payload3));
+    assert.equal(read.json.slots['1'].etag, revisionOf(payload3));
+    assert.deepEqual(read.json.slots['1'].files, { 'profile.jkr': b64('v3') });
   });
 });
 
@@ -440,12 +497,69 @@ describe('持久化', () => {
       const progress = await (await fetch(`${secondBase}/api/local/progress`)).json();
       assert.equal(progress.players.length, 3);
 
-      const save = await fetch(`${secondBase}/api/local/save`);
-      const expected = encodeSave({ 'settings.jkr': b64('v3'), '1/save.jkr': b64('save-v3') });
-      assert.equal(save.headers.get('etag'), revisionOf(expected));
-      assert.deepEqual(Buffer.from(await save.arrayBuffer()), expected);
+      const save = await (await fetch(`${secondBase}/api/local/save`)).json();
+      assert.equal(save.version, 2);
+      const expectedShared = encodeSave({ 'settings.jkr': b64('hello') });
+      const expectedSlot1 = encodeSave({ 'profile.jkr': b64('v3') });
+      const expectedSlot2 = encodeSave({ 'profile.jkr': b64('p2') });
+      assert.deepEqual(save.slots['0'], { etag: revisionOf(expectedShared), files: { 'settings.jkr': b64('hello') } });
+      assert.deepEqual(save.slots['1'], { etag: revisionOf(expectedSlot1), files: { 'profile.jkr': b64('v3') } });
+      assert.deepEqual(save.slots['2'], { etag: revisionOf(expectedSlot2), files: { 'profile.jkr': b64('p2') } });
+      assert.deepEqual(save.slots['3'], { etag: revisionOf(EMPTY_SAVE), files: {} });
     } finally {
       await second.close();
+    }
+  });
+});
+
+describe('旧版数据库迁移（单行整份快照 → 分槽位）', () => {
+  test('saves 只有 id=1 一行时按槽位拆分迁移，且只迁移一次', async () => {
+    const legacyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'balatro-local-migrate-'));
+    const { DatabaseSync } = await import('node:sqlite');
+    const raw = new DatabaseSync(path.join(legacyDir, 'balatro.db'));
+    raw.exec(`CREATE TABLE saves (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      etag TEXT NOT NULL,
+      payload BLOB NOT NULL,
+      updated_at TEXT NOT NULL
+    )`);
+    const legacyPayload = encodeSave({
+      'settings.jkr': b64('settings-v1'),
+      'metrics.jkr': b64('metrics-v1'),
+      '1/profile.jkr': b64('p1'),
+      '1/save.jkr': b64('run1'),
+      '2/profile.jkr': b64('p2'),
+    });
+    raw.prepare('INSERT INTO saves(id, etag, payload, updated_at) VALUES(1, ?, ?, ?)')
+      .run(revisionOf(legacyPayload), legacyPayload, '2026-12-30T10:00:00Z');
+    raw.close();
+
+    const expectedShared = encodeSave({ 'metrics.jkr': b64('metrics-v1'), 'settings.jkr': b64('settings-v1') });
+    const expectedSlot1 = encodeSave({ 'profile.jkr': b64('p1'), 'save.jkr': b64('run1') });
+    const expectedSlot2 = encodeSave({ 'profile.jkr': b64('p2') });
+
+    const check = async () => {
+      const migrated = createApplication({
+        env: { BALATRO_DATA_DIR: legacyDir, BALATRO_LISTEN: '127.0.0.1', BALATRO_PORT: '0' },
+      });
+      const started = await migrated.server.start();
+      try {
+        const res = await (await fetch(`http://127.0.0.1:${started.port}/api/local/save`)).json();
+        assert.equal(res.version, 2);
+        assert.deepEqual(res.slots['0'], { etag: revisionOf(expectedShared), files: { 'metrics.jkr': b64('metrics-v1'), 'settings.jkr': b64('settings-v1') } });
+        assert.deepEqual(res.slots['1'], { etag: revisionOf(expectedSlot1), files: { 'profile.jkr': b64('p1'), 'save.jkr': b64('run1') } });
+        assert.deepEqual(res.slots['2'], { etag: revisionOf(expectedSlot2), files: { 'profile.jkr': b64('p2') } });
+        assert.deepEqual(res.slots['3'], { etag: revisionOf(EMPTY_SAVE), files: {} });
+      } finally {
+        await migrated.close();
+      }
+    };
+
+    try {
+      await check();
+      await check(); // 已迁移的库再次打开不会重复迁移
+    } finally {
+      fs.rmSync(legacyDir, { recursive: true, force: true });
     }
   });
 });

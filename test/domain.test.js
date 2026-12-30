@@ -15,6 +15,10 @@ import {
   EMPTY_SAVE,
   MAX_FILES,
   MAX_SAVE_BYTES,
+  bucketOfPath,
+  canonicalSave,
+  parseSlot,
+  partitionFiles,
   revisionOf,
   validateSavePayload,
 } from '../src/domain/entities/save-snapshot.js';
@@ -207,12 +211,43 @@ describe('domain/entities/save-snapshot', () => {
     );
   });
 
-  test('合法快照通过校验', () => {
+  test('合法快照通过校验（槽位内相对路径）', () => {
     assert.doesNotThrow(() => validateSavePayload(snapshot({
       'settings.jkr': file('hello'),
-      '1/profile.jkr': file('profile'),
-      '1/save.jkr': '',
+      'profile.jkr': file('profile'),
+      'save.jkr': '',
     })));
+  });
+
+  test('槽位解析、路径归类与按槽位拆分', () => {
+    assert.equal(parseSlot('0'), 0);
+    assert.equal(parseSlot('3'), 3);
+    assert.equal(parseSlot(2), 2);
+    for (const bad of ['4', '-1', '1.0', '01', '', 'x', 4, -1, 1.5, null, undefined]) {
+      assert.equal(parseSlot(bad), null, `${String(bad)} 应非法`);
+    }
+
+    assert.deepEqual(bucketOfPath('1/profile.jkr'), { slot: 1, key: 'profile.jkr' });
+    assert.deepEqual(bucketOfPath('3/sub/save.jkr'), { slot: 3, key: 'sub/save.jkr' });
+    assert.deepEqual(bucketOfPath('settings.jkr'), { slot: 0, key: 'settings.jkr' });
+    assert.deepEqual(bucketOfPath('metrics.jkr'), { slot: 0, key: 'metrics.jkr' });
+
+    const buckets = partitionFiles({
+      'settings.jkr': 'c2V0dGluZ3M=',
+      '1/profile.jkr': 'cDE=',
+      '2/profile.jkr': 'cDI=',
+      '2/save.jkr': 'czI=',
+    });
+    assert.deepEqual(buckets[0], { 'settings.jkr': 'c2V0dGluZ3M=' });
+    assert.deepEqual(buckets[1], { 'profile.jkr': 'cDE=' });
+    assert.deepEqual(buckets[2], { 'profile.jkr': 'cDI=', 'save.jkr': 'czI=' });
+    assert.deepEqual(buckets[3], {});
+
+    // 规范化序列化：键排序，与前端 canonical() 一致
+    assert.equal(
+      canonicalSave({ 'b.jkr': 'Yg==', 'a.jkr': 'YQ==' }).toString('utf8'),
+      '{"version":1,"files":{"a.jkr":"YQ==","b.jkr":"Yg=="}}',
+    );
   });
 
   test('拒绝非法格式、版本与结构', () => {
@@ -227,6 +262,10 @@ describe('domain/entities/save-snapshot', () => {
       [snapshot({ '': file('x') }), 'invalid save entry'],
       [snapshot({ '../evil': file('x') }), 'invalid save entry'],
       [snapshot({ '1/../evil': file('x') }), 'invalid save entry'],
+      // 槽位快照内不允许再带 1/ 2/ 3/ 前缀（根目录文件名恰好是 "1" 则允许）
+      [snapshot({ '1/profile.jkr': file('x') }), 'invalid save entry'],
+      [snapshot({ '2/save.jkr': file('x') }), 'invalid save entry'],
+      [snapshot({ '3/sub/meta.jkr': file('x') }), 'invalid save entry'],
       [snapshot({ '/etc/passwd': file('x') }), 'invalid save entry'],
       [snapshot({ 'a\\b': file('x') }), 'invalid save entry'],
       [snapshot({ 'has space': file('x') }), 'invalid save entry'],

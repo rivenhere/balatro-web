@@ -108,47 +108,63 @@ describe('用例（使用内存假仓储，验证依赖倒置）', () => {
     assert.equal(result.players[2].pct, 0);
   });
 
-  test('GetSave 初始返回空快照与对应 ETag', () => {
+  test('GetSave 初始返回四个槽位空快照与对应 ETag', () => {
     const result = new GetSave({ saveRepository }).execute();
-    assert.deepEqual(result.payload, EMPTY_SAVE);
-    assert.equal(result.revision, revisionOf(EMPTY_SAVE));
+    assert.deepEqual(result.map((bucket) => bucket.slot), [0, 1, 2, 3]);
+    for (const bucket of result) {
+      assert.deepEqual(bucket.files, {});
+      assert.equal(bucket.revision, revisionOf(EMPTY_SAVE));
+    }
   });
 
-  test('PutSave 乐观锁：成功 / 冲突 / 幂等 / 校验', () => {
+  test('PutSave 乐观锁：成功 / 冲突 / 幂等 / 校验 / 槽位独立', () => {
     const getSave = new GetSave({ saveRepository });
     const putSave = new PutSave({ saveRepository, clock });
-    const first = encode({ 'settings.jkr': b64('hello') });
-    const second = encode({ 'settings.jkr': b64('world') });
+    const first = encode({ 'profile.jkr': b64('hello') });
+    const second = encode({ 'profile.jkr': b64('world') });
+    const shared = encode({ 'settings.jkr': b64('settings') });
 
-    // 校验失败不触碰仓储
-    assert.throws(() => putSave.execute({ expectedRevision: revisionOf(EMPTY_SAVE), payload: Buffer.from('bad') }), ValidationError);
+    // 校验失败不触碰仓储（非法槽位 / 非法快照）
+    assert.throws(() => putSave.execute({ slot: 1, expectedRevision: revisionOf(EMPTY_SAVE), payload: Buffer.from('bad') }), ValidationError);
+    assert.throws(() => putSave.execute({ slot: 9, expectedRevision: revisionOf(EMPTY_SAVE), payload: first }), ValidationError);
     assert.equal(saveRepository.writes, 0);
 
     // 错误版本 → 冲突且不写入
-    assert.deepEqual(putSave.execute({ expectedRevision: '"deadbeef"', payload: first }), { status: 'conflict' });
+    assert.deepEqual(putSave.execute({ slot: 1, expectedRevision: '"deadbeef"', payload: first }), { status: 'conflict' });
     assert.equal(saveRepository.writes, 0);
 
     // 正确版本 → 写入并返回新 ETag
-    const saved = putSave.execute({ expectedRevision: revisionOf(EMPTY_SAVE), payload: first });
+    const saved = putSave.execute({ slot: 1, expectedRevision: revisionOf(EMPTY_SAVE), payload: first });
     assert.deepEqual(saved, { status: 'saved', revision: revisionOf(first) });
     assert.equal(saveRepository.writes, 1);
-    assert.equal(getSave.execute().revision, revisionOf(first));
+    const afterFirst = getSave.execute();
+    assert.equal(afterFirst[1].revision, revisionOf(first));
+    assert.deepEqual(afterFirst[1].files, { 'profile.jkr': b64('hello') });
 
     // 同内容重试（即使 If-Match 已过期）→ 幂等成功，不重复写
-    assert.deepEqual(putSave.execute({ expectedRevision: revisionOf(EMPTY_SAVE), payload: first }), {
+    assert.deepEqual(putSave.execute({ slot: 1, expectedRevision: revisionOf(EMPTY_SAVE), payload: first }), {
       status: 'saved', revision: revisionOf(first),
     });
     assert.equal(saveRepository.writes, 1);
 
     // 过期版本 + 新内容 → 冲突，当前内容不变
-    assert.deepEqual(putSave.execute({ expectedRevision: revisionOf(EMPTY_SAVE), payload: second }), { status: 'conflict' });
-    assert.deepEqual(getSave.execute().payload, first);
+    assert.deepEqual(putSave.execute({ slot: 1, expectedRevision: revisionOf(EMPTY_SAVE), payload: second }), { status: 'conflict' });
+    assert.deepEqual(getSave.execute()[1].files, { 'profile.jkr': b64('hello') });
 
     // 最新版本 + 新内容 → 成功
-    assert.deepEqual(putSave.execute({ expectedRevision: revisionOf(first), payload: second }), {
+    assert.deepEqual(putSave.execute({ slot: 1, expectedRevision: revisionOf(first), payload: second }), {
       status: 'saved', revision: revisionOf(second),
     });
     assert.equal(saveRepository.writes, 2);
-    assert.deepEqual(getSave.execute().payload, second);
+    assert.deepEqual(getSave.execute()[1].files, { 'profile.jkr': b64('world') });
+
+    // 槽位独立：槽位 2 仍为空；槽位 0（共享文件）用空 ETag 写入成功，不影响槽位 1
+    assert.equal(getSave.execute()[2].revision, revisionOf(EMPTY_SAVE));
+    assert.deepEqual(putSave.execute({ slot: 0, expectedRevision: revisionOf(EMPTY_SAVE), payload: shared }), {
+      status: 'saved', revision: revisionOf(shared),
+    });
+    const afterShared = getSave.execute();
+    assert.deepEqual(afterShared[0].files, { 'settings.jkr': b64('settings') });
+    assert.equal(afterShared[1].revision, revisionOf(second));
   });
 });

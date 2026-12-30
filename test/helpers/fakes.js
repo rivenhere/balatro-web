@@ -62,22 +62,24 @@ export class InMemoryProgressRepository extends ProgressRepository {
 export class InMemorySaveRepository extends SaveRepository {
   constructor() {
     super();
-    this.snapshot = {
-      payload: Buffer.from(EMPTY_SAVE),
-      revision: revisionOf(EMPTY_SAVE),
-    };
+    this.snapshots = new Map();
     this.writes = 0;
   }
 
-  read() {
+  read(slot) {
+    const snapshot = this.snapshots.get(slot);
+    if (snapshot === undefined) {
+      const payload = Buffer.from(EMPTY_SAVE);
+      return { payload, revision: revisionOf(payload) };
+    }
     return {
-      payload: Buffer.from(this.snapshot.payload),
-      revision: this.snapshot.revision,
+      payload: Buffer.from(snapshot.payload),
+      revision: snapshot.revision,
     };
   }
 
-  write({ payload, revision }) {
+  write({ slot, payload, revision }) {
     this.writes += 1;
-    this.snapshot = { payload: Buffer.from(payload), revision };
+    this.snapshots.set(slot, { payload: Buffer.from(payload), revision });
   }
 }

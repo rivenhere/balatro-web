@@ -52,9 +52,14 @@ function createApiRouter({ controllers, logger, bodyLimit }) {
   api.get('/progress', (req, res) => sendDto(res, controllers.progress.get()));
   api.post('/progress', (req, res) => sendDto(res, controllers.progress.post({ body: rawBody(req) })));
   api.get('/save', (req, res) => sendDto(res, controllers.save.get()));
-  api.put('/save', (req, res) => sendDto(res, controllers.save.put({ headers: req.headers, body: rawBody(req) })));
+  api.put('/save/:slot', (req, res) => sendDto(
+    res,
+    controllers.save.put({ slot: req.params.slot, headers: req.headers, body: rawBody(req) }),
+  ));
 
   api.use((req, res) => {
+    // 存档单槽位路径只支持 PUT，其余方法一律 405
+    if (/^\/save\/[^/]+$/.test(req.path)) return sendDto(res, errorResponse(405, 'method not allowed'));
     if (KNOWN_PATHS.has(req.path) && !KNOWN_METHODS.has(req.method)) {
       return sendDto(res, errorResponse(405, 'method not allowed'));
     }

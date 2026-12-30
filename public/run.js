@@ -1783,7 +1783,7 @@
           Module.addRunDependency('fp game.love');
           Module.FS_createDataFile('/', 'game.love', data, true, true, true);
           Module.removeRunDependency('fp game.love');
-          // 本地服务器存档水合：此时 IDBFS 已读回本地存档、Lua 尚未启动，把服务器存档覆盖进内存 FS
+          // 本地服务器存档水合：此时 IDBFS 已读回本地存档、Lua 尚未启动，把服务器各槽位存档合并覆盖进内存 FS
           if (window.BalatroServerSync) window.BalatroServerSync.onPreRun(Module);
         }
       ];

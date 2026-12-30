@@ -28,6 +28,6 @@ ENV NODE_ENV=production \
     BALATRO_WEB_DIR=/app/web \
     BALATRO_DATA_DIR=/data
 VOLUME ["/data"]
-EXPOSE 8080
+EXPOSE 3000
 
 CMD ["node", "--disable-warning=ExperimentalWarning", "/app/src/main.js"]
