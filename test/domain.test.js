@@ -27,7 +27,7 @@ import { cleanText, parseScore, toInteger } from '../src/domain/text.js';
 const NOW = '2026-12-30T10:00:00Z';
 
 describe('domain/text', () => {
-  test('cleanText 去掉控制字符、trim、按码点截断', () => {
+  test('cleanText strips control characters, trims, and truncates by code point', () => {
     assert.equal(cleanText('  a\u0000b\u007fc\t ', 10), 'abc');
     assert.equal(cleanText('😀😀😀', 2), '😀😀');
     assert.equal(cleanText('abcdef', 3), 'abc');
@@ -35,7 +35,7 @@ describe('domain/text', () => {
     assert.equal(cleanText(null, 3), '');
   });
 
-  test('toInteger 处理布尔、小数、非有限值', () => {
+  test('toInteger handles booleans, decimals, and non-finite values', () => {
     assert.equal(toInteger(true), 0);
     assert.equal(toInteger(3.9), 3);
     assert.equal(toInteger(-3.9), -3);
@@ -44,7 +44,7 @@ describe('domain/text', () => {
     assert.equal(toInteger('12'), 0);
   });
 
-  test('parseScore 只接受非负有限数字', () => {
+  test('parseScore accepts only non-negative finite numbers', () => {
     assert.equal(parseScore(0), 0);
     assert.equal(parseScore(1450.5), 1450.5);
     assert.equal(parseScore(-1), null);
@@ -70,7 +70,7 @@ describe('domain/entities/run', () => {
     profile_name: 'P1',
   };
 
-  test('清洗并构造领域对象', () => {
+  test('sanitizes and builds the domain object', () => {
     const run = parseRunInput({ ...valid, win: true, ante: 3.9, extra: 'ignored' }, NOW);
     assert.equal(run.name, 'LightningPenguin357');
     assert.equal(run.score, 1450);
@@ -82,7 +82,7 @@ describe('domain/entities/run', () => {
     assert.ok(Object.isFrozen(run));
   });
 
-  test('win 仅严格 true 记 1，其余为 0；缺省字段填默认值', () => {
+  test('win is 1 only for strict true, otherwise 0; missing fields get defaults', () => {
     assert.equal(parseRunInput({ name: 'a', score: 1, win: 'true' }, NOW).win, 0);
     const minimal = parseRunInput({ name: 'a', score: 1 }, NOW);
     assert.equal(minimal.cid, '');
@@ -91,12 +91,12 @@ describe('domain/entities/run', () => {
     assert.equal(minimal.profileName, '');
   });
 
-  test('name 截断到 32 个码点', () => {
-    const run = parseRunInput({ name: '名'.repeat(40), score: 1 }, NOW);
+  test('name is truncated to 32 code points', () => {
+    const run = parseRunInput({ name: '😀'.repeat(40), score: 1 }, NOW);
     assert.equal(Array.from(run.name).length, 32);
   });
 
-  test('校验失败抛 ValidationError', () => {
+  test('throws ValidationError on invalid input', () => {
     assert.throws(() => parseRunInput({ ...valid, name: '   ' }, NOW), (error) => (
       error instanceof ValidationError && error.message === 'name required'
     ));
@@ -107,7 +107,7 @@ describe('domain/entities/run', () => {
     }
   });
 
-  test('toLeaderboardRow 输出前端约定的 snake_case 字段', () => {
+  test('toLeaderboardRow outputs the snake_case fields expected by the frontend', () => {
     const row = toLeaderboardRow(parseRunInput(valid, NOW));
     assert.deepEqual(row, {
       name: 'LightningPenguin357',
@@ -132,7 +132,7 @@ describe('domain/entities/progress', () => {
     deck_stakes: { h: 1, o: 120 },
   };
 
-  test('白名单清洗四个维度，丢弃其余字段', () => {
+  test('whitelists the four dimensions and drops other fields', () => {
     const record = parseProgressInput({
       name: ' LightningPenguin357 ',
       cid: 'bal-0001',
@@ -161,7 +161,7 @@ describe('domain/entities/progress', () => {
     });
   });
 
-  test('缺少维度时补零，synced_at 保留合法值', () => {
+  test('missing dimensions default to zero, valid synced_at is kept', () => {
     const record = parseProgressInput({
       name: 'a',
       progress: { discovered: { h: 1, o: 2 } },
@@ -172,14 +172,14 @@ describe('domain/entities/progress', () => {
     assert.equal(entry.synced_at, '2026-01-01T00:00:00Z');
   });
 
-  test('校验失败抛 ValidationError', () => {
+  test('throws ValidationError on invalid input', () => {
     assert.throws(() => parseProgressInput({ name: '', progress }, NOW), /name required/);
     for (const bad of [undefined, null, [], 'x', 5]) {
       assert.throws(() => parseProgressInput({ name: 'a', progress: bad }, NOW), /progress required/);
     }
   });
 
-  test('buildProgressEntry 计算完成度，坏数据返回 null', () => {
+  test('buildProgressEntry computes completion; bad data returns null', () => {
     const entry = buildProgressEntry(JSON.stringify({ name: 'a', progress }));
     assert.equal(entry.pct, (100 * 22) / 630);
     assert.equal(buildProgressEntry('not json'), null);
@@ -187,7 +187,7 @@ describe('domain/entities/progress', () => {
     assert.equal(buildProgressEntry('[]'), null);
   });
 
-  test('compareProgressEntries 完成度降序、同分按名字升序', () => {
+  test('compareProgressEntries sorts by completion desc, then name asc', () => {
     const players = [
       { name: 'b', pct: 50 },
       { name: 'c', pct: 0 },
@@ -203,7 +203,7 @@ describe('domain/entities/save-snapshot', () => {
   const file = (content) => Buffer.from(content).toString('base64');
   const snapshot = (files, extra = {}) => Buffer.from(JSON.stringify({ version: 1, files, ...extra }));
 
-  test('空快照与 revisionOf 与 Python 版 ETag 一致', () => {
+  test('empty snapshot and revisionOf match the Python ETag', () => {
     assert.equal(EMPTY_SAVE.toString('utf8'), '{"version":1,"files":{}}');
     assert.equal(
       revisionOf(EMPTY_SAVE),
@@ -211,7 +211,7 @@ describe('domain/entities/save-snapshot', () => {
     );
   });
 
-  test('合法快照通过校验（槽位内相对路径）', () => {
+  test('valid snapshot passes validation (relative paths within a slot)', () => {
     assert.doesNotThrow(() => validateSavePayload(snapshot({
       'settings.jkr': file('hello'),
       'profile.jkr': file('profile'),
@@ -219,12 +219,12 @@ describe('domain/entities/save-snapshot', () => {
     })));
   });
 
-  test('槽位解析、路径归类与按槽位拆分', () => {
+  test('slot parsing, path bucketing, and per-slot partitioning', () => {
     assert.equal(parseSlot('0'), 0);
     assert.equal(parseSlot('3'), 3);
     assert.equal(parseSlot(2), 2);
     for (const bad of ['4', '-1', '1.0', '01', '', 'x', 4, -1, 1.5, null, undefined]) {
-      assert.equal(parseSlot(bad), null, `${String(bad)} 应非法`);
+      assert.equal(parseSlot(bad), null, `${String(bad)} should be invalid`);
     }
 
     assert.deepEqual(bucketOfPath('1/profile.jkr'), { slot: 1, key: 'profile.jkr' });
@@ -250,7 +250,7 @@ describe('domain/entities/save-snapshot', () => {
     );
   });
 
-  test('拒绝非法格式、版本与结构', () => {
+  test('rejects invalid formats, versions, and structures', () => {
     const badCases = [
       [Buffer.from('not json'), 'invalid json'],
       [Buffer.from([0xff, 0xfe, 0xfd]), 'invalid json'],
@@ -281,7 +281,7 @@ describe('domain/entities/save-snapshot', () => {
     }
   });
 
-  test('文件数上限 128，大小上限 8 MiB', () => {
+  test('file count limit 128, size limit 8 MiB', () => {
     const files = {};
     for (let i = 0; i <= MAX_FILES; i += 1) files[`${i}.jkr`] = '';
     assert.throws(() => validateSavePayload(snapshot(files)), /invalid files map/);

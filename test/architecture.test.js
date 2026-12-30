@@ -66,14 +66,14 @@ const ALLOWED_EXTERNAL = {
 
 const files = listSourceFiles(SRC_DIR);
 
-test('源码分层完整（domain / application / adapters / infrastructure / main）', () => {
+test('source layers are complete (domain / application / adapters / infrastructure / main)', () => {
   const layers = new Set(files.map(layerOf));
   for (const layer of ['domain', 'application', 'adapters', 'infrastructure', 'main']) {
-    assert.ok(layers.has(layer), `缺少层：${layer}`);
+    assert.ok(layers.has(layer), `missing layer: ${layer}`);
   }
 });
 
-test('依赖方向符合 Clean Architecture：内层不依赖外层，第三方依赖仅限 infrastructure/express', () => {
+test('dependency direction follows Clean Architecture: inner layers never depend on outer ones, third-party deps limited to infrastructure/express', () => {
   for (const file of files) {
     const layer = layerOf(file);
     const source = fs.readFileSync(file, 'utf8');
@@ -83,41 +83,41 @@ test('依赖方向符合 Clean Architecture：内层不依赖外层，第三方�
         const target = path.resolve(path.dirname(file), specifier);
         assert.ok(
           target.startsWith(SRC_DIR + path.sep),
-          `源码不得引用 src 之外的文件：${where}`,
+          `source must not reference files outside src: ${where}`,
         );
         const targetLayer = layerOf(target);
         assert.ok(
           ALLOWED_INTERNAL[layer].has(targetLayer),
-          `违反依赖方向：${where}（${layer} 不能依赖 ${targetLayer}）`,
+          `dependency direction violation: ${where} (${layer} must not depend on ${targetLayer})`,
         );
       } else if (specifier.startsWith('node:')) {
         const allowed = ALLOWED_NODE_BUILTINS[layer];
         assert.ok(
           allowed.has('*') || allowed.has(specifier),
-          `该层不允许使用 Node 内置模块：${where}`,
+          `this layer must not use Node built-ins: ${where}`,
         );
       } else if (specifier.startsWith('bun:')) {
         const allowed = ALLOWED_BUN_BUILTINS[layer];
         assert.ok(
           allowed.has(specifier),
-          `该层不允许使用 Bun 内置模块：${where}`,
+          `this layer must not use Bun built-ins: ${where}`,
         );
       } else {
         const allowed = ALLOWED_EXTERNAL[layer];
         const name = specifier.startsWith('express/') ? 'express' : specifier;
-        assert.ok(allowed && allowed.has(name), `该层不允许第三方依赖：${where}`);
+        assert.ok(allowed && allowed.has(name), `this layer must not use third-party dependencies: ${where}`);
       }
     }
   }
 });
 
-test('domain 与 application 层不引用 HTTP / SQLite 等基础设施概念', () => {
+test('domain and application layers do not reference HTTP / SQLite or other infrastructure concepts', () => {
   for (const file of files) {
     const layer = layerOf(file);
     if (layer !== 'domain' && layer !== 'application') continue;
     const source = fs.readFileSync(file, 'utf8');
     for (const forbidden of ['node:http', 'node:sqlite', 'bun:sqlite', 'node:fs', 'node:path', 'express', 'If-Match']) {
-      assert.ok(!source.includes(forbidden), `${path.relative(SRC_DIR, file)} 不应出现 ${forbidden}`);
+      assert.ok(!source.includes(forbidden), `${path.relative(SRC_DIR, file)} must not contain ${forbidden}`);
     }
   }
 });

@@ -53,7 +53,7 @@ const encodeSave = (files) => Buffer.from(JSON.stringify({ version: 1, files }),
 const b64 = (text) => Buffer.from(text, 'utf8').toString('base64');
 
 describe('GET /api/local/status', () => {
-  test('返回服务标识、版本与响应头', async () => {
+  test('returns service identity, version, and response headers', async () => {
     const res = await call('GET', '/api/local/status');
     assert.equal(res.status, 200);
     assert.deepEqual(res.json, { ok: true, local: true, version: '0.2', save: true });
@@ -64,7 +64,7 @@ describe('GET /api/local/status', () => {
 });
 
 describe('/api/local/leaderboard', () => {
-  test('提交成绩：最佳覆盖、低分忽略、作弊档跳过', async () => {
+  test('submit score: best wins, lower scores ignored, cheat profiles skipped', async () => {
     const first = await call('POST', '/api/local/leaderboard', {
       json: {
         name: 'LightningPenguin357', score: 1450, ante: 3, dollars: 20, rounds: 9,
@@ -97,7 +97,7 @@ describe('/api/local/leaderboard', () => {
     assert.deepEqual(second.json, { ok: true, rank: 1, best: 3000, improved: true });
   });
 
-  test('读取榜单：按分数降序、字段映射、作弊档不在榜', async () => {
+  test('read leaderboard: sorted by score desc, fields mapped, cheat profiles excluded', async () => {
     const res = await call('GET', '/api/local/leaderboard');
     assert.equal(res.status, 200);
     assert.equal(res.json.ok, true);
@@ -114,7 +114,7 @@ describe('/api/local/leaderboard', () => {
     ]);
   });
 
-  test('非法输入与跨站写请求', async () => {
+  test('invalid input and cross-site write requests', async () => {
     const badName = await call('POST', '/api/local/leaderboard', { json: { name: '', score: 1 } });
     assert.equal(badName.status, 400);
     assert.deepEqual(badName.json, { ok: false, error: 'name required' });
@@ -148,7 +148,7 @@ describe('/api/local/leaderboard', () => {
     assert.deepEqual(tooLarge.json, { ok: false, error: 'too large' });
   });
 
-  test('未知接口与方法', async () => {
+  test('unknown endpoints and methods', async () => {
     const unknown = await call('GET', '/api/local/nope');
     assert.equal(unknown.status, 404);
     assert.deepEqual(unknown.json, { ok: false, error: 'not found' });
@@ -161,7 +161,7 @@ describe('/api/local/leaderboard', () => {
 });
 
 describe('/api/local/progress', () => {
-  test('提交与读取进度榜（白名单清洗、完成度排序）', async () => {
+  test('submit and read progress board (whitelist sanitizing, completion sorting)', async () => {
     const a = await call('POST', '/api/local/progress', {
       json: {
         name: 'LightningPenguin357',
@@ -217,7 +217,7 @@ describe('/api/local/progress', () => {
     assert.equal(res.json.players[1].synced_at, '2026-12-30T10:00:00Z');
   });
 
-  test('校验失败与跨站写请求', async () => {
+  test('validation failures and cross-site write requests', async () => {
     const noProgress = await call('POST', '/api/local/progress', { json: { name: 'a' } });
     assert.equal(noProgress.status, 400);
     assert.deepEqual(noProgress.json, { ok: false, error: 'progress required' });
@@ -243,7 +243,7 @@ describe('/api/local/save', () => {
   const sharedPayload = encodeSave({ 'settings.jkr': b64('hello') });
   const sharedEtag = revisionOf(sharedPayload);
 
-  test('初始为四个槽位空快照，各带 ETag', async () => {
+  test('initially four empty slot snapshots, each with an ETag', async () => {
     const res = await call('GET', '/api/local/save');
     assert.equal(res.status, 200);
     assert.equal(res.headers.get('cache-control'), 'no-store');
@@ -255,7 +255,7 @@ describe('/api/local/save', () => {
     }
   });
 
-  test('If-Match / Content-Type / 槽位 / 空请求体 / 跨站校验', async () => {
+  test('If-Match / Content-Type / slot / empty body / cross-site checks', async () => {
     const noIfMatch = await call('PUT', '/api/local/save/1', {
       body: payload1, headers: { 'Content-Type': 'application/json' },
     });
@@ -272,7 +272,7 @@ describe('/api/local/save', () => {
       const res = await call('PUT', `/api/local/save/${badSlot}`, {
         body: payload1, headers: { 'Content-Type': 'application/json', 'If-Match': etag0 },
       });
-      assert.equal(res.status, 400, `槽位 ${badSlot} 应返回 400`);
+      assert.equal(res.status, 400, `slot ${badSlot} should return 400`);
       assert.deepEqual(res.json, { ok: false, error: 'invalid slot' });
     }
 
@@ -295,7 +295,7 @@ describe('/api/local/save', () => {
     assert.deepEqual(wrongEtag.json, { ok: false, error: 'conflict' });
   });
 
-  test('成功写入 → 204 + 新 ETag，读取一致，同内容重试幂等', async () => {
+  test('successful write → 204 + new ETag, reads match, same-content retry is idempotent', async () => {
     const saved = await call('PUT', '/api/local/save/1', {
       body: payload1, headers: { 'Content-Type': 'application/json; charset=utf-8', 'If-Match': etag0 },
     });
@@ -321,7 +321,7 @@ describe('/api/local/save', () => {
     assert.equal(retry.headers.get('etag'), etag1);
   });
 
-  test('过期版本 + 新内容 → 412 且不覆盖；各槽位独立写入互不影响', async () => {
+  test('stale version + new content → 412 without overwriting; slots write independently', async () => {
     const conflict = await call('PUT', '/api/local/save/1', {
       body: payload2, headers: { 'Content-Type': 'application/json', 'If-Match': etag0 },
     });
@@ -364,7 +364,7 @@ describe('/api/local/save', () => {
     assert.deepEqual(after.json.slots['3'], { etag: etag0, files: {} });
   });
 
-  test('非法存档数据 → 400，超大 → 413', async () => {
+  test('invalid save data → 400, too large → 413', async () => {
     const badCases = [
       Buffer.from('not json'),
       Buffer.from([0xff, 0xfe, 0xfd]),
@@ -399,7 +399,7 @@ describe('/api/local/save', () => {
     assert.equal(read.json.slots['1'].etag, etag1);
   });
 
-  test('用最新 ETag 写入新内容成功', async () => {
+  test('writing new content with the latest ETag succeeds', async () => {
     const payload3 = encodeSave({ 'profile.jkr': b64('v3') });
     const saved = await call('PUT', '/api/local/save/1', {
       body: payload3, headers: { 'Content-Type': 'application/json', 'If-Match': etag1 },
@@ -412,8 +412,8 @@ describe('/api/local/save', () => {
   });
 });
 
-describe('静态站点', () => {
-  test('首页、MIME 类型与缓存头', async () => {
+describe('static site', () => {
+  test('index page, MIME types, and cache headers', async () => {
     const home = await call('GET', '/');
     assert.equal(home.status, 200);
     assert.equal(home.headers.get('content-type'), 'text/html; charset=utf-8');
@@ -451,14 +451,14 @@ describe('静态站点', () => {
     assert.equal(font.headers.get('content-type'), 'font/ttf');
   });
 
-  test('HEAD 返回头不带响应体', async () => {
+  test('HEAD returns headers without a body', async () => {
     const res = await call('HEAD', '/');
     assert.equal(res.status, 200);
     assert.equal(res.raw.length, 0);
     assert.ok(Number(res.headers.get('content-length')) > 0);
   });
 
-  test('屏蔽点文件、敏感文件/目录、目录列表与路径穿越', async () => {
+  test('blocks dotfiles, sensitive files/dirs, directory listing, and path traversal', async () => {
     const blocked = [
       '/.gitignore',
       '/Dockerfile',
@@ -476,18 +476,18 @@ describe('静态站点', () => {
     ];
     for (const pathname of blocked) {
       const res = await call('GET', pathname);
-      assert.equal(res.status, 404, `${pathname} 应返回 404`);
+      assert.equal(res.status, 404, `${pathname} should return 404`);
     }
   });
 
-  test('非 GET/HEAD 的静态路径返回 405', async () => {
+  test('non-GET/HEAD requests to static paths return 405', async () => {
     const res = await call('POST', '/index.html', { body: 'x' });
     assert.equal(res.status, 405);
   });
 });
 
-describe('持久化', () => {
-  test('重启（同一数据目录的新实例）后榜单与存档仍在', async () => {
+describe('persistence', () => {
+  test('leaderboard and saves persist across restart (new instance on the same data dir)', async () => {
     const second = createApplication({
       env: {
         BALATRO_DATA_DIR: dataDir,
@@ -520,8 +520,8 @@ describe('持久化', () => {
   });
 });
 
-describe('旧版数据库迁移（单行整份快照 → 分槽位）', () => {
-  test('saves 只有 id=1 一行时按槽位拆分迁移，且只迁移一次', async () => {
+describe('legacy database migration (single-row whole snapshot → per-slot)', () => {
+  test('migrates a legacy single-row saves(id=1) into slots, once only', async () => {
     const legacyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'balatro-local-migrate-'));
     const { Database } = await import('bun:sqlite');
     const raw = new Database(path.join(legacyDir, 'balatro.db'));

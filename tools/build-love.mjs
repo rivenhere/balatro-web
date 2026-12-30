@@ -48,22 +48,22 @@ function parseArgs(argv) {
     else if (a === '--no-split') args.split = false;
     else if (a === '--out') args.out = path.resolve(argv[++i] ?? '');
     else if (a.startsWith('--out=')) args.out = path.resolve(a.slice(6));
-    else if (a.startsWith('-')) throw new Error(`未知参数：${a}`);
+    else if (a.startsWith('-')) throw new Error(`unknown option: ${a}`);
     else if (!args.base) args.base = path.resolve(a);
-    else throw new Error(`多余参数：${a}`);
+    else throw new Error(`unexpected argument: ${a}`);
   }
   return args;
 }
 
-const USAGE = `用法：bun run build:love -- <base-game.love> [选项]
+const USAGE = `Usage: bun run build:love -- <base-game.love> [options]
 
-base 为带 web_patches.lua 网页桥的移植版 game.love（如用 W0W53R/web-balatro 构建）。
-脚本只打本项目必要的 web 补丁，不改动其它内容。
+base is a ported game.love carrying the web_patches.lua web bridge (e.g. built with W0W53R/web-balatro).
+The script applies only the web patches this project needs and changes nothing else.
 
-选项：
-  --out <path>       输出路径（默认 public/game/game.love）
-  --no-split         不生成 game.love.part1 / game.love.part2
-  -h, --help         显示帮助`;
+Options:
+  --out <path>       output path (default: public/game/game.love)
+  --no-split         do not generate game.love.part1 / game.love.part2
+  -h, --help         show this help`;
 
 // ---------------------------------------------------------------------------
 // Minimal ZIP read/write (preserves entry order and metadata; untouched entries reuse the original compressed data)
@@ -93,13 +93,13 @@ function readZip(buf) {
       break;
     }
   }
-  if (eocd < 0) throw new Error('输入文件不是有效的 ZIP / game.love');
+  if (eocd < 0) throw new Error('input is not a valid ZIP / game.love');
   const total = buf.readUInt16LE(eocd + 10);
   const cdOffset = buf.readUInt32LE(eocd + 16);
   const entries = [];
   let p = cdOffset;
   for (let n = 0; n < total; n++) {
-    if (buf.readUInt32LE(p) !== 0x02014b50) throw new Error('ZIP 中央目录损坏');
+    if (buf.readUInt32LE(p) !== 0x02014b50) throw new Error('corrupt ZIP central directory');
     const madeBy = buf.readUInt16LE(p + 4);
     const needed = buf.readUInt16LE(p + 6);
     const flags = buf.readUInt16LE(p + 8);
@@ -119,7 +119,7 @@ function readZip(buf) {
     const extra = Buffer.from(buf.subarray(p + 46 + fnLen, p + 46 + fnLen + extraLen));
     const comment = Buffer.from(buf.subarray(p + 46 + fnLen + extraLen, p + 46 + fnLen + extraLen + commentLen));
 
-    if (buf.readUInt32LE(lho) !== 0x04034b50) throw new Error(`ZIP 本地头损坏：${name}`);
+    if (buf.readUInt32LE(lho) !== 0x04034b50) throw new Error(`corrupt ZIP local header: ${name}`);
     const lfnLen = buf.readUInt16LE(lho + 26);
     const lexLen = buf.readUInt16LE(lho + 28);
     const localExtra = Buffer.from(buf.subarray(lho + 30 + lfnLen, lho + 30 + lfnLen + lexLen));
@@ -139,7 +139,7 @@ function readEntry(entry) {
   if (entry.data) return entry.data;
   if (entry.method === 0) return entry.comp;
   if (entry.method === 8) return inflateRawSync(entry.comp);
-  throw new Error(`不支持的 ZIP 压缩方式 ${entry.method}：${entry.name}`);
+  throw new Error(`unsupported ZIP compression method ${entry.method}: ${entry.name}`);
 }
 
 function writeZip(entries) {
@@ -213,7 +213,7 @@ function writeZip(entries) {
 // ---------------------------------------------------------------------------
 function replaceOnce(text, oldStr, newStr, label) {
   const count = text.split(oldStr).length - 1;
-  if (count !== 1) throw new Error(`${label}：期望匹配 1 次，实际 ${count} 次`);
+  if (count !== 1) throw new Error(`${label}: expected exactly 1 match, found ${count}`);
   return text.replace(oldStr, () => newStr);
 }
 
@@ -223,7 +223,7 @@ function patchGlobals(files) {
   files['globals.lua'] = replaceOnce(
     files['globals.lua'],
     oldStr,
-    '    self.F_VIDEO_SETTINGS = false           --web 移植：隐藏「视频」设置页签（网页版全屏/窗口模式不可用）',
+    '    self.F_VIDEO_SETTINGS = false           --web port: hide the Video settings tab (fullscreen/window modes are unavailable on the web)',
     'globals.lua',
   );
   return true;
@@ -291,13 +291,13 @@ function patchWebPatches(files) {
                 tostring(prof.all_unlocked == true))`,
     'web_patches.lua (snapshot args)',
   );
-  s = s.replace(/\s*$/, '\n') + PATCH_MARKER + ' 排行榜/进度上报字段、语言桥\n';
+  s = s.replace(/\s*$/, '\n') + PATCH_MARKER + ' leaderboard/progress report fields, language bridge\n';
   files['web_patches.lua'] = s;
 }
 
-// 只有剪贴板/输入桥的移植版（W0W53R/web-balatro）的 web_patches.lua 没有排行榜/进度上报与
-// 存档落盘通知；这里追加一段本项目需要的钩子（成绩/进度上报、fs-dirty、语言桥）。
-const WEB_EXTRA_LUA = String.raw`-- [balatro-web] 本项目追加：排行榜/进度上报、存档落盘通知、语言桥
+// The clipboard/input-bridge-only port (W0W53R/web-balatro) has no leaderboard/progress reporting or
+// save flush notification in its web_patches.lua; append the hooks this project needs (score/progress reporting, fs-dirty, language bridge).
+const WEB_EXTRA_LUA = String.raw`-- [balatro-web] Added by this project: leaderboard/progress reporting, save flush notification, language bridge
 local function web_extra_json_escape(s)
     s = tostring(s or '')
     s = s:gsub('\\', '\\\\'):gsub('"', '\\"'):gsub('\n', ' '):gsub('\r', '')
@@ -322,9 +322,9 @@ function web_submit_score(win)
         local ante = tonumber(game.round_resets and game.round_resets.ante or 1) or 1
         local dollars = tonumber(game.dollars or 0) or 0
         local rounds = tonumber(game.round or 0) or 0
-        -- 最终分数 = 整局累计筹码（对局中左侧分数显示），终局值可达 1e30 级浮点
+        -- Final score = total chips accumulated over the run (the score shown on the left in-game); late-game values can reach ~1e30
         local score = tonumber(game.chips or 0) or 0
-        local deck = '红牌组'
+        local deck = 'Red Deck'
         if game.selected_back and game.selected_back.effect and game.selected_back.effect.center then
             local c = game.selected_back.effect.center
             deck = c.loc_name or c.name or deck
@@ -401,7 +401,7 @@ function web_leaderboard_open()
     love.system.openURL('web-balatro:leaderboard:')
 end
 
--- 存档落盘：每写/删一个存档文件就通知页面（save_sync / server_sync 据此落盘与同步）
+-- Save flush: notify the page whenever a save file is written/deleted (save_sync / server_sync use this to flush and sync)
 for _, _name in ipairs({'write', 'append', 'remove'}) do
     local _fs_fn = love.filesystem[_name]
     love.filesystem[_name] = function(path, ...)
@@ -411,7 +411,7 @@ for _, _name in ipairs({'write', 'append', 'remove'}) do
     end
 end
 
--- 语言桥：游戏内语言变化时通知页面，DOM 弹窗文案跟随切换
+-- Language bridge: notify the page when the in-game language changes so DOM popups follow
 local web_extra_last_lang = nil
 local function web_hook_lang_extra()
     if not (G and G.SETTINGS) then return end
@@ -471,7 +471,7 @@ function patchUiDefinitions(files) {
 
 function injectLeaderboardLabel(src, label) {
   const miscPos = src.includes('    misc={\n') ? src.indexOf('    misc={\n') : src.indexOf('    misc={\r\n');
-  if (miscPos < 0) throw new Error('本地化文件里找不到 misc 表');
+  if (miscPos < 0) throw new Error('misc table not found in localization file');
   for (const marker of ['    dictionary={\n', '    dictionary={\r\n']) {
     const at = src.indexOf(marker, miscPos);
     if (at >= 0) {
@@ -480,7 +480,7 @@ function injectLeaderboardLabel(src, label) {
       return src.slice(0, at + marker.length) + line + src.slice(at + marker.length);
     }
   }
-  throw new Error('本地化文件里找不到 misc.dictionary');
+  throw new Error('misc.dictionary not found in localization file');
 }
 
 // Inject the leaderboard button text into the language files bundled with base
@@ -502,7 +502,7 @@ async function main() {
     console.log(USAGE);
     process.exit(args.help ? 0 : 1);
   }
-  if (!existsSync(args.base)) throw new Error(`找不到输入文件：${args.base}`);
+  if (!existsSync(args.base)) throw new Error(`input file not found: ${args.base}`);
 
   const zipEntries = readZip(readFileSync(args.base));
   const baseNames = new Set(zipEntries.map((e) => e.name));
@@ -514,12 +514,12 @@ async function main() {
   // Validate base: must be a port with the web bridge and not yet patched by this project
   for (const required of ['web_patches.lua', 'functions/UI_definitions.lua', 'globals.lua']) {
     if (!baseNames.has(required)) {
-      throw new Error(`base 缺少 ${required}：需要带 web_patches.lua 网页桥的移植版 game.love，而不是原版/已打补丁的包`);
+      throw new Error(`base is missing ${required}: expected a ported game.love with the web_patches.lua web bridge, not a vanilla or already-patched package`);
     }
   }
   const baseWebPatches = readText('web_patches.lua');
   if (baseWebPatches.includes(PATCH_MARKER)) {
-    throw new Error('base 看起来已经打过本项目补丁；请使用未改动的移植版 game.love');
+    throw new Error('base already appears to be patched by this project; use an unmodified ported game.love');
   }
   // web_patches.lua already ships score/progress reporting and flush hooks: add only the fields and language bridge;
   // clipboard/input bridge only (W0W53R/web-balatro): append this project's hooks and take over reporting calls
@@ -531,28 +531,28 @@ async function main() {
   const files = {};
   for (const name of PATCHED_TEXT) {
     const entry = zipEntries.find((e) => e.name === name);
-    if (!entry) throw new Error(`base 缺少 ${name}`);
+    if (!entry) throw new Error(`base is missing ${name}`);
     files[name] = readEntry(entry).toString('utf8');
   }
 
   // 2) Apply patches
   const applied = [];
-  if (patchGlobals(files)) applied.push('隐藏视频页签');
+  if (patchGlobals(files)) applied.push('hide video tab');
 
   patchUiDefinitions(files);
-  applied.push('主菜单排行榜入口');
+  applied.push('main-menu leaderboard entry');
 
   if (hasReporting) {
     patchWebPatches(files);
-    applied.push('排行榜/进度上报字段、语言桥');
+    applied.push('leaderboard/progress report fields, language bridge');
   } else {
     files['web_patches.lua'] = files['web_patches.lua'].replace(/\s*$/, '\n') + WEB_EXTRA_LUA + '\n';
     patchStateEvents(files);
-    applied.push('排行榜/进度上报、存档落盘通知、语言桥');
+    applied.push('leaderboard/progress reporting, save flush notification, language bridge');
   }
 
   patchExistingLocalizations(files, zipEntries, readEntry);
-  applied.push('排行榜按钮文案本地化');
+  applied.push('leaderboard button localization');
 
   // 3) Assemble entries: keep base order and metadata, reuse original compressed data for untouched entries
   const outEntries = [];
@@ -573,8 +573,8 @@ async function main() {
 
   // Verify: entry set matches base (no entries added or removed)
   const outNames = new Set(outEntries.map((e) => e.name));
-  for (const n of baseNames) if (!outNames.has(n)) throw new Error(`输出缺少条目：${n}`);
-  for (const n of outNames) if (!baseNames.has(n)) throw new Error(`输出多出条目：${n}`);
+  for (const n of baseNames) if (!outNames.has(n)) throw new Error(`output is missing entry: ${n}`);
+  for (const n of outNames) if (!baseNames.has(n)) throw new Error(`output has extra entry: ${n}`);
 
   // 4) Write output
   const zipBuf = writeZip(outEntries);
@@ -589,7 +589,7 @@ async function main() {
     const half = Math.ceil(zipBuf.length / 2);
     writeFileSync(`${args.out}.part1`, zipBuf.subarray(0, half));
     writeFileSync(`${args.out}.part2`, zipBuf.subarray(half));
-    partSizes = `，分片 ${half} + ${zipBuf.length - half}`;
+    partSizes = `, split ${half} + ${zipBuf.length - half}`;
   }
 
   let verNote = '';
@@ -601,21 +601,21 @@ async function main() {
       const updated = runJs.replace(re, `var GAME_VER = '${short}';`);
       if (updated !== runJs) {
         writeFileSync(RUN_JS, updated);
-        verNote = '（已更新 public/js/run.js 的 GAME_VER）';
+        verNote = ' (updated GAME_VER in public/js/run.js)';
       } else {
-        verNote = '（GAME_VER 未变）';
+        verNote = ' (GAME_VER unchanged)';
       }
     }
   }
 
-  console.log(`base    ${args.base}  （web_patches.lua ${hasReporting ? '自带上报/落盘钩子' : '仅剪贴板/输入桥，追加本项目钩子'}）`);
-  console.log(`patches ${applied.join('；') || '（无）'}`);
-  console.log(`output  ${args.out}  ${zipBuf.length} 字节${partSizes}`);
-  console.log(`entries ${outEntries.length}（改动 ${changed} 个）`);
+  console.log(`base    ${args.base}  (web_patches.lua: ${hasReporting ? 'ships reporting/flush hooks' : 'clipboard/input bridge only, appending this project hooks'})`);
+  console.log(`patches ${applied.join('; ') || '(none)'}`);
+  console.log(`output  ${args.out}  ${zipBuf.length} bytes${partSizes}`);
+  console.log(`entries ${outEntries.length} (${changed} changed)`);
   console.log(`sha256  ${hash}  GAME_VER=${short}${verNote}`);
 }
 
 main().catch((err) => {
-  console.error(`构建失败：${err.message}`);
+  console.error(`build failed: ${err.message}`);
   process.exit(1);
 });

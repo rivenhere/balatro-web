@@ -20,7 +20,7 @@ import {
 const encode = (files) => Buffer.from(JSON.stringify({ version: 1, files }));
 const b64 = (text) => Buffer.from(text).toString('base64');
 
-describe('用例（使用内存假仓储，验证依赖倒置）', () => {
+describe('use cases (in-memory fake repositories, verifying dependency inversion)', () => {
   let clock;
   let runRepository;
   let progressRepository;
@@ -33,12 +33,12 @@ describe('用例（使用内存假仓储，验证依赖倒置）', () => {
     saveRepository = new InMemorySaveRepository();
   });
 
-  test('GetStatus 返回服务标识与版本', () => {
+  test('GetStatus returns service identity and version', () => {
     const result = new GetStatus({ version: '0.2' }).execute();
     assert.deepEqual(result, { ok: true, local: true, version: '0.2', save: true });
   });
 
-  test('SubmitRun 保留最佳成绩并返回名次', () => {
+  test('SubmitRun keeps the best score and returns the rank', () => {
     const submitRun = new SubmitRun({ runRepository, clock });
     assert.deepEqual(submitRun.execute({ name: 'A', score: 1450, ante: 3 }), {
       ok: true, rank: 1, best: 1450, improved: true,
@@ -54,17 +54,17 @@ describe('用例（使用内存假仓储，验证依赖倒置）', () => {
     });
   });
 
-  test('SubmitRun 校验失败抛 ValidationError', () => {
+  test('SubmitRun throws ValidationError on invalid input', () => {
     const submitRun = new SubmitRun({ runRepository, clock });
     assert.throws(() => submitRun.execute({ name: '', score: 1 }), ValidationError);
     assert.throws(() => submitRun.execute({ name: 'A', score: -1 }), ValidationError);
     assert.equal(runRepository.count(), 0);
   });
 
-  test('ListLeaderboard 只取前 20 并映射对外字段', () => {
+  test('ListLeaderboard returns only the top 20 and maps public fields', () => {
     const submitRun = new SubmitRun({ runRepository, clock });
     for (let i = 1; i <= 25; i += 1) {
-      submitRun.execute({ name: `P${i}`, score: i * 100, win: i === 25, profile_name: `档案${i}` });
+      submitRun.execute({ name: `P${i}`, score: i * 100, win: i === 25, profile_name: `Profile${i}` });
     }
     const result = new ListLeaderboard({ runRepository }).execute();
     assert.equal(result.ok, true);
@@ -72,12 +72,12 @@ describe('用例（使用内存假仓储，验证依赖倒置）', () => {
     assert.equal(result.top.length, 20);
     assert.equal(result.top[0].name, 'P25');
     assert.equal(result.top[0].win, true);
-    assert.equal(result.top[0].profile_name, '档案25');
+    assert.equal(result.top[0].profile_name, 'Profile25');
     assert.equal(result.top[19].name, 'P6');
     assert.equal(result.top[1].win, false);
   });
 
-  test('SubmitProgress + ListProgress 按完成度排序', () => {
+  test('SubmitProgress + ListProgress sort by completion', () => {
     const submitProgress = new SubmitProgress({ progressRepository, clock });
     const listProgress = new ListProgress({ progressRepository });
 
@@ -108,7 +108,7 @@ describe('用例（使用内存假仓储，验证依赖倒置）', () => {
     assert.equal(result.players[2].pct, 0);
   });
 
-  test('GetSave 初始返回四个槽位空快照与对应 ETag', () => {
+  test('GetSave initially returns four empty slot snapshots with their ETags', () => {
     const result = new GetSave({ saveRepository }).execute();
     assert.deepEqual(result.map((bucket) => bucket.slot), [0, 1, 2, 3]);
     for (const bucket of result) {
@@ -117,7 +117,7 @@ describe('用例（使用内存假仓储，验证依赖倒置）', () => {
     }
   });
 
-  test('PutSave 乐观锁：成功 / 冲突 / 幂等 / 校验 / 槽位独立', () => {
+  test('PutSave optimistic locking: success / conflict / idempotency / validation / slot independence', () => {
     const getSave = new GetSave({ saveRepository });
     const putSave = new PutSave({ saveRepository, clock });
     const first = encode({ 'profile.jkr': b64('hello') });
