@@ -303,10 +303,10 @@
     try { localStorage.setItem(LB_ONLINE_KEY, v ? '1' : '0'); } catch (e) { }
   }
 
-  // Random name: two-character adjective + two-character noun + three digits (mirrors the 3D-Breakout lbRandomName word lists,
-  // 3D-Breakout/web/assets/records_v42.js:814-818), e.g. "闪电企鹅357" (LightningPenguin357)
-  var LB_ADJ = ['闪电', '幻影', '烈焰', '寒冰', '雷霆', '星空', '疾风', '暗影', '彩虹', '机械', '像素', '霓虹'];
-  var LB_NOUN = ['企鹅', '猎豹', '雄鹰', '鲨鱼', '火箭', '忍者', '骑士', '幽灵', '老虎', '熊猫', '凤凰', '战狼'];
+  // Random name: English adjective + noun + three digits (mirrors the 3D-Breakout lbRandomName word lists,
+  // 3D-Breakout/web/assets/records_v42.js:814-818), e.g. "LightningPenguin357"
+  var LB_ADJ = ['Lightning', 'Phantom', 'Blaze', 'Frost', 'Thunder', 'Star', 'Gale', 'Shadow', 'Rainbow', 'Mech', 'Pixel', 'Neon'];
+  var LB_NOUN = ['Penguin', 'Cheetah', 'Eagle', 'Shark', 'Rocket', 'Ninja', 'Knight', 'Ghost', 'Tiger', 'Panda', 'Phoenix', 'Wolf'];
   function lbRandomName() {
     return LB_ADJ[(Math.random() * LB_ADJ.length) | 0] +
       LB_NOUN[(Math.random() * LB_NOUN.length) | 0] +
@@ -371,7 +371,7 @@
             '<button class="lb-subtab" data-kind="career">' + t('lb.subCareer') + '</button>' +
           '</div>' +
           '<div id="lb-name-row">' +
-            '<input id="lb-name" maxlength="7" placeholder="' + t('lb.namePh') + '">' +
+            '<input id="lb-name" maxlength="20" placeholder="' + t('lb.namePh') + '">' +
             '<button id="lb-rename">' + t('lb.rename') + '</button>' +
             '<button id="lb-privacy">' + t('lb.privacy') + '</button>' +
           '</div>' +

@@ -57,13 +57,13 @@ describe('domain/text', () => {
 
 describe('domain/entities/run', () => {
   const valid = {
-    name: '闪电企鹅357',
+    name: 'LightningPenguin357',
     cid: 'bal-0001',
     score: 1450,
     ante: 3,
     dollars: 20,
     rounds: 9,
-    deck: '红牌组',
+    deck: 'RedDeck',
     win: false,
     date: '2026-12-30T10:00:00Z',
     slot: 1,
@@ -72,7 +72,7 @@ describe('domain/entities/run', () => {
 
   test('清洗并构造领域对象', () => {
     const run = parseRunInput({ ...valid, win: true, ante: 3.9, extra: 'ignored' }, NOW);
-    assert.equal(run.name, '闪电企鹅357');
+    assert.equal(run.name, 'LightningPenguin357');
     assert.equal(run.score, 1450);
     assert.equal(run.ante, 3);
     assert.equal(run.win, 1);
@@ -110,12 +110,12 @@ describe('domain/entities/run', () => {
   test('toLeaderboardRow 输出前端约定的 snake_case 字段', () => {
     const row = toLeaderboardRow(parseRunInput(valid, NOW));
     assert.deepEqual(row, {
-      name: '闪电企鹅357',
+      name: 'LightningPenguin357',
       score: 1450,
       ante: 3,
       dollars: 20,
       rounds: 9,
-      deck: '红牌组',
+      deck: 'RedDeck',
       win: false,
       date: '2026-12-30T10:00:00Z',
       slot: 1,
@@ -134,7 +134,7 @@ describe('domain/entities/progress', () => {
 
   test('白名单清洗四个维度，丢弃其余字段', () => {
     const record = parseProgressInput({
-      name: ' 闪电企鹅357 ',
+      name: ' LightningPenguin357 ',
       cid: 'bal-0001',
       progress: {
         ...progress,
@@ -146,11 +146,11 @@ describe('domain/entities/progress', () => {
     }, NOW);
 
     const entry = JSON.parse(record.payload);
-    assert.equal(record.name, '闪电企鹅357');
+    assert.equal(record.name, 'LightningPenguin357');
     assert.equal(record.cid, 'bal-0001');
     assert.equal(record.updatedAt, NOW);
     assert.deepEqual(entry, {
-      name: '闪电企鹅357',
+      name: 'LightningPenguin357',
       progress: {
         discovered: { h: 0, o: 0 },
         challenges: { h: 0, o: 20 },

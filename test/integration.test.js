@@ -67,8 +67,8 @@ describe('/api/local/leaderboard', () => {
   test('提交成绩：最佳覆盖、低分忽略、作弊档跳过', async () => {
     const first = await call('POST', '/api/local/leaderboard', {
       json: {
-        name: '闪电企鹅357', score: 1450, ante: 3, dollars: 20, rounds: 9,
-        deck: '红牌组', win: false, date: '2026-12-30T10:00:00Z', slot: 1,
+        name: 'LightningPenguin357', score: 1450, ante: 3, dollars: 20, rounds: 9,
+        deck: 'RedDeck', win: false, date: '2026-12-30T10:00:00Z', slot: 1,
         profile_name: 'P1', all_unlocked: false, cid: 'bal-0001',
       },
     });
@@ -76,21 +76,21 @@ describe('/api/local/leaderboard', () => {
     assert.deepEqual(first.json, { ok: true, rank: 1, best: 1450, improved: true });
 
     const lower = await call('POST', '/api/local/leaderboard', {
-      json: { name: '闪电企鹅357', score: 500, ante: 1, all_unlocked: false },
+      json: { name: 'LightningPenguin357', score: 500, ante: 1, all_unlocked: false },
     });
     assert.equal(lower.status, 200);
     assert.deepEqual(lower.json, { ok: true, rank: 1, best: 1450, improved: false });
 
     const cheat = await call('POST', '/api/local/leaderboard', {
-      json: { name: '幻影猎豹111', score: 99999, all_unlocked: true },
+      json: { name: 'PhantomCheetah111', score: 99999, all_unlocked: true },
     });
     assert.equal(cheat.status, 200);
     assert.deepEqual(cheat.json, { ok: true, skipped: true });
 
     const second = await call('POST', '/api/local/leaderboard', {
       json: {
-        name: '烈焰雄鹰222', score: 3000, ante: 5, dollars: 50, rounds: 20,
-        deck: '黄牌组', win: true, date: '2026-12-30T13:00:00Z', slot: 1,
+        name: 'BlazeEagle222', score: 3000, ante: 5, dollars: 50, rounds: 20,
+        deck: 'YellowDeck', win: true, date: '2026-12-30T13:00:00Z', slot: 1,
         profile_name: 'P2', all_unlocked: false,
       },
     });
@@ -104,12 +104,12 @@ describe('/api/local/leaderboard', () => {
     assert.equal(res.json.total, 2);
     assert.deepEqual(res.json.top, [
       {
-        name: '烈焰雄鹰222', score: 3000, ante: 5, dollars: 50, rounds: 20,
-        deck: '黄牌组', win: true, date: '2026-12-30T13:00:00Z', slot: 1, profile_name: 'P2',
+        name: 'BlazeEagle222', score: 3000, ante: 5, dollars: 50, rounds: 20,
+        deck: 'YellowDeck', win: true, date: '2026-12-30T13:00:00Z', slot: 1, profile_name: 'P2',
       },
       {
-        name: '闪电企鹅357', score: 1450, ante: 3, dollars: 20, rounds: 9,
-        deck: '红牌组', win: false, date: '2026-12-30T10:00:00Z', slot: 1, profile_name: 'P1',
+        name: 'LightningPenguin357', score: 1450, ante: 3, dollars: 20, rounds: 9,
+        deck: 'RedDeck', win: false, date: '2026-12-30T10:00:00Z', slot: 1, profile_name: 'P1',
       },
     ]);
   });
@@ -164,7 +164,7 @@ describe('/api/local/progress', () => {
   test('提交与读取进度榜（白名单清洗、完成度排序）', async () => {
     const a = await call('POST', '/api/local/progress', {
       json: {
-        name: '闪电企鹅357',
+        name: 'LightningPenguin357',
         cid: 'bal-0001',
         progress: {
           discovered: { h: 19, o: 340 },
@@ -182,13 +182,13 @@ describe('/api/local/progress', () => {
     assert.deepEqual(a.json, { ok: true });
 
     const cheat = await call('POST', '/api/local/progress', {
-      json: { name: '幻影猎豹111', progress: { discovered: { h: 1, o: 1 } }, all_unlocked: true },
+      json: { name: 'PhantomCheetah111', progress: { discovered: { h: 1, o: 1 } }, all_unlocked: true },
     });
     assert.deepEqual(cheat.json, { ok: true, skipped: true });
 
     await call('POST', '/api/local/progress', {
       json: {
-        name: '烈焰雄鹰222',
+        name: 'BlazeEagle222',
         progress: {
           discovered: { h: 170, o: 340 },
           challenges: { h: 10, o: 20 },
@@ -199,7 +199,7 @@ describe('/api/local/progress', () => {
     });
     await call('POST', '/api/local/progress', {
       json: {
-        name: '零分玩家',
+        name: 'ZeroPlayer',
         progress: { discovered: { h: -5, o: 'x' }, extra: { h: 999, o: 999 } },
       },
     });
@@ -208,7 +208,7 @@ describe('/api/local/progress', () => {
     assert.equal(res.status, 200);
     assert.equal(res.json.ok, true);
     assert.equal(res.json.players.length, 3);
-    assert.deepEqual(res.json.players.map((p) => p.name), ['烈焰雄鹰222', '闪电企鹅357', '零分玩家']);
+    assert.deepEqual(res.json.players.map((p) => p.name), ['BlazeEagle222', 'LightningPenguin357', 'ZeroPlayer']);
     assert.equal(res.json.players[0].pct, 50);
     assert.ok(Math.abs(res.json.players[1].pct - (100 * 22) / 630) < 1e-9);
     assert.equal(res.json.players[2].pct, 0);
@@ -500,7 +500,7 @@ describe('持久化', () => {
       const secondBase = `http://127.0.0.1:${started.port}`;
       const board = await (await fetch(`${secondBase}/api/local/leaderboard`)).json();
       assert.equal(board.total, 2);
-      assert.equal(board.top[0].name, '烈焰雄鹰222');
+      assert.equal(board.top[0].name, 'BlazeEagle222');
 
       const progress = await (await fetch(`${secondBase}/api/local/progress`)).json();
       assert.equal(progress.players.length, 3);
