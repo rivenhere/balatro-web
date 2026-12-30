@@ -421,22 +421,30 @@ describe('静态站点', () => {
     assert.equal(home.headers.get('x-content-type-options'), 'nosniff');
     assert.ok(home.raw.length > 0);
 
-    const wasm = await call('GET', '/11.5/love.wasm');
+    const wasm = await call('GET', '/engine/love.wasm');
     assert.equal(wasm.status, 200);
     assert.equal(wasm.headers.get('content-type'), 'application/wasm');
     assert.ok(Number(wasm.headers.get('content-length')) > 1_000_000);
 
-    const love = await call('GET', '/game.love');
-    assert.equal(love.status, 200);
-    assert.equal(love.headers.get('content-type'), 'application/octet-stream');
+    // game.love 属自备的版权资产、不入库；本地存在时才校验静态服务与 MIME
+    const lovePath = path.join(import.meta.dir, '..', 'public', 'game', 'game.love');
+    if (fs.existsSync(lovePath)) {
+      const love = await call('GET', '/game/game.love');
+      assert.equal(love.status, 200);
+      assert.equal(love.headers.get('content-type'), 'application/octet-stream');
+    }
 
-    const css = await call('GET', '/style.css');
+    const css = await call('GET', '/css/style.css');
     assert.equal(css.status, 200);
     assert.equal(css.headers.get('content-type'), 'text/css; charset=utf-8');
 
-    const script = await call('GET', '/server_sync.js');
+    const script = await call('GET', '/js/server_sync.js');
     assert.equal(script.status, 200);
     assert.equal(script.headers.get('content-type'), 'text/javascript; charset=utf-8');
+
+    const run = await call('GET', '/js/run.js');
+    assert.equal(run.status, 200);
+    assert.equal(run.headers.get('content-type'), 'text/javascript; charset=utf-8');
 
     const font = await call('GET', '/fonts/balatro-cjk.ttf');
     assert.equal(font.status, 200);

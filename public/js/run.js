@@ -1716,7 +1716,7 @@
 
     // Workers 静态资源单文件上限 25MiB：官网把 game.love 拆成分片，
     // 本地/fpk 仍是单文件。优先单文件，404 时按分片顺序读取并拼接。
-    var GAME_PARTS = ['game.love.part1', 'game.love.part2'];
+    var GAME_PARTS = ['game/game.love.part1', 'game/game.love.part2'];
     function readData(res) {
       // 流式读取：边下边显示进度（Content-Length 缺失或老引擎无流则退回整包）
       var total = parseInt(res.headers.get('Content-Length') || '0', 10) || 0;
@@ -1763,7 +1763,7 @@
         return loadParts(i + 1, acc);
       });
     }
-    fetch('game.love?v=' + GAME_VER, { cache: 'force-cache' }).then(function (res) {
+    fetch('game/game.love?v=' + GAME_VER, { cache: 'force-cache' }).then(function (res) {
       if (res.ok) return readData(res).then(function (data) {
         loadInfoShow(t('common.startEngine'), 1);
         return data;
@@ -1840,14 +1840,14 @@
       // 会 fetch 这个 data: URI——在 CSP 限 connect-src 的环境（官网 balatro.025060.xyz）
       // 会被拦（"both async and sync fetching of the wasm failed"）；提供
       // wasmBinary 后 emscripten 优先用它，两种环境都成立且免去 base64 解码。
-      fetch('11.5/love.wasm', { cache: 'no-cache' }).then(function (r) {
+      fetch('engine/love.wasm', { cache: 'no-cache' }).then(function (r) {
         if (!r.ok) throw new Error('love.wasm HTTP ' + r.status);
         return r.arrayBuffer();
       }).then(function (wb) {
         Module.wasmBinary = new Uint8Array(wb);
         var s = document.createElement('script');
         s.type = 'text/javascript';
-        s.src = '11.5/love.min.js';
+        s.src = 'engine/love.min.js';
         s.async = true;
         s.onerror = function () { fail(t('common.errEngine')); };
         s.onload = function () {

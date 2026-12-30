@@ -1,0 +1,25 @@
+# Balatro web v0.2 本地服务器（Docker Compose）
+#
+# 在仓库根目录执行：
+#   docker compose up -d --build
+#
+# 镜像依赖本地的 public/game/（含自备的 game.love），所以这里用 build 而不是 image；
+# 源码或 public/ 改动后重新执行 --build 即可。存档与榜单落在 ./data/balatro.db。
+name: balatro-web
+
+services:
+  balatro-web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: balatro-web:v0.2
+    container_name: balatro-web
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      BALATRO_WEB_DIR: /app/web
+      BALATRO_DATA_DIR: /data
+    volumes:
+      - ./data:/data

@@ -2,5 +2,7 @@
 .workbuddy/
 # 本地服务器默认数据目录（SQLite）
 /data/
+# 游戏本体目录（版权资产，需自备并放入 public/game/，不纳入版本管理）
+/public/game/
 # Node
 node_modules/

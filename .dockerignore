@@ -3,6 +3,7 @@
 .workbuddy
 Dockerfile
 .dockerignore
+compose.yaml
 data
 test
 node_modules
