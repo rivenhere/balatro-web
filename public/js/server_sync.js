@@ -119,7 +119,7 @@
     })(SAVE_DIR);
     return out;
   }
-  // 当前 FS 按槽位分组后的规范化快照 { "0": str, "1": str, ... }
+  // Canonical snapshot of the current FS grouped by slot { "0": str, "1": str, ... }
   function snapshotBuckets() {
     var files = readFilesFromFS();
     var groups = { '0': {}, '1': {}, '2': {}, '3': {} };
@@ -131,7 +131,7 @@
     BUCKETS.forEach(function (b) { out[b] = canonical(groups[b]); });
     return out;
   }
-  // 各槽位文件表合并成 SAVE_DIR 下的扁平文件表
+  // Merge per-slot file maps into a flat file map under SAVE_DIR
   function mergeBuckets(remote) {
     var files = {};
     BUCKETS.forEach(function (b) {
@@ -147,7 +147,7 @@
     var FS = window.Module && Module.FS;
     if (!FS) throw new Error('FS not ready');
     var keys = Object.keys(files);
-    // 先整体校验路径，任一项不合法就放弃，避免留下半套存档
+    // Validate all paths first; abort on any invalid entry so no half-written save set is left behind
     keys.forEach(function (k) {
       if (!k || k.indexOf('..') !== -1 || k.charAt(0) === '/' || /[\\:*?"<>|]/.test(k)) {
         throw new Error('illegal save path: ' + k);
@@ -172,7 +172,7 @@
     });
   }
 
-  // ---------- journal（localStorage 里未确认的按槽位快照）----------
+  // ---------- journal (unconfirmed per-slot snapshots in localStorage) ----------
   function readJournal() {
     try {
       var raw = localStorage.getItem(JOURNAL_KEY);
@@ -200,7 +200,7 @@
       else localStorage.removeItem(JOURNAL_KEY);
     } catch (e) { }
   }
-  // 根据 attempt / confirmed / latest 生成 journal：只记录尚未被服务器确认的槽位
+  // Build the journal from attempt / confirmed / latest: only record slots not yet confirmed by the server
   function buildJournal(latest) {
     var buckets = {};
     var any = false;
@@ -223,7 +223,7 @@
     writeJournal(buildJournal(latest));
   }
 
-  // ---------- 状态提示（左下角小面板，仅检测到本地服务器时显示）----------
+  // ---------- Status notice (small bottom-left panel, shown only when a local server is detected) ----------
   function ensureUI() {
     if (ui) return ui;
     var panel = document.createElement('div');
@@ -237,7 +237,7 @@
     btn.className = 'server-sync-btn';
     btn.hidden = true;
     btn.addEventListener('click', function () {
-      writeJournal(null); // 放弃本页未同步的进度（用户已按提示先导出），重新载入服务器存档
+      writeJournal(null); // discard this page's unsynced progress (the user was told to export it first), then reload the server save
       location.reload();
     });
     panel.appendChild(msg);
@@ -268,7 +268,7 @@
     if (ui && !ui.panel.hidden) render(state.kind, { button: state.button });
   });
 
-  // ---------- 启动前：探测 + 读服务器存档 ----------
+  // ---------- Before boot: probe + read the server save ----------
   function resetBucketState() {
     BUCKETS.forEach(function (b) {
       revision[b] = null;
@@ -286,7 +286,7 @@
       BUCKETS.forEach(function (b) {
         var item = pendingJournal[b];
         if (!item) return;
-        if (item.latest === confirmed[b]) return; // 该槽位已在服务器上
+        if (item.latest === confirmed[b]) return; // this slot is already on the server
         if (item.base === revision[b]) {
           attempt[b] = item.attempt;
           pending = true;
@@ -345,9 +345,9 @@
       .catch(function () { return false; });
   }
 
-  // ---------- 启动时水合：love.js 在 preRun 之前已经读完本地 IDB 存档（IDBFS populate），
-  // 此时 Lua 还没启动，把服务器各槽位存档合并覆盖进内存 FS 即可让游戏一启动就读到服务器存档。
-  // （另保留 syncfs(true) 钩子：若某次运行 populate 晚于 preRun，则在 populate 回调里再覆盖一次。）
+  // ---------- Hydration at boot: love.js has already read back the local IDB save before preRun (IDBFS populate),
+  // and Lua has not started yet; merging the server's slot saves into the in-memory FS lets the game boot straight from the server save.
+  // (A syncfs(true) hook is kept as well: if populate ever finishes after preRun, the merge runs again in its callback.)
   function hydrateNow() {
     if (hydrated || !enabled || !ready || mode !== 'hydrate') return;
     try {
@@ -378,18 +378,18 @@
     };
   }
 
-  // run.js 的 Module.preRun 调用：安装钩子并立刻水合（此时 IDBFS 已读回本地存档）
+  // Called from run.js Module.preRun: install hooks and hydrate immediately (IDBFS has already read back the local save)
   function onPreRun(Module) {
     installFSHook(Module);
     hydrateNow();
   }
 
-  // run.js 的 Module.onRuntimeInitialized 调用：运行时已初始化、Lua 即将启动
+  // Called from run.js Module.onRuntimeInitialized: the runtime is ready and Lua is about to start
   function onRuntimeReady() {
     if (!enabled) return;
     if (persistPending) {
       persistPending = false;
-      // 水合后的存档写回本地 IDB（走 save_sync.js 的防抖写回，避免并发 syncfs）
+      // Write the hydrated save back to local IDB (via save_sync.js's debounced flush to avoid concurrent syncfs)
       if (window.BalatroSave) window.BalatroSave.notify();
     }
     start();
@@ -407,14 +407,14 @@
       render('loaded');
     } else if (mode === 'seed') {
       render('connected');
-      changed(); // 服务器还没有存档：把本机存档（若有）按槽位传上去
+      changed(); // no save on the server yet: upload the local save (if any) per slot
     } else if (mode === 'pending') {
       render('pending');
-      changed(); // 接着提交 journal 里待传的槽位
+      changed(); // then submit the slots pending in the journal
     }
   }
 
-  // ---------- 运行期：存档有变化 → 按槽位比较 → 只 PUT 有变化的槽位 ----------
+  // ---------- Runtime: save changed → compare per slot → PUT only the changed slots ----------
   function changed() {
     if (!enabled || !ready || blocked || !started) return;
     if (pendingTimer) return;
@@ -431,12 +431,12 @@
     var latest;
     try { latest = snapshotBuckets(); } catch (e) { console.error('[server-sync] snapshot failed', e); return; }
 
-    // 清理已与服务器一致的 attempt
+    // Clear attempts that already match the server
     for (var i = 0; i < BUCKETS.length; i++) {
       var b = BUCKETS[i];
       if (attempt[b] === confirmed[b]) attempt[b] = null;
     }
-    // 找一个待上传的槽位：优先已记录的 attempt，其次当前快照与已确认版本不同的槽位
+    // Find a slot to upload: prefer a recorded attempt, otherwise a slot whose current snapshot differs from the confirmed version
     var target = null;
     for (var j = 0; j < BUCKETS.length; j++) {
       var slot = BUCKETS[j];
@@ -496,7 +496,7 @@
     changed();
   }
 
-  // The page reloads after a local import (backup file / ATB save): record the imported result per slot in the journal first,
+  // The page reloads after a local import (backup file): record the imported result per slot in the journal first,
   // so the next start uploads it in pending mode instead of being overwritten by the old server save.
   function markLocalReplacement() {
     if (!enabled || !ready || blocked) return;

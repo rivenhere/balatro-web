@@ -8,7 +8,7 @@
 
 ## 功能
 
-- **浏览器直接游玩**：LÖVE 11 编译为 wasm，游戏逻辑原样运行；加载页、剪贴板桥、ATB 存档导入等网页外壳在 `public/js/`。
+- **浏览器直接游玩**：LÖVE 11 编译为 wasm，游戏逻辑原样运行；加载页、剪贴板桥、存档导入导出等网页外壳在 `public/js/`。
 - **15 种官方语言**：`en-us`、`de`、`es_419`、`es_ES`、`fr`、`id`、`it`、`ja`、`ko`、`nl`、`pl`、`pt_BR`、`ru`、`zh_CN`、`zh_TW`，可在主菜单切换；中文/日文/韩文使用 Noto Sans CJK 字体。
 - **存档同步（按槽位）**：服务器端 `saves` 表保存槽位 `0`（`settings.jkr`、`metrics.jkr` 等根目录共享文件）与 `1/2/3`（P1/P2/P3 三个档案，各自独立 ETag）。谁玩哪个档案就只写对应槽位；`If-Match` 乐观锁，冲突返回 412，不会静默覆盖。
 - **本地 PK 排行榜**：底注征程榜与进度榜（`/api/local/leaderboard`、`/api/local/progress`），作弊档（`all_unlocked`）不上榜。
@@ -144,7 +144,7 @@ docker run -d --name balatro-web -p 3000:3000 -v "$PWD/data:/data" balatro-web:v
 2. 拉取 `GET /api/local/save`，在 wasm FS 启动前（`Module.preRun`）按槽位水合到 `/home/web_user/love/game`：槽位 0 的文件直接放根，槽位 1–3 放 `N/` 下。
 3. 游戏写盘触发 `fs-dirty` 后防抖比较各槽位文件，只 `PUT` 变化的槽位；`localStorage` 里的 journal（`balatro_local_sync_journal`）记录每次尝试，刷新后未确认的上传会重试。
 4. 收到 412 时全局停止自动上传，提示冲突，并提供「载入服务器存档」按钮（清 journal 后重载）。
-5. 导入存档 / ATB 导入等本地替换操作会先标记 `markLocalReplacement`，避免被误判。
+5. 导入存档等本地替换操作会先标记 `markLocalReplacement`，避免被误判。
 
 ## 开发与约定
 

@@ -8,7 +8,7 @@ A web version of Balatro powered by LÖVE wasm (love.js), bundled with a Bun + E
 
 ## Features
 
-- **Play directly in the browser**: LÖVE 11 compiled to wasm, the game logic runs as-is; the loading screen, clipboard bridge, ATB save import and other web-shell pieces live in `public/js/`.
+- **Play directly in the browser**: LÖVE 11 compiled to wasm, the game logic runs as-is; the loading screen, clipboard bridge, save import/export and other web-shell pieces live in `public/js/`.
 - **15 official languages**: `en-us`, `de`, `es_419`, `es_ES`, `fr`, `id`, `it`, `ja`, `ko`, `nl`, `pl`, `pt_BR`, `ru`, `zh_CN`, `zh_TW`, switchable from the main menu; Chinese/Japanese/Korean use Noto Sans CJK fonts.
 - **Slot-based save sync**: the server's `saves` table stores slot `0` (root shared files such as `settings.jkr`, `metrics.jkr`) and slots `1/2/3` (profiles P1/P2/P3, each with its own ETag). Whoever plays a profile only writes that slot; `If-Match` optimistic locking returns 412 on conflict, never silently overwriting.
 - **Local PK leaderboards**: Ante Run leaderboard and progress leaderboard (`/api/local/leaderboard`, `/api/local/progress`); cheat profiles (`all_unlocked`) are excluded.
@@ -144,7 +144,7 @@ Save slot conventions:
 2. Fetches `GET /api/local/save` and, before the wasm FS boots (`Module.preRun`), hydrates slots into `/home/web_user/love/game`: slot 0 files go to the root, slots 1–3 go under `N/`.
 3. After the game writes to disk it fires `fs-dirty`; a debounced diff compares each slot's files and `PUT`s only the changed slots. The `localStorage` journal (`balatro_local_sync_journal`) records every attempt so unconfirmed uploads are retried after a refresh.
 4. On 412, automatic uploads stop globally, the conflict is shown, and a "Load server save" button is offered (clears the journal and reloads).
-5. Local replacement operations such as save import / ATB import call `markLocalReplacement` first so they are not misjudged.
+5. Local replacement operations such as save import call `markLocalReplacement` first so they are not misjudged.
 
 ## Development & conventions
 

@@ -42,7 +42,7 @@
   console.log = function () { record('log', arguments); return _origLog.apply(console, arguments); };
 
   function dumpLog() {
-    return consoleLog.slice(-14).join('\n') || '(无日志)';
+    return consoleLog.slice(-14).join('\n') || '(no logs)';
   }
 
   // love.js's Exception.cpp patch pops an alert for EVERY C++ love::Exception, including
@@ -98,7 +98,7 @@
   // structured cloning of Date is broken — a new Date() stored in IndexedDB reads back as {}. Emscripten
   // IDBFS stores every record with a Date timestamp and indexes that field; once Date breaks, the index
   // is empty and populate() reads back no saves on boot (saves work in-game but reset on refresh;
-  // imported ATB saves are lost too). Here, on put, IDBFS records (objects with a Date timestamp) have
+  // (saves imported from a backup file are lost too). Here, on put, IDBFS records (objects with a Date timestamp) have
   // their timestamp downgraded to milliseconds; IDBFS compares timestamps and sets utime in milliseconds,
   (function () {
     if (typeof IDBObjectStore === 'undefined' || !IDBObjectStore.prototype) return;
@@ -222,10 +222,8 @@
         if (command === 'clipboard-write') writeBrowserClipboard(arg);
         else if (command === 'clipboard-read') readBrowserClipboard();
         else if (command === 'fs-dirty') {
-          if (!atbLock) {
-            if (window.BalatroSave) window.BalatroSave.notify();
-            if (window.BalatroServerSync) window.BalatroServerSync.notifyDirty();
-          }
+          if (window.BalatroSave) window.BalatroSave.notify();
+          if (window.BalatroServerSync) window.BalatroServerSync.notifyDirty();
         }
         else if (command === 'lang') { if (window.BalatroUI) BalatroUI.setLang(arg); }
         else if (command === 'leaderboard') { openLeaderboard(); return null; }
@@ -967,116 +965,6 @@
   window.__balSaveBackup = buildSaveBackup; // Acceptance hook
   window.__balSaveImport = applySaveBackup; // Acceptance hook
 
-  // ---------- Temporary: import saves exported by the ATB web version (console-only, no UI entry) ----------
-  // ATB export format: { game_id:"atb_balatro", version:"1.0.0", timestamp, data:{ "1/meta.jkr":"return {...}", ... } }
-  // Usage (DevTools console): __atbImportSave() opens a file picker for atb_balatro_save_*.json;
-  // or pass an object/text directly: __atbImportSave(jsonTextOrObj). The page reloads after import.
-  var atbLock = false; // between write and reload, stop the old page's game from overwriting the FS with its in-memory save
-  function atbFail(msg) {
-    console.error('[atb-import] ' + msg);
-    setSaveState(t('save.importFail') + msg, 'err');
-    return false;
-  }
-  function atbWriteFiles(data) {
-    var FS = window.Module && Module.FS;
-    if (!FS) return atbFail('FS 尚未就绪');
-    var enc = new TextEncoder();
-    var keys = Object.keys(data).filter(function (k) { return /\.jkr$/i.test(k); });
-    if (!keys.length) return atbFail('data 里没有 .jkr 文件');
-    // Validate everything first; abort on any invalid entry so no half-written save set is left behind
-    var checked = {};
-    keys.forEach(function (k) {
-      if (k.indexOf('..') !== -1 || k.charAt(0) === '/' || /[\\:*?"<>|]/.test(k)) throw new Error('非法路径: ' + k);
-      var v = data[k];
-      if (typeof v !== 'string') throw new Error('文件内容不是字符串: ' + k);
-      v = v.replace(/^\uFEFF/, '').replace(/^\s+/, '');
-      // The game's get_compressed skips decompression only for files starting with 'return'; plaintext must be an uncompressed Lua table
-      if (v.slice(0, 6) !== 'return') throw new Error('不是明文字符串表: ' + k);
-      checked[k] = v;
-    });
-
-    var origWrite = FS.writeFile, origUnlink = FS.unlink;
-    // Stop the old page's game loop first: Lua's save_manager writes through FS.open/FS.write/FS.close,
-    // which FS.writeFile interception cannot block; with the loop stopped it cannot write the old in-memory save back (symptom: high-score table all zeros).
-    var paused = false;
-    try {
-      if (window.Module && typeof Module.pauseMainLoop === 'function') { Module.pauseMainLoop(); paused = true; }
-    } catch (e) { console.warn('[atb-import] pauseMainLoop 失败: ' + e.message); }
-    atbLock = true;
-    try {
-      // Clear the current save directory (same as the UI backup import: replace the whole directory, no stale unlock_notify leftovers)
-      if (FS.analyzePath(SAVE_DIR).exists) {
-        (function clear(dir) {
-          FS.readdir(dir).forEach(function (name) {
-            if (name === '.' || name === '..') return;
-            var full = dir.replace(/\/$/, '') + '/' + name;
-            if (FS.isDir(FS.stat(full).mode)) { clear(full); FS.rmdir(full); }
-            else FS.unlink(full);
-          });
-        })(SAVE_DIR);
-        FS.rmdir(SAVE_DIR);
-      }
-      FS.mkdirTree(SAVE_DIR);
-      keys.forEach(function (k) {
-        var dest = SAVE_DIR + '/' + k;
-        FS.mkdirTree(dest.slice(0, dest.lastIndexOf('/')));
-        FS.writeFile(dest, enc.encode(checked[k]));
-        console.log('[atb-import] wrote ' + dest + ' (' + checked[k].length + ' chars)');
-      });
-    } catch (e) {
-      atbLock = false;
-      if (paused) { try { Module.resumeMainLoop && Module.resumeMainLoop(); } catch (e2) {} }
-      return atbFail('导入失败: ' + e.message);
-    }
-
-    // The old page is still alive: Lua's save_manager may write back the empty pre-import profile.jkr from memory,
-    // leaving "unlocks/progress present, high scores all zero". Lock writes/deletes in the save directory and sync + reload immediately, leaving no race window.
-    FS.writeFile = function (path) {
-      if (String(path).indexOf(SAVE_DIR + '/') === 0) { console.warn('[atb-import] blocked write ' + path); return; }
-      return origWrite.apply(this, arguments);
-    };
-    FS.unlink = function (path) {
-      if (String(path).indexOf(SAVE_DIR + '/') === 0) { console.warn('[atb-import] blocked unlink ' + path); return; }
-      return origUnlink.apply(this, arguments);
-    };
-    if (window.BalatroServerSync) window.BalatroServerSync.markLocalReplacement();
-    setSaveState(t('save.importOk', { n: keys.length }), 'ok');
-    var done = false;
-    var finish = function () { if (!done) { done = true; location.reload(); } };
-    try { FS.syncfs(false, finish); } catch (e) { console.error('[atb-import] syncfs 失败: ' + e.message); finish(); }
-    setTimeout(finish, 2500); // fallback if the syncfs callback is lost
-    return true;
-  }
-  function importAtbSave(input) {
-    if (!input) {
-      var el = document.getElementById('atb-import-file');
-      if (!el) {
-        el = document.createElement('input');
-        el.type = 'file'; el.accept = '.json,application/json'; el.id = 'atb-import-file';
-        el.style.display = 'none';
-        document.body.appendChild(el);
-        el.addEventListener('change', function () {
-          var f = el.files && el.files[0];
-          if (!f) return;
-          var reader = new FileReader();
-          reader.onload = function () { importAtbSave(String(reader.result)); };
-          reader.readAsText(f);
-        });
-      }
-      el.value = '';
-      el.click();
-      return;
-    }
-    var obj = input;
-    if (typeof input === 'string') {
-      try { obj = JSON.parse(input); } catch (e) { return atbFail('JSON 解析失败: ' + e.message); }
-    }
-    if (!obj || !obj.data || typeof obj.data !== 'object') return atbFail('不是 ATB 导出存档（缺少 data）');
-    if (obj.game_id && obj.game_id !== 'atb_balatro') return atbFail('game_id 不是 atb_balatro');
-    try { return atbWriteFiles(obj.data); } catch (e) { return atbFail('导入失败: ' + e.message); }
-  }
-  window.__atbImportSave = importAtbSave; // Temporary: ATB save import (console only)
-
   function showFb() {
     ensureFbUI();
     document.getElementById('fb-backdrop').classList.add('show');
@@ -1650,7 +1538,7 @@
     dbg.id = 'dbg';
     dbg.classList.add('show');
     document.body.appendChild(dbg);
-    var dbgState = { ev: '（无）', lastTouch: '（无）' };
+    var dbgState = { ev: '(none)', lastTouch: '(none)' };
     function dbgRender() {
       var r = canvas.getBoundingClientRect();
       var lines = [
@@ -1664,7 +1552,7 @@
         'ua=' + (navigator.userAgent || '').slice(0, 60),
         'ev ' + dbgState.ev,
         'touch ' + dbgState.lastTouch,
-        'game ' + (window.__debugMouse || []).slice(-3).join(' | ') || '（无）',
+        'game ' + (window.__debugMouse || []).slice(-3).join(' | ') || '(none)',
       ];
       dbg.textContent = lines.join('\n');
     }

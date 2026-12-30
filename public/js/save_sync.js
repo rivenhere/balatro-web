@@ -40,7 +40,7 @@
     }
     if (!fallbackWarned) {
       fallbackWarned = true;
-      console.warn('[save] love.min.js 未导出 Module.FS（需要跑 tools/patch_lovejs.py），改用合成 beforeunload 触发写回');
+      console.warn('[save] love.min.js does not export Module.FS (run tools/patch_lovejs.py); falling back to a synthetic beforeunload to trigger the flush');
     }
     window.dispatchEvent(new Event('beforeunload'));
     done(null);
@@ -51,7 +51,7 @@
     failures++;
     stats.failed++;
     stats.lastError = String((err && err.message) || err);
-    console.error('[save] 存档写回 IndexedDB 失败（' + reason + '）：' + stats.lastError);
+    console.error('[save] failed to flush save to IndexedDB (' + reason + '): ' + stats.lastError);
     if (failures <= RETRY_MAX) schedule(RETRY_MS, 'retry');
   }
 
