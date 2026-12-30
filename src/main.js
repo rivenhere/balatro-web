@@ -2,7 +2,7 @@
  * 组合根（Composition Root）：唯一知道所有具体实现并完成依赖注入的地方。
  *
  * 分层与依赖方向（由内到外，外层依赖内层）：
- *   domain          纯业务实体/规则，不依赖任何框架或 Node API（node:crypto 仅用于 ETag 哈希）
+ *   domain          纯业务实体/规则，不依赖任何框架或运行时 API（node:crypto 仅用于 ETag 哈希）
  *   application     ports（仓储/时钟抽象）+ use-cases（业务编排），只依赖 domain
  *   adapters        http 控制器（与框架无关的响应 DTO）、sqlite 仓储实现（实现 application 的 ports）
  *   infrastructure  Express 应用与 HTTP 服务器、SQLite 连接、配置、日志、系统时钟

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { test } from 'node:test';
+import { test } from 'bun:test';
 import { fileURLToPath } from 'node:url';
 
 const SRC_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src');
@@ -43,12 +43,21 @@ const ALLOWED_INTERNAL = {
   infrastructure: new Set(['domain', 'application', 'adapters', 'infrastructure']),
   main: new Set(['domain', 'application', 'adapters', 'infrastructure', 'main']),
 };
-const ALLOWED_BUILTINS = {
+// node:* 兼容模块：adapters / infrastructure / main 可用；domain 仅 node:crypto
+const ALLOWED_NODE_BUILTINS = {
   domain: new Set(['node:crypto']),
   application: new Set(),
   adapters: new Set(['*']),
   infrastructure: new Set(['*']),
   main: new Set(['*']),
+};
+// bun:* 内置模块：bun:sqlite 只允许出现在 adapters（持久化适配器）
+const ALLOWED_BUN_BUILTINS = {
+  domain: new Set(),
+  application: new Set(),
+  adapters: new Set(['bun:sqlite']),
+  infrastructure: new Set(),
+  main: new Set(),
 };
 // 第三方依赖只允许出现在 infrastructure 层（Express 仅用于 HTTP 传输与静态站点）
 const ALLOWED_EXTERNAL = {
@@ -82,10 +91,16 @@ test('依赖方向符合 Clean Architecture：内层不依赖外层，第三方�
           `违反依赖方向：${where}（${layer} 不能依赖 ${targetLayer}）`,
         );
       } else if (specifier.startsWith('node:')) {
-        const allowed = ALLOWED_BUILTINS[layer];
+        const allowed = ALLOWED_NODE_BUILTINS[layer];
         assert.ok(
           allowed.has('*') || allowed.has(specifier),
           `该层不允许使用 Node 内置模块：${where}`,
+        );
+      } else if (specifier.startsWith('bun:')) {
+        const allowed = ALLOWED_BUN_BUILTINS[layer];
+        assert.ok(
+          allowed.has(specifier),
+          `该层不允许使用 Bun 内置模块：${where}`,
         );
       } else {
         const allowed = ALLOWED_EXTERNAL[layer];
@@ -101,7 +116,7 @@ test('domain 与 application 层不引用 HTTP / SQLite 等基础设施概念', 
     const layer = layerOf(file);
     if (layer !== 'domain' && layer !== 'application') continue;
     const source = fs.readFileSync(file, 'utf8');
-    for (const forbidden of ['node:http', 'node:sqlite', 'node:fs', 'node:path', 'express', 'If-Match']) {
+    for (const forbidden of ['node:http', 'node:sqlite', 'bun:sqlite', 'node:fs', 'node:path', 'express', 'If-Match']) {
       assert.ok(!source.includes(forbidden), `${path.relative(SRC_DIR, file)} 不应出现 ${forbidden}`);
     }
   }

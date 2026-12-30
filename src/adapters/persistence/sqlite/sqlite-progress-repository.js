@@ -6,12 +6,12 @@ export class SqliteProgressRepository extends ProgressRepository {
     super();
     this.db = db;
     this.statements = {
-      upsert: db.connection.prepare(
+      upsert: db.prepare(
         'INSERT INTO progress(name, cid, payload, updated_at) VALUES(?,?,?,?) '
         + 'ON CONFLICT(name) DO UPDATE SET cid=excluded.cid, payload=excluded.payload, '
         + 'updated_at=excluded.updated_at',
       ),
-      list: db.connection.prepare('SELECT payload FROM progress'),
+      list: db.prepare('SELECT payload FROM progress'),
     };
   }
 

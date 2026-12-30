@@ -24,8 +24,8 @@ export class SqliteSaveRepository extends SaveRepository {
     this.db = db;
     this.migrateLegacy();
     this.statements = {
-      read: db.connection.prepare('SELECT payload FROM saves WHERE slot = ?'),
-      upsert: db.connection.prepare(
+      read: db.prepare('SELECT payload FROM saves WHERE slot = ?'),
+      upsert: db.prepare(
         'INSERT INTO saves(slot, etag, payload, updated_at) VALUES(?, ?, ?, ?) '
         + 'ON CONFLICT(slot) DO UPDATE SET etag=excluded.etag, payload=excluded.payload, '
         + 'updated_at=excluded.updated_at',
@@ -35,12 +35,12 @@ export class SqliteSaveRepository extends SaveRepository {
 
   /** 旧版单行整份快照 → 按槽位拆成多行（settings 等根文件归槽位 0，1/ 2/ 3/ 归各档案）。 */
   migrateLegacy() {
-    const columns = this.db.connection.prepare('PRAGMA table_info(saves)').all().map((column) => column.name);
+    const columns = this.db.prepare('PRAGMA table_info(saves)').all().map((column) => column.name);
     if (!columns.includes('id')) return;
 
-    const legacy = this.db.connection.prepare('SELECT payload, updated_at FROM saves WHERE id = 1').get();
+    const legacy = this.db.prepare('SELECT payload, updated_at FROM saves WHERE id = 1').get();
     let buckets = null;
-    if (legacy !== undefined) {
+    if (legacy !== null && legacy !== undefined) {
       try {
         const parsed = JSON.parse(Buffer.from(legacy.payload).toString('utf8'));
         if (parsed && parsed.files && typeof parsed.files === 'object') {
@@ -55,7 +55,7 @@ export class SqliteSaveRepository extends SaveRepository {
       this.db.connection.exec('DROP TABLE saves');
       this.db.connection.exec(CREATE_TABLE);
       if (buckets === null) return;
-      const insert = this.db.connection.prepare(
+      const insert = this.db.prepare(
         'INSERT INTO saves(slot, etag, payload, updated_at) VALUES(?, ?, ?, ?)',
       );
       for (const slot of SAVE_SLOTS) {
@@ -69,7 +69,7 @@ export class SqliteSaveRepository extends SaveRepository {
 
   read(slot) {
     const row = this.statements.read.get(slot);
-    if (row === undefined) {
+    if (row === null || row === undefined) {
       const payload = Buffer.from(EMPTY_SAVE);
       return { payload, revision: revisionOf(payload) };
     }

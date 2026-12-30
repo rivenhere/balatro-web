@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { after, describe, test } from 'node:test';
+import { afterAll, describe, test } from 'bun:test';
 
 import { createApplication } from '../src/main.js';
 import {
@@ -23,7 +23,7 @@ const app = createApplication({
 const { port } = await app.server.start();
 const base = `http://127.0.0.1:${port}`;
 
-after(async () => {
+afterAll(async () => {
   await app.close();
   fs.rmSync(dataDir, { recursive: true, force: true });
 });
@@ -457,7 +457,7 @@ describe('静态站点', () => {
       '/dockerfile',
       '/src/main.js',
       '/package.json',
-      '/package-lock.json',
+      '/bun.lock',
       '/test/integration.test.js',
       '/data/balatro.db',
       '/fonts/',
@@ -515,8 +515,8 @@ describe('持久化', () => {
 describe('旧版数据库迁移（单行整份快照 → 分槽位）', () => {
   test('saves 只有 id=1 一行时按槽位拆分迁移，且只迁移一次', async () => {
     const legacyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'balatro-local-migrate-'));
-    const { DatabaseSync } = await import('node:sqlite');
-    const raw = new DatabaseSync(path.join(legacyDir, 'balatro.db'));
+    const { Database } = await import('bun:sqlite');
+    const raw = new Database(path.join(legacyDir, 'balatro.db'));
     raw.exec(`CREATE TABLE saves (
       id INTEGER PRIMARY KEY CHECK (id = 1),
       etag TEXT NOT NULL,

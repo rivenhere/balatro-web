@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { beforeEach, describe, test } from 'node:test';
+import { beforeEach, describe, test } from 'bun:test';
 
 import { ValidationError } from '../src/domain/errors.js';
 import { EMPTY_SAVE, revisionOf } from '../src/domain/entities/save-snapshot.js';

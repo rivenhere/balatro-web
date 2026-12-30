@@ -1,13 +1,13 @@
 # Balatro web v0.2 - local server (static site + local PK leaderboard + shared save sync)
 #
 # 依赖安装放在 $BUILDPLATFORM 阶段：express 及其依赖均为纯 JS、无安装脚本，
-# 在构建机架构上 npm ci 一次，再把 node_modules 复制进目标架构镜像（arm64 交叉构建无需 qemu）。
-FROM --platform=$BUILDPLATFORM node:24-alpine AS deps
+# 在构建机架构上 bun install 一次，再把 node_modules 复制进目标架构镜像（arm64 交叉构建无需 qemu）。
+FROM --platform=$BUILDPLATFORM oven/bun:1-alpine AS deps
 WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev --no-audit --no-fund
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile --production
 
-FROM node:24-alpine
+FROM oven/bun:1-alpine
 
 LABEL org.opencontainers.image.title="Balatro web v0.2" \
       org.opencontainers.image.description="Balatro web build with local server: shared save sync and local PK leaderboards (official 15-language localization)" \
@@ -15,9 +15,9 @@ LABEL org.opencontainers.image.title="Balatro web v0.2" \
 
 WORKDIR /app
 
-# 本地服务器：Node.js ESM + Express（SQLite 用内置 node:sqlite）
+# 本地服务器：Bun + Express（SQLite 用内置 bun:sqlite）
 COPY --from=deps /app/node_modules ./node_modules
-COPY package.json package-lock.json ./
+COPY package.json bun.lock ./
 COPY src ./src
 
 # 静态站点（仓库 public/ 目录即站点根）
@@ -30,4 +30,4 @@ ENV NODE_ENV=production \
 VOLUME ["/data"]
 EXPOSE 3000
 
-CMD ["node", "--disable-warning=ExperimentalWarning", "/app/src/main.js"]
+CMD ["bun", "src/main.js"]
