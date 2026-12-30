@@ -124,16 +124,16 @@ describe('用例（使用内存假仓储，验证依赖倒置）', () => {
     const second = encode({ 'profile.jkr': b64('world') });
     const shared = encode({ 'settings.jkr': b64('settings') });
 
-    // 校验失败不触碰仓储（非法槽位 / 非法快照）
+    // Validation failure never touches the repository (invalid slot / invalid snapshot)
     assert.throws(() => putSave.execute({ slot: 1, expectedRevision: revisionOf(EMPTY_SAVE), payload: Buffer.from('bad') }), ValidationError);
     assert.throws(() => putSave.execute({ slot: 9, expectedRevision: revisionOf(EMPTY_SAVE), payload: first }), ValidationError);
     assert.equal(saveRepository.writes, 0);
 
-    // 错误版本 → 冲突且不写入
+    // Wrong revision → conflict and no write
     assert.deepEqual(putSave.execute({ slot: 1, expectedRevision: '"deadbeef"', payload: first }), { status: 'conflict' });
     assert.equal(saveRepository.writes, 0);
 
-    // 正确版本 → 写入并返回新 ETag
+    // Correct revision → write and return the new ETag
     const saved = putSave.execute({ slot: 1, expectedRevision: revisionOf(EMPTY_SAVE), payload: first });
     assert.deepEqual(saved, { status: 'saved', revision: revisionOf(first) });
     assert.equal(saveRepository.writes, 1);
@@ -141,24 +141,24 @@ describe('用例（使用内存假仓储，验证依赖倒置）', () => {
     assert.equal(afterFirst[1].revision, revisionOf(first));
     assert.deepEqual(afterFirst[1].files, { 'profile.jkr': b64('hello') });
 
-    // 同内容重试（即使 If-Match 已过期）→ 幂等成功，不重复写
+    // Retry with identical content (even if If-Match is stale) → idempotent success, no rewrite
     assert.deepEqual(putSave.execute({ slot: 1, expectedRevision: revisionOf(EMPTY_SAVE), payload: first }), {
       status: 'saved', revision: revisionOf(first),
     });
     assert.equal(saveRepository.writes, 1);
 
-    // 过期版本 + 新内容 → 冲突，当前内容不变
+    // Stale revision + new content → conflict, current content unchanged
     assert.deepEqual(putSave.execute({ slot: 1, expectedRevision: revisionOf(EMPTY_SAVE), payload: second }), { status: 'conflict' });
     assert.deepEqual(getSave.execute()[1].files, { 'profile.jkr': b64('hello') });
 
-    // 最新版本 + 新内容 → 成功
+    // Latest revision + new content → success
     assert.deepEqual(putSave.execute({ slot: 1, expectedRevision: revisionOf(first), payload: second }), {
       status: 'saved', revision: revisionOf(second),
     });
     assert.equal(saveRepository.writes, 2);
     assert.deepEqual(getSave.execute()[1].files, { 'profile.jkr': b64('world') });
 
-    // 槽位独立：槽位 2 仍为空；槽位 0（共享文件）用空 ETag 写入成功，不影响槽位 1
+    // Slots are independent: slot 2 stays empty; slot 0 (shared files) writes with an empty ETag without affecting slot 1
     assert.equal(getSave.execute()[2].revision, revisionOf(EMPTY_SAVE));
     assert.deepEqual(putSave.execute({ slot: 0, expectedRevision: revisionOf(EMPTY_SAVE), payload: shared }), {
       status: 'saved', revision: revisionOf(shared),

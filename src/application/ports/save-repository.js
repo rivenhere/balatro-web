@@ -1,11 +1,11 @@
-/** 端口：分槽位存档快照存储（槽位 0..3 各自独立版本标识）。 */
+/** Port: per-slot save snapshot storage (slots 0..3 each have their own revision). */
 export class SaveRepository {
-  /** 读取指定槽位快照，返回 { payload: Buffer, revision: string }；无记录时返回空快照。 */
+  /** Read a slot snapshot, returning { payload: Buffer, revision: string }; return an empty snapshot when absent. */
   read(_slot) {
     throw new Error('SaveRepository.read is not implemented');
   }
 
-  /** 无条件写入指定槽位快照 { slot, payload, revision, updatedAt }（并发控制由应用层负责）。 */
+  /** Unconditionally write a slot snapshot { slot, payload, revision, updatedAt } (concurrency control is the application layer's job). */
   write(_snapshot) {
     throw new Error('SaveRepository.write is not implemented');
   }

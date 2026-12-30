@@ -6,11 +6,11 @@ import {
 } from '../../domain/entities/save-snapshot.js';
 
 /**
- * 用例：写回某个槽位的存档快照（基于该槽位版本标识的乐观锁）。
- * 业务规则：
- *   - 内容与当前槽位快照完全相同 → 幂等成功（响应丢失后的重试）；
- *   - 否则 expectedRevision 必须等于该槽位当前版本，否则冲突（不写入）；
- *   - 成功写入后返回新版本标识；槽位之间互不影响。
+ * Use case: write back a slot's save snapshot (optimistic lock on that slot's revision).
+ * Business rules:
+ *   - Content identical to the current slot snapshot → idempotent success (retry after a lost response);
+ *   - Otherwise expectedRevision must equal the slot's current revision, or it is a conflict (no write);
+ *   - On success return the new revision; slots never affect each other.
  */
 export class PutSave {
   constructor({ saveRepository, clock }) {

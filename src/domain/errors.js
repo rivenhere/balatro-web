@@ -1,4 +1,4 @@
-/** 领域层通用错误：输入不符合业务规则时抛出，由接口适配器翻译成 400。 */
+/** Generic domain error: thrown when input violates business rules and translated to 400 by the HTTP adapter. */
 export class ValidationError extends Error {
   constructor(message) {
     super(message);

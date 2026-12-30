@@ -3,15 +3,15 @@ import { fileURLToPath } from 'node:url';
 
 export const VERSION = '0.2';
 
-// 本文件位于 <root>/src/infrastructure/config.js，向上两级即项目根（容器内为 /app）
+// This file is <root>/src/infrastructure/config.js; two levels up is the project root (/app in the container)
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 /**
- * 从环境变量读取配置：
- *   BALATRO_WEB_DIR   静态站点目录（默认 <项目根>/public；容器里为 /app/web）
- *   BALATRO_DATA_DIR  数据目录（默认 <项目根>/data；容器里为 /data）
- *   BALATRO_LISTEN    监听地址（默认 0.0.0.0）
- *   BALATRO_PORT      监听端口（默认 3000，0 表示随机端口）
+ * Read configuration from environment variables:
+ *   BALATRO_WEB_DIR   static site directory (default <project root>/public; /app/web in the container)
+ *   BALATRO_DATA_DIR  data directory (default <project root>/data; /data in the container)
+ *   BALATRO_LISTEN    listen address (default 0.0.0.0)
+ *   BALATRO_PORT      listen port (default 3000; 0 means a random port)
  */
 export function loadConfig(env = process.env) {
   const webDir = path.resolve(env.BALATRO_WEB_DIR || path.join(PROJECT_ROOT, 'public'));

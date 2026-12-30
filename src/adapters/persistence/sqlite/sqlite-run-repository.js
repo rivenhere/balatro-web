@@ -1,6 +1,6 @@
 import { RunRepository } from '../../../application/ports/run-repository.js';
 
-/** 端口 RunRepository 的 SQLite 实现。 */
+/** SQLite implementation of the RunRepository port. */
 export class SqliteRunRepository extends RunRepository {
   constructor({ db }) {
     super();

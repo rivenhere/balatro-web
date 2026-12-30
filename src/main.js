@@ -1,12 +1,12 @@
 /**
- * 组合根（Composition Root）：唯一知道所有具体实现并完成依赖注入的地方。
+ * Composition Root: the only place that knows all concrete implementations and wires dependencies.
  *
- * 分层与依赖方向（由内到外，外层依赖内层）：
- *   domain          纯业务实体/规则，不依赖任何框架或运行时 API（node:crypto 仅用于 ETag 哈希）
- *   application     ports（仓储/时钟抽象）+ use-cases（业务编排），只依赖 domain
- *   adapters        http 控制器（与框架无关的响应 DTO）、sqlite 仓储实现（实现 application 的 ports）
- *   infrastructure  Express 应用与 HTTP 服务器、SQLite 连接、配置、日志、系统时钟
- *   main.js         组装以上各层并启动进程
+ * Layers and dependency direction (inside out; outer layers depend on inner ones):
+ *   domain          pure business entities/rules, no framework or runtime APIs (node:crypto only for ETag hashing)
+ *   application     ports (repository/clock abstractions) + use-cases (orchestration), depends only on domain
+ *   adapters        http controllers (framework-agnostic response DTOs), sqlite repositories (implement application ports)
+ *   infrastructure  Express app and HTTP server, SQLite connection, config, logging, system clock
+ *   main.js         wires all layers and starts the process
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -45,12 +45,12 @@ export function createApplication({ env = process.env } = {}) {
     const clock = new SystemClock();
     const logger = new ConsoleLogger();
 
-    // 仓储适配器（实现 application/ports）
+    // Repository adapters (implement application/ports)
     const runRepository = new SqliteRunRepository({ db });
     const progressRepository = new SqliteProgressRepository({ db });
     const saveRepository = new SqliteSaveRepository({ db });
 
-    // 用例（依赖端口，不依赖具体实现）
+    // Use cases (depend on ports, not concrete implementations)
     const getStatus = new GetStatus({ version: config.version });
     const submitRun = new SubmitRun({ runRepository, clock });
     const listLeaderboard = new ListLeaderboard({ runRepository });
@@ -59,7 +59,7 @@ export function createApplication({ env = process.env } = {}) {
     const getSave = new GetSave({ saveRepository });
     const putSave = new PutSave({ saveRepository, clock });
 
-    // 接口适配器：与框架无关的控制器
+    // Interface adapters: framework-agnostic controllers
     const controllers = {
       status: new StatusController({ getStatus }),
       leaderboard: new LeaderboardController({ listLeaderboard, submitRun, logger }),
@@ -67,7 +67,7 @@ export function createApplication({ env = process.env } = {}) {
       save: new SaveController({ getSave, putSave, logger }),
     };
 
-    // 基础设施：Express 应用（接口 + 静态站点）与 HTTP 服务器
+    // Infrastructure: Express app (API + static site) and HTTP server
     const app = createExpressApp({ controllers, webDir: config.webDir, logger });
     const server = new HttpServer({ app, host: config.host, port: config.port });
 

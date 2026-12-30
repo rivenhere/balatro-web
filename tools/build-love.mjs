@@ -1,20 +1,20 @@
 #!/usr/bin/env bun
 /**
- * 从「网页移植版」Balatro 的 game.love 构建本项目使用的 public/game/game.love。
+ * Build this project's public/game/game.love from a "web port" Balatro game.love.
  *
- * 用法：
+ * Usage:
  *   bun run build:love -- <base-game.love> [--out <path>] [--no-split]
  *
- * 仓库不包含游戏本体。base 需要是带 web_patches.lua 网页桥的移植版 game.love
- * （例如用 W0W53R/web-balatro 从正版游戏构建出的移植版）。脚本只打本项目必要的
- * web 补丁，不改动其它内容；base 本身是否带有原版全部功能不影响构建。
+ * This repository does not include the game itself. base must be a ported game.love carrying the
+ * web_patches.lua web bridge (e.g. built from a legitimate copy with W0W53R/web-balatro). The script applies only
+ * the web patches this project needs and changes nothing else; whether base carries all original features does not affect the build.
  *
- * 必要的补丁：排行榜/进度上报字段（slot/profile_name/all_unlocked）、存档落盘通知（fs-dirty）、
- * 语言桥（lang）、主菜单排行榜入口、隐藏「视频」设置页签。不改任何外链。
+ * Necessary patches: leaderboard/progress reporting fields (slot/profile_name/all_unlocked), save flush notification (fs-dirty),
+ * language bridge (lang), main-menu leaderboard entry, hiding the "Video" settings tab. No external links are rewritten.
  *
- * 构建完成后会：
- *   - 写出 game.love，并按两半切成 game.love.part1 / game.love.part2（与 run.js 分片回退一致）
- *   - 把 public/js/run.js 里的 GAME_VER 更新为产物 SHA-256 前 10 位
+ * After building it:
+ *   - writes game.love and splits it into game.love.part1 / game.love.part2 (matching run.js's part fallback)
+ *   - updates GAME_VER in public/js/run.js to the first 10 hex chars of the output's SHA-256
  */
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -25,10 +25,10 @@ import { deflateRawSync, inflateRawSync } from 'node:zlib';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_OUT = path.join(ROOT, 'public', 'game', 'game.love');
 const RUN_JS = path.join(ROOT, 'public', 'js', 'run.js');
-// 本脚本打过补丁的标记（写在 web_patches.lua 末尾），用于拒绝重复构建已打过补丁的包
+// Marker for a package already patched by this script (written at the end of web_patches.lua), used to refuse double-patching
 const PATCH_MARKER = '-- [balatro-web]';
 
-// 主菜单排行榜按钮（b_web_leaderboard）各语言文案
+// Main-menu leaderboard button (b_web_leaderboard) text per language
 const LEADERBOARD_LABEL = {
   'en-us': 'LEADERBOARD', 'zh_CN': '排行榜', 'zh_TW': '排行榜',
   'de': 'RANGLISTE', 'es_ES': 'CLASIFICACIÓN', 'es_419': 'CLASIFICACIÓN',
@@ -38,7 +38,7 @@ const LEADERBOARD_LABEL = {
 };
 
 // ---------------------------------------------------------------------------
-// 参数
+// Arguments
 // ---------------------------------------------------------------------------
 function parseArgs(argv) {
   const args = { base: null, out: DEFAULT_OUT, split: true, help: false };
@@ -66,7 +66,7 @@ base 为带 web_patches.lua 网页桥的移植版 game.love（如用 W0W53R/web-
   -h, --help         显示帮助`;
 
 // ---------------------------------------------------------------------------
-// 极简 ZIP 读写（保留条目顺序与元数据，未改动的条目直接复用原压缩数据）
+// Minimal ZIP read/write (preserves entry order and metadata; untouched entries reuse the original compressed data)
 // ---------------------------------------------------------------------------
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
@@ -209,7 +209,7 @@ function writeZip(entries) {
 }
 
 // ---------------------------------------------------------------------------
-// 文本补丁
+// Text patches
 // ---------------------------------------------------------------------------
 function replaceOnce(text, oldStr, newStr, label) {
   const count = text.split(oldStr).length - 1;
@@ -232,7 +232,7 @@ function patchGlobals(files) {
 function patchWebPatches(files) {
   let s = files['web_patches.lua'];
 
-  // 1) 通知页面侧当前 UI 语言（语言钩子 + 打开排行榜时同步一次）
+  // 1) Notify the page of the current UI language (language hook + one sync when opening the leaderboard)
   s = replaceOnce(
     s,
     'local function web_hook_game()\n    web_hook_controller()\n    web_hook_paste_buttons()\nend',
@@ -256,7 +256,7 @@ function patchWebPatches(files) {
     'web_patches.lua (leaderboard lang)',
   );
 
-  // 2) 成绩 / 进度上报附带 slot、profile_name、all_unlocked
+  // 2) Score / progress reports carry slot, profile_name, all_unlocked
   s = replaceOnce(
     s,
     `        local payload = string.format(
@@ -439,7 +439,7 @@ function patchStateEvents(files) {
   );
 }
 
-// 主菜单「退出」按钮位置换成「排行榜」，并挂上 G.FUNCS.web_leaderboard
+// Replace the main menu "Quit" button with "Leaderboard" and register G.FUNCS.web_leaderboard
 function patchUiDefinitions(files) {
   let ui = files['functions/UI_definitions.lua'];
 
@@ -483,7 +483,7 @@ function injectLeaderboardLabel(src, label) {
   throw new Error('本地化文件里找不到 misc.dictionary');
 }
 
-// 往 base 自带的语言文件里注入排行榜按钮文案
+// Inject the leaderboard button text into the language files bundled with base
 function patchExistingLocalizations(files, zipEntries, readEntry) {
   for (const e of zipEntries) {
     const m = /^localization\/(.+)\.lua$/.exec(e.name);
@@ -494,7 +494,7 @@ function patchExistingLocalizations(files, zipEntries, readEntry) {
 }
 
 // ---------------------------------------------------------------------------
-// 主流程
+// Main flow
 // ---------------------------------------------------------------------------
 async function main() {
   const args = parseArgs(process.argv.slice(2));
@@ -511,7 +511,7 @@ async function main() {
     return entry ? readEntry(entry).toString('utf8') : null;
   };
 
-  // 校验 base：必须是带 web 桥的移植版，且尚未打过本项目的补丁
+  // Validate base: must be a port with the web bridge and not yet patched by this project
   for (const required of ['web_patches.lua', 'functions/UI_definitions.lua', 'globals.lua']) {
     if (!baseNames.has(required)) {
       throw new Error(`base 缺少 ${required}：需要带 web_patches.lua 网页桥的移植版 game.love，而不是原版/已打补丁的包`);
@@ -521,11 +521,11 @@ async function main() {
   if (baseWebPatches.includes(PATCH_MARKER)) {
     throw new Error('base 看起来已经打过本项目补丁；请使用未改动的移植版 game.love');
   }
-  // web_patches.lua 已自带成绩/进度上报与落盘钩子：只补字段与语言桥；
-  // 只有剪贴板/输入桥（W0W53R/web-balatro）：追加本项目钩子并接管上报调用
+  // web_patches.lua already ships score/progress reporting and flush hooks: add only the fields and language bridge;
+  // clipboard/input bridge only (W0W53R/web-balatro): append this project's hooks and take over reporting calls
   const hasReporting = baseWebPatches.includes('web_submit_score');
 
-  // 1) 读出需要打补丁的 Lua 文本
+  // 1) Read the Lua text to patch
   const PATCHED_TEXT = ['web_patches.lua', 'globals.lua', 'functions/UI_definitions.lua'];
   if (!hasReporting) PATCHED_TEXT.push('functions/state_events.lua');
   const files = {};
@@ -535,7 +535,7 @@ async function main() {
     files[name] = readEntry(entry).toString('utf8');
   }
 
-  // 2) 应用补丁
+  // 2) Apply patches
   const applied = [];
   if (patchGlobals(files)) applied.push('隐藏视频页签');
 
@@ -554,7 +554,7 @@ async function main() {
   patchExistingLocalizations(files, zipEntries, readEntry);
   applied.push('排行榜按钮文案本地化');
 
-  // 3) 组装条目：保留 base 顺序与元数据，未改动的条目复用原压缩数据
+  // 3) Assemble entries: keep base order and metadata, reuse original compressed data for untouched entries
   const outEntries = [];
   let changed = 0;
   for (const e of zipEntries) {
@@ -571,12 +571,12 @@ async function main() {
     }
   }
 
-  // 校验：条目集合与 base 一致（不增删条目）
+  // Verify: entry set matches base (no entries added or removed)
   const outNames = new Set(outEntries.map((e) => e.name));
   for (const n of baseNames) if (!outNames.has(n)) throw new Error(`输出缺少条目：${n}`);
   for (const n of outNames) if (!baseNames.has(n)) throw new Error(`输出多出条目：${n}`);
 
-  // 4) 写出
+  // 4) Write output
   const zipBuf = writeZip(outEntries);
   const hash = createHash('sha256').update(zipBuf).digest('hex');
   const short = hash.slice(0, 10);

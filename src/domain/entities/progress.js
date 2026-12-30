@@ -18,7 +18,7 @@ function cleanProgressPart(part) {
 }
 
 /**
- * 进度快照输入 → 待存储记录（白名单清洗四个维度的 {h, o}，丢弃其余字段）。
+ * Progress snapshot input → record to store (whitelist-clean {h, o} for the four dimensions, drop all other fields).
  */
 export function parseProgressInput(data, nowIso) {
   const name = cleanText(data.name, MAX_NAME_LENGTH);
@@ -43,7 +43,7 @@ export function parseProgressInput(data, nowIso) {
 }
 
 /**
- * 存储的进度快照 JSON → 榜单条目（附加完成度 pct）；无法解析的记录返回 null。
+ * Stored progress snapshot JSON → board entry (with completion pct); return null for unparseable records.
  */
 export function buildProgressEntry(rawPayload) {
   let entry;
@@ -65,7 +65,7 @@ export function buildProgressEntry(rawPayload) {
   return entry;
 }
 
-/** 进度榜排序：完成度降序，同分按名字升序。 */
+/** Progress board order: completion descending, ties by name ascending. */
 export function compareProgressEntries(a, b) {
   if (b.pct !== a.pct) return b.pct - a.pct;
   const nameA = String(a.name ?? '');

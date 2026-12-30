@@ -152,8 +152,13 @@ Save slot conventions:
 - SQLite uses `bun:sqlite` in WAL mode; `SqliteDatabase` tracks prepared statements and `finalize()`s each one before `close()` (avoiding unreleased WAL/SHM handles on Windows that break temp-dir cleanup).
 - Commit messages are in English, format: `<type>: <title>` (new features `feat`, otherwise `fix` / `refactor` / `chore` / `docs` as appropriate), with a body listing user-visible changes as `- ` bullets.
 
+## License
+
+This project's own code (web shell, local server, build script) is released under the [MIT License](LICENSE): you are free to use, modify and redistribute it, provided you keep the copyright and permission notice (i.e. credit the author). Third-party components remain under their own licenses, see below.
+
 ## Third-party notices
 
+- `public/js/run.js` loader: based on [`W0W53R/web-balatro`](https://github.com/W0W53R/web-balatro)'s `runVersion.js` (MIT, Copyright (c) 2025 W0W53R) and `2dengine/love.js`'s `player.js` (MIT, Copyright (c) 2022 2dengine LLC)
 - love.js (`public/engine/love.min.js`, `love.wasm`): MIT
 - Noto Sans CJK (`public/fonts/balatro-cjk.ttf`): SIL Open Font License 1.1, see `public/fonts/OFL.txt`
 - `m6x11plus.ttf`: Daniel Linssen's m6x11 font, free to use with attribution

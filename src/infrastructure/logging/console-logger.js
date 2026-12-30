@@ -1,4 +1,4 @@
-/** 极简控制台日志：启动信息走 stdout，失败请求与异常走 stderr。 */
+/** Minimal console logger: startup info to stdout, failed requests and exceptions to stderr. */
 export class ConsoleLogger {
   info(message) {
     console.log(message);

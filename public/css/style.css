@@ -8,7 +8,7 @@ html, body {
   touch-action: none;
   -webkit-user-select: none;
   user-select: none;
-  /* 手机浏览器会自行放大正文字号（font boosting），把弹窗撑出屏幕——禁止自动缩放 */
+  /* Mobile browsers enlarge body text on their own (font boosting), pushing popups off screen — disable auto scaling */
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
 }
@@ -70,7 +70,7 @@ html, body {
   opacity: 0;
 }
 
-/* ---------- 自有弹窗统一挂载层：手机竖屏旋转时随画布同转（黄金矿工 #container 同思路） ---------- */
+/* ---------- Shared mount layer for our popups: rotates with the canvas in phone portrait (same idea as Gold Miner's #container) ---------- */
 #rot-root {
   position: fixed;
   inset: 0;
@@ -78,7 +78,7 @@ html, body {
   z-index: 20;
 }
 
-/* transform 使内部 position:fixed 的弹窗相对本层定位——本层旋转即全部弹窗跟随 */
+/* A transform makes inner position:fixed popups anchor to this layer — rotating it rotates every popup */
 #rot-root.rot90 {
   width: 100vh;
   height: 100vw;
@@ -88,12 +88,12 @@ html, body {
   transform: translate(-50%, -50%) rotate(90deg);
 }
 
-/* 显示中的弹窗恢复交互（display:none 的不参与命中）；提示条仍不挡点击 */
+/* Visible popups re-enable interaction (display:none ones do not take hits); toasts still let clicks through */
 #rot-root > div { pointer-events: auto; }
 #rot-root > .lb-toast { pointer-events: none; }
 
-/* 手机竖屏：旋转后虚拟视口 ≈ 屏高×屏宽（如 844×390），高度是稀缺资源——
-   面板限高 + 内部滚动防溢出；宽度对齐游戏可视区（693px） */
+/* Phone portrait: after rotation the virtual viewport ≈ screen height × width (e.g. 844×390), so height is scarce —
+   cap the panel height with internal scrolling to prevent overflow; width matches the game's visible area (693px) */
 #rot-root.rot90 .lb-frame {
   max-width: min(693px, 96%);
   max-height: 92%;
@@ -125,8 +125,8 @@ html, body {
 
 #rot-root.rot90 #fb-backdrop textarea { min-height: 56px; margin-bottom: 6px; }
 
-/* 反馈弹窗内容最多，竖屏压缩到位（不只是限高滚动）：
-   说明文字与隐私小字收起（隐私说明可从排行榜「隐私」按钮进入），间距收紧 */
+/* The feedback popup has the most content, so compress it for portrait (not just cap and scroll):
+   hide the lead text and privacy note (privacy is reachable from the leaderboard "Privacy" button) and tighten spacing */
 #rot-root.rot90 #fb-backdrop .fb-lead,
 #rot-root.rot90 #fb-backdrop .fb-privacy { display: none; }
 
@@ -146,7 +146,7 @@ html, body {
   width: min(480px, 90%);
 }
 
-/* ---------- 加载进度（红圈下方：文本 + 细进度条） ---------- */
+/* ---------- Loading progress (under the red spinner: text + thin progress bar) ---------- */
 #load-info {
   position: fixed;
   left: 50%;
@@ -180,7 +180,7 @@ html, body {
 
 #load-info.hidden { opacity: 0; }
 
-/* 竖屏点击诊断浮层（?debug=1） */
+/* Portrait tap diagnostics overlay (?debug=1) */
 #dbg {
   position: fixed;
   top: 6px;
@@ -208,7 +208,7 @@ html, body {
   #spinner.loading { animation-duration: 2s; }
 }
 
-/* ---------- 排行榜（选项弹窗同款：JOKER_GREY bfc7d5 外框 + L_BLACK 4f6367 面板 + ORANGE fda200 返回） ---------- */
+/* ---------- Leaderboard (same as the options popup: JOKER_GREY bfc7d5 frame + L_BLACK 4f6367 panel + ORANGE fda200 back) ---------- */
 @font-face {
   font-family: 'BalatroCJK';
   src: url('../fonts/balatro-cjk.ttf') format('truetype');
@@ -236,7 +236,7 @@ html, body {
   display: flex;
 }
 
-/* 确认面板永远盖在存档/排行榜弹窗之上 */
+/* Confirmation panel always sits above the save/leaderboard popups */
 #lb-optin-backdrop { z-index: 30; }
 
 .lb-frame {
@@ -244,7 +244,7 @@ html, body {
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  /* 任何视口高度下都不超出屏幕：外框限高，面板内部滚动（手机横屏/小窗不再被上下裁切） */
+  /* Never exceeds the screen at any viewport height: cap the frame and scroll inside the panel (no vertical clipping in phone landscape/small windows) */
   max-width: calc(100% - 12px);
   max-height: calc(100% - 12px);
   background: #bfc7d5;
@@ -294,7 +294,7 @@ html, body {
 .lb-tab:hover { background: #ff756c; }
 .lb-tab:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
 
-/* 选中 Tab：上方红三角指针（同选项弹窗） */
+/* Selected tab: red triangle pointer above (same as the options popup) */
 .lb-tab.active::before {
   content: '';
   position: absolute;
@@ -306,7 +306,7 @@ html, body {
   border-top: 9px solid #FE5F55;
 }
 
-/* 子 tab：底注征程 / 进度榜（来源 tab 下的第二维） */
+/* Sub-tabs: ante runs / progress board (second dimension under the source tabs) */
 #lb-subtabs {
   display: flex;
   justify-content: center;
@@ -340,7 +340,7 @@ html, body {
   margin: 0 0 10px;
 }
 
-/* 在线榜自愿加入 / 退出行 */
+/* Online board opt-in / leave row */
 #lb-online-row {
   display: flex;
   align-items: center;
@@ -356,7 +356,7 @@ html, body {
 
 #lb-online-row[hidden] { display: none; }
 
-/* 档案用过「解锁全部」：成绩/进度四榜全排除 */
+/* Profile used "Unlock All": excluded from all four score/progress boards */
 .lb-cheat-note {
   margin: 0 0 10px;
   padding: 7px 10px;
@@ -481,7 +481,7 @@ html, body {
 
 .lb-table td.lb-score { color: #fff; font-weight: 700; font-variant-numeric: tabular-nums; }
 
-/* 进度榜：四项具体进度列（弱化色、小一号、等宽数字） */
+/* Progress board: four detailed progress columns (muted color, smaller, tabular figures) */
 .lb-table.lb-career td.lb-sub {
   font-size: 12px;
   color: rgba(255, 255, 255, 0.62);
@@ -495,7 +495,7 @@ html, body {
   max-width: 7em;
 }
 
-/* 底部个人最佳栏：我｜昵称｜最佳成绩｜当前排名（huarong .lb-mefixed 对照） */
+/* Bottom personal-best bar: Me | nickname | best score | current rank (cf. huarong .lb-mefixed) */
 .lb-mebest {
   margin-top: 8px;
   padding: 8px 10px;
@@ -606,7 +606,7 @@ html, body {
   text-shadow: none;
 }
 
-/* ---------- 关于弹窗（Discord 图标位，复用排行榜弹窗样式） ---------- */
+/* ---------- About popup (Discord icon slot, reuses leaderboard popup styles) ---------- */
 #about-backdrop {
   position: fixed;
   inset: 0;
@@ -672,7 +672,7 @@ html, body {
 #about-back:hover { background: #ffb238; }
 #about-back:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
 
-/* ---------- 反馈弹窗（复刻 3D-Breakout 反馈选项卡：文案与行为 1:1，容器用 Balatro 弹窗体系） ---------- */
+/* ---------- Feedback popup (mirrors 3D-Breakout's feedback tab: copy and behavior 1:1, container uses Balatro popup styling) ---------- */
 #fb-backdrop {
   position: fixed;
   inset: 0;
@@ -770,7 +770,7 @@ html, body {
 #fb-back:hover { background: #ffb238; }
 #fb-back:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
 
-/* ---------- 云 ID 行（打砖块 .fb-cid 对照：居中等宽、值加粗） ---------- */
+/* ---------- Cloud ID row (cf. Breakout's .fb-cid: centered monospace, bold value) ---------- */
 .lb-cid {
   font-size: 12px;
   color: rgba(255, 255, 255, 0.5);
@@ -782,7 +782,7 @@ html, body {
 
 .lb-cid span { color: rgba(255, 255, 255, 0.75); font-weight: 600; }
 
-/* ---------- 隐私说明弹窗 ---------- */
+/* ---------- Privacy popup ---------- */
 #privacy-backdrop {
   position: fixed;
   inset: 0;
@@ -825,7 +825,7 @@ html, body {
 #privacy-back:hover { background: #ffb238; }
 #privacy-back:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
 
-/* ---------- 存档管理弹窗 ---------- */
+/* ---------- Save management popup ---------- */
 #save-backdrop .lb-panel { width: min(460px, 92vw); }
 
 #save-backdrop .lb-privacy-text {
@@ -891,8 +891,8 @@ html, body {
 #rot-root.rot90 #save-export, #rot-root.rot90 #save-import { padding: 7px 0; font-size: 13px; }
 #rot-root.rot90 #save-back { padding: 8px 0; font-size: 14px; }
 
-/* 手机横屏 / 矮窗口（不触发 rot90，视口高约 360–430px）：高度同样紧张——
-   放在文件末尾以覆盖上面的基础尺寸，整体压缩一档，让弹窗一屏看全、返回按钮不被挤出屏幕 */
+/* Phone landscape / short windows (no rot90, viewport height ~360–430px): height is tight too —
+   placed at the end of the file to override the base sizes above; compress everything one notch so popups fit on one screen and the back button stays visible */
 @media (max-height: 520px) {
   .lb-frame { width: min(520px, calc(100% - 12px)); padding: 5px; border-radius: 14px; }
   .lb-panel { padding: 10px 14px 8px; }
@@ -917,7 +917,7 @@ html, body {
   .lb-privacy-text { max-height: 30vh; overflow-y: auto; }
 }
 
-/* ---------- 本地服务器存档同步状态（server_sync.js） ---------- */
+/* ---------- Local server save sync status (server_sync.js) ---------- */
 #server-sync {
   position: fixed;
   left: 8px;

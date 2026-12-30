@@ -1,21 +1,21 @@
 /*
- * server_sync.js — 本地服务器（自建 / 自部署服务器）存档同步（v0.2：按槽位独立存档）。
+ * server_sync.js — local server (self-hosted / self-deployed) save sync (v0.2: independent saves per slot).
  *
- * 存档目录按槽位分成 4 份，各自独立版本标识（ETag），互不覆盖：
- *   槽位 0 = 共享根文件（settings.jkr / metrics.jkr 等）
- *   槽位 1/2/3 = 三个游戏档案目录（profile.jkr / save.jkr / meta.jkr ...）
+ * The save directory is split into 4 slots, each with its own revision (ETag), never overwriting each other:
+ *   slot 0 = shared root files (settings.jkr / metrics.jkr, etc.)
+ *   slots 1/2/3 = the three game profile directories (profile.jkr / save.jkr / meta.jkr ...)
  *
- * 做法参考 panda-995/balatro-nas 仓库（v0.2 简化版，不带登录/uid）：
- *   1. 页面启动时先探测同源 /api/local/status；探测到本地服务器就 GET /api/local/save
- *      读取全部槽位快照（每槽位带各自 ETag）。没有本地服务器（如纯静态站）时整个模块不启用。
- *   2. love.js 挂载 IDBFS 并读回浏览器本地存档之后、Lua 读取存档之前（preRun），
- *      把服务器各槽位快照合并写进内存 FS，游戏一启动看到的就是服务器存档。
- *      服务器还没有任何存档时保留本机存档，启动后自动把本机存档按槽位传上去。
- *   3. 游戏每写/删一个存档文件，web_patches.lua 发 web-balatro:fs-dirty 桥 → notifyDirty()；
- *      合并同一批写入后按槽位比较，只把有变化的槽位 PUT 到 /api/local/save/:slot。
- *   4. 乐观锁：PUT 带 If-Match: <该槽位 ETag>；别的页面先写了同一槽位服务器就返回 412，
- *      停止自动保存并提示「先导出本页进度，再载入服务器存档」。待确认快照按槽位记在
- *      localStorage（journal），断网/刷新后接着传，不会把没传上去的进度当成旧档覆盖掉。
+ * Approach inspired by the panda-995/balatro-nas repo (simplified v0.2, no login/uid):
+ *   1. On page start, probe same-origin /api/local/status; if a local server responds, GET /api/local/save
+ *      to read all slot snapshots (each with its own ETag). Without a local server (e.g. a pure static site) the module stays idle.
+ *   2. After love.js mounts IDBFS and reads back local browser saves, but before Lua reads saves (preRun),
+ *      merge the server's slot snapshots into the in-memory FS so the game starts with the server saves.
+ *      If the server has no saves yet, keep local saves and upload them per slot after startup.
+ *   3. Whenever the game writes/deletes a save file, web_patches.lua fires the web-balatro:fs-dirty bridge → notifyDirty();
+ *      coalesce the batch, compare per slot, and PUT only the changed slots to /api/local/save/:slot.
+ *   4. Optimistic locking: PUT carries If-Match: <that slot's ETag>; if another page wrote the same slot first the server returns 412,
+ *      and auto-save stops with a prompt to "export this page's progress first, then load the server save". Unconfirmed snapshots are
+ *      recorded per slot in localStorage (journal) so uploads resume after offline/reload and unsent progress is not overwritten by an old save.
  */
 (function () {
   'use strict';
@@ -30,15 +30,15 @@
   var HIDE_MS = 2600;
   var API = (location.pathname || '').replace(/\/[^/]*$/, '').replace(/\/$/, '') + '/api/local';
 
-  var enabled = false;   // 探测到本地服务器
-  var ready = false;     // 已读到服务器存档（之后才允许写回）
-  var revision = {};     // 槽位 → 服务器当前 ETag
-  var confirmed = {};    // 槽位 → 服务器已确认的规范化快照（JSON 字符串）
-  var attempt = {};      // 槽位 → 正在提交 / 待提交的规范化快照
-  var remoteFiles = {};  // 槽位 → 服务器文件表
-  var journal = null;    // 上次没确认的待传快照（localStorage，按槽位）
-  var mode = 'idle';     // hydrate（服务器有档，覆盖本机）| seed（服务器空，上传本机）
-                         // | pending（journal 里有待传槽位）| conflict | nosync
+  var enabled = false;   // Local server detected
+  var ready = false;     // Server saves have been read (writes allowed only after that)
+  var revision = {};     // slot → current server ETag
+  var confirmed = {};    // slot → canonical snapshot acknowledged by the server (JSON string)
+  var attempt = {};      // slot → canonical snapshot in flight / pending submission
+  var remoteFiles = {};  // slot → server file table
+  var journal = null;    // Unconfirmed snapshots from last time (localStorage, per slot)
+  var mode = 'idle';     // hydrate (server has saves, overwrite local) | seed (server empty, upload local)
+                         // | pending (journal has slots to upload) | conflict | nosync
   var blocked = false;
   var started = false;
   var hydrated = false;
@@ -61,7 +61,7 @@
     }
   }
 
-  // ---------- 快照编解码 ----------
+  // ---------- Snapshot encoding/decoding ----------
   function bytesToBase64(bytes) {
     var s = '', chunk = 0x8000;
     for (var i = 0; i < bytes.length; i += chunk) {
@@ -74,14 +74,14 @@
     for (var i = 0; i < s.length; i++) bytes[i] = s.charCodeAt(i);
     return bytes;
   }
-  // 规范化快照：键排序后序列化，保证同一份文件集合永远得到同一字符串（与 ETag 语义一致）
+  // Canonical snapshot: serialize with sorted keys so the same file set always yields the same string (matches ETag semantics)
   function canonical(files) {
     var keys = Object.keys(files).sort();
     var out = {};
     for (var i = 0; i < keys.length; i++) out[keys[i]] = files[keys[i]];
     return JSON.stringify({ version: 1, files: out });
   }
-  // 解析聚合响应：{version:2, slots:{"0".."3":{etag, files}}}
+  // Parse the aggregate response: {version:2, slots:{"0".."3":{etag, files}}}
   function parseAggregate(text) {
     try {
       var obj = JSON.parse(text);
@@ -100,7 +100,7 @@
       return out;
     } catch (e) { return null; }
   }
-  // 存档目录相对路径 → 槽位 + 槽位内相对路径（1/ 2/ 3/ 归对应档案，其余归共享槽 0）
+  // Save-dir relative path → slot + path within the slot (1/ 2/ 3/ belong to that profile, everything else to shared slot 0)
   function bucketOf(path) {
     var m = /^([123])\/(.+)$/.exec(path);
     return m ? { bucket: m[1], key: m[2] } : { bucket: '0', key: path };
@@ -482,7 +482,7 @@
       confirmed[target] = body;
       attempt[target] = null;
       running = false;
-      flush(); // 继续处理其他有变化的槽位；都传完时 flush 会清 journal 并显示已保存
+      flush(); // Continue with other changed slots; when all are uploaded, flush clears the journal and shows saved
     }).catch(function (err) {
       running = false;
       console.error('[server-sync] cannot write server save', err);
@@ -496,8 +496,8 @@
     changed();
   }
 
-  // 本地导入（备份文件 / ATB 存档）后页面会刷新：先把导入结果按槽位记进 journal，
-  // 下次启动按 pending 模式传给服务器，而不是被服务器旧档覆盖。
+  // The page reloads after a local import (backup file / ATB save): record the imported result per slot in the journal first,
+  // so the next start uploads it in pending mode instead of being overwritten by the old server save.
   function markLocalReplacement() {
     if (!enabled || !ready || blocked) return;
     try {

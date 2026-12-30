@@ -1,6 +1,6 @@
 import { parseRunInput } from '../../domain/entities/run.js';
 
-/** 用例：提交一局成绩，保留每人最佳一条。 */
+/** Use case: submit a run, keeping one best record per player. */
 export class SubmitRun {
   constructor({ runRepository, clock }) {
     this.runRepository = runRepository;

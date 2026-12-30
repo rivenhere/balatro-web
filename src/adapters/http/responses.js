@@ -1,6 +1,6 @@
 /**
- * 接口适配器层的响应 DTO：与具体 HTTP 框架无关，由 infrastructure/http 写出。
- * 形如 { status, headers, body: Buffer|null }。
+ * Response DTO of the HTTP adapter layer: framework-agnostic, written out by infrastructure/http.
+ * Shape: { status, headers, body: Buffer|null }.
  */
 export function jsonResponse(status, payload, extraHeaders = {}) {
   const body = Buffer.from(JSON.stringify(payload), 'utf8');

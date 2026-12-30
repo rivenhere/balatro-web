@@ -12,7 +12,7 @@ import {
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'balatro-local-server-test-'));
 
-// 不传 BALATRO_WEB_DIR：验证默认静态目录 <repo>/public
+// Omit BALATRO_WEB_DIR: verify the default static directory <repo>/public
 const app = createApplication({
   env: {
     BALATRO_DATA_DIR: dataDir,
@@ -309,7 +309,7 @@ describe('/api/local/save', () => {
       'profile.jkr': b64('profile-data'),
       'save.jkr': b64('run'),
     });
-    // 其他槽位不受影响
+    // Other slots are unaffected
     assert.deepEqual(read.json.slots['0'], { etag: etag0, files: {} });
     assert.deepEqual(read.json.slots['2'], { etag: etag0, files: {} });
     assert.deepEqual(read.json.slots['3'], { etag: etag0, files: {} });
@@ -335,20 +335,20 @@ describe('/api/local/save', () => {
       'save.jkr': b64('run'),
     });
 
-    // 槽位 2 用空 ETag 独立写入成功
+    // Slot 2 writes independently with an empty ETag
     const saved2 = await call('PUT', '/api/local/save/2', {
       body: slot2Payload, headers: { 'Content-Type': 'application/json', 'If-Match': etag0 },
     });
     assert.equal(saved2.status, 204);
     assert.equal(saved2.headers.get('etag'), revisionOf(slot2Payload));
 
-    // 槽位 2 的写入不影响槽位 1 的版本：槽位 1 用旧 ETag 仍然冲突
+    // Writing slot 2 does not affect slot 1's revision: slot 1 still conflicts with its old ETag
     const stillConflict = await call('PUT', '/api/local/save/1', {
       body: payload2, headers: { 'Content-Type': 'application/json', 'If-Match': etag0 },
     });
     assert.equal(stillConflict.status, 412);
 
-    // 共享槽位 0（settings.jkr 等根目录文件）同样独立
+    // Shared slot 0 (root files like settings.jkr) is independent too
     const shared = await call('PUT', '/api/local/save/0', {
       body: sharedPayload, headers: { 'Content-Type': 'application/json', 'If-Match': etag0 },
     });
@@ -371,7 +371,7 @@ describe('/api/local/save', () => {
       Buffer.from('{"version":2,"files":{}}'),
       encodeSave({ '../evil': b64('x') }),
       encodeSave({ '/abs.jkr': b64('x') }),
-      // 槽位快照内不允许带 1/ 2/ 3/ 前缀
+      // Slot snapshots must not carry a 1/ 2/ 3/ prefix
       encodeSave({ '1/profile.jkr': b64('x') }),
       encodeSave({ '2/save.jkr': b64('x') }),
       encodeSave({ 'ok.jkr': '!!!' }),
@@ -394,7 +394,7 @@ describe('/api/local/save', () => {
     assert.equal(tooLarge.status, 413);
     assert.deepEqual(tooLarge.json, { ok: false, error: 'too large' });
 
-    // 数据未被非法请求改动
+    // Data was not modified by invalid requests
     const read = await call('GET', '/api/local/save');
     assert.equal(read.json.slots['1'].etag, etag1);
   });
@@ -426,7 +426,7 @@ describe('静态站点', () => {
     assert.equal(wasm.headers.get('content-type'), 'application/wasm');
     assert.ok(Number(wasm.headers.get('content-length')) > 1_000_000);
 
-    // game.love 属自备的版权资产、不入库；本地存在时才校验静态服务与 MIME
+    // game.love is a user-supplied copyrighted asset and not committed; only check static serving and MIME when present locally
     const lovePath = path.join(import.meta.dir, '..', 'public', 'game', 'game.love');
     if (fs.existsSync(lovePath)) {
       const love = await call('GET', '/game/game.love');
@@ -565,7 +565,7 @@ describe('旧版数据库迁移（单行整份快照 → 分槽位）', () => {
 
     try {
       await check();
-      await check(); // 已迁移的库再次打开不会重复迁移
+      await check(); // Reopening an already-migrated database does not migrate again
     } finally {
       fs.rmSync(legacyDir, { recursive: true, force: true });
     }

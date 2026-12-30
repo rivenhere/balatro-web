@@ -1,4 +1,4 @@
-/** 用例：探测本地服务是否可用。 */
+/** Use case: probe whether the local service is available. */
 export class GetStatus {
   constructor({ version }) {
     this.version = version;

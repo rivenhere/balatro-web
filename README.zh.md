@@ -152,8 +152,13 @@ docker run -d --name balatro-web -p 3000:3000 -v "$PWD/data:/data" balatro-web:v
 - SQLite 使用 `bun:sqlite`，WAL 模式；`SqliteDatabase` 统一登记预编译语句，`close()` 前逐个 `finalize()`（避免 Windows 上 WAL/SHM 句柄未释放导致临时目录删除失败）。
 - 提交信息使用英文，格式：`<type>: <标题>`（新功能 `feat`，其余按性质用 `fix` / `refactor` / `chore` / `docs`），正文用 `- ` 逐条写用户可见的改动点。
 
+## 许可协议
+
+本项目自有代码（网页外壳、本地服务器、构建脚本）采用 [MIT License](LICENSE)：可以自由使用、修改和再分发，但必须保留版权与许可声明（即标注原作者）。第三方组件仍遵循各自的许可，见下。
+
 ## 第三方说明
 
+- `public/js/run.js` 加载器：基于 [`W0W53R/web-balatro`](https://github.com/W0W53R/web-balatro) 的 `runVersion.js`（MIT，Copyright (c) 2025 W0W53R）与 `2dengine/love.js` 的 `player.js`（MIT，Copyright (c) 2022 2dengine LLC）
 - love.js（`public/engine/love.min.js`、`love.wasm`）：MIT
 - Noto Sans CJK（`public/fonts/balatro-cjk.ttf`）：SIL Open Font License 1.1，见 `public/fonts/OFL.txt`
 - `m6x11plus.ttf`：Daniel Linssen 的 m6x11 字体，免费使用需署名

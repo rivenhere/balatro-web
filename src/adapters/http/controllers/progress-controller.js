@@ -3,7 +3,7 @@ import { parseJsonObject } from '../json-body.js';
 import { errorResponse, jsonResponse } from '../responses.js';
 import { MAX_API_BYTES } from './leaderboard-controller.js';
 
-/** 控制器：GET / POST /api/local/progress（进度榜）。 */
+/** Controller: GET / POST /api/local/progress (progress board). */
 export class ProgressController {
   constructor({ listProgress, submitProgress, logger }) {
     this.listProgress = listProgress;

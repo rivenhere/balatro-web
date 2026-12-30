@@ -15,8 +15,8 @@ const CREATE_TABLE = `CREATE TABLE saves (
 )`;
 
 /**
- * 端口 SaveRepository 的 SQLite 实现：saves 表按槽位存 0..3 行，各自独立 ETag。
- * 打开旧版数据库（saves 只有 id=1 一行整份快照）时自动按槽位拆分迁移。
+ * SQLite implementation of the SaveRepository port: the saves table stores rows 0..3 per slot, each with its own ETag.
+ * Opening a legacy database (saves has only one id=1 row with the whole snapshot) migrates it by splitting into slots.
  */
 export class SqliteSaveRepository extends SaveRepository {
   constructor({ db }) {
@@ -33,7 +33,7 @@ export class SqliteSaveRepository extends SaveRepository {
     };
   }
 
-  /** 旧版单行整份快照 → 按槽位拆成多行（settings 等根文件归槽位 0，1/ 2/ 3/ 归各档案）。 */
+  /** Legacy single-row whole snapshot → multiple rows per slot (root files like settings go to slot 0; 1/ 2/ 3/ go to each profile). */
   migrateLegacy() {
     const columns = this.db.prepare('PRAGMA table_info(saves)').all().map((column) => column.name);
     if (!columns.includes('id')) return;
@@ -47,7 +47,7 @@ export class SqliteSaveRepository extends SaveRepository {
           buckets = partitionFiles(parsed.files);
         }
       } catch {
-        buckets = null; // 旧数据损坏时放弃迁移，按空存档启动
+        buckets = null; // Abandon migration if legacy data is corrupt; start with empty saves
       }
     }
 

@@ -1,6 +1,6 @@
 import { ProgressRepository } from '../../../application/ports/progress-repository.js';
 
-/** 端口 ProgressRepository 的 SQLite 实现。 */
+/** SQLite implementation of the ProgressRepository port. */
 export class SqliteProgressRepository extends ProgressRepository {
   constructor({ db }) {
     super();

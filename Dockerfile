@@ -1,7 +1,7 @@
 # Balatro web v0.2 - local server (static site + local PK leaderboard + shared save sync)
 #
-# 依赖安装放在 $BUILDPLATFORM 阶段：express 及其依赖均为纯 JS、无安装脚本，
-# 在构建机架构上 bun install 一次，再把 node_modules 复制进目标架构镜像（arm64 交叉构建无需 qemu）。
+# Install dependencies in the $BUILDPLATFORM stage: express and its deps are pure JS with no install scripts,
+# so bun install runs once on the build machine and node_modules is copied into the target image (no qemu for arm64 cross-builds).
 FROM --platform=$BUILDPLATFORM oven/bun:1-alpine AS deps
 WORKDIR /app
 COPY package.json bun.lock ./
@@ -15,15 +15,15 @@ LABEL org.opencontainers.image.title="Balatro web v0.2" \
 
 WORKDIR /app
 
-# 本地服务器：Bun + Express（SQLite 用内置 bun:sqlite）
+# Local server: Bun + Express (SQLite via built-in bun:sqlite)
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json bun.lock ./
 COPY src ./src
 
-# 静态站点（仓库 public/ 目录即站点根）
+# Static site (the repo's public/ directory is the site root)
 COPY public /app/web
 
-# 存档与榜单数据（SQLite 单文件 balatro.db）落在 /data，容器部署时挂载持久化
+# Saves and leaderboard data (single SQLite file balatro.db) live in /data, mounted for persistence in container deployments
 ENV NODE_ENV=production \
     BALATRO_WEB_DIR=/app/web \
     BALATRO_DATA_DIR=/data

@@ -1,6 +1,6 @@
 import { parseProgressInput } from '../../domain/entities/progress.js';
 
-/** 用例：同步一名玩家的进度快照（白名单字段）。 */
+/** Use case: sync one player's progress snapshot (whitelisted fields). */
 export class SubmitProgress {
   constructor({ progressRepository, clock }) {
     this.progressRepository = progressRepository;

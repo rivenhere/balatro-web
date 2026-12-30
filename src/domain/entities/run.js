@@ -4,8 +4,8 @@ import { cleanText, parseScore, toInteger } from '../text.js';
 export const MAX_NAME_LENGTH = 32;
 
 /**
- * 底注征程（一局成绩）实体。
- * 输入是客户端上报的原始对象，输出是清洗后的领域对象（字段名用驼峰，与存储层解耦）。
+ * Ante-run (single run) entity.
+ * Input is the raw object reported by the client; output is a sanitized domain object (camelCase fields, decoupled from storage).
  */
 export function parseRunInput(data, nowIso) {
   const name = cleanText(data.name, MAX_NAME_LENGTH);
@@ -30,7 +30,7 @@ export function parseRunInput(data, nowIso) {
   });
 }
 
-/** 领域对象 → 对外榜单 DTO（保持前端已约定的 snake_case 字段）。 */
+/** Domain object → public board DTO (keeps the snake_case fields the frontend expects). */
 export function toLeaderboardRow(run) {
   return {
     name: run.name,

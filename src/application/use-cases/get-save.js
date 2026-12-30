@@ -3,7 +3,7 @@ import {
   parseSaveFiles,
 } from '../../domain/entities/save-snapshot.js';
 
-/** 用例：读取全部槽位的存档快照（文件表）与各自版本标识（ETag）。 */
+/** Use case: read every slot's save snapshot (file table) and its revision (ETag). */
 export class GetSave {
   constructor({ saveRepository }) {
     this.saveRepository = saveRepository;

@@ -11,8 +11,8 @@ function isJsonContentType(value) {
 }
 
 /**
- * 控制器：GET /api/local/save 读取全部槽位（含各自 ETag）；
- *        PUT /api/local/save/:slot 写回指定槽位（If-Match 乐观锁）。
+ * Controller: GET /api/local/save reads all slots (each with its own ETag);
+ *        PUT /api/local/save/:slot writes a given slot (If-Match optimistic locking).
  */
 export class SaveController {
   constructor({ getSave, putSave, logger }) {

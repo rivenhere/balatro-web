@@ -1,10 +1,10 @@
 /*
- * ui_lang.js — 页面端 DOM 弹窗文案（不属于 game.love 的界面）。
+ * ui_lang.js — page-side DOM popup strings (not part of the game.love UI).
  *
- * 游戏内语言由 web-balatro:lang:<key> 桥通知；这里把选择记进 localStorage，
- * 使刷新页面后弹窗仍与游戏语言一致。十五语顺序: en-us, zh_CN, de, es_ES,
- * fr, ja, es_419, id, it, ko, nl, pl, pt_BR, ru, zh_TW。
- * 用法: BalatroUI.t(key, vars) / BalatroUI.setLang(key) / BalatroUI.getLang()
+ * The in-game language is reported via the web-balatro:lang:<key> bridge; the choice is stored in localStorage
+ * so popups still match the game language after a reload. Language order (15): en-us, zh_CN, de, es_ES,
+ * fr, ja, es_419, id, it, ko, nl, pl, pt_BR, ru, zh_TW.
+ * Usage: BalatroUI.t(key, vars) / BalatroUI.setLang(key) / BalatroUI.getLang()
  */
 (function () {
   var LANGS = ["en-us", "zh_CN", "de", "es_ES", "fr", "ja", "es_419", "id", "it", "ko", "nl", "pl", "pt_BR", "ru", "zh_TW"];
@@ -199,7 +199,7 @@
     return true;
   }
 
-  // 首屏加载文本立刻跟随上次语言（index.html 的 #load-info）
+  // First-paint loading text immediately follows the last language (index.html's #load-info)
   try {
     var li = document.querySelector('#load-info > span');
     if (li) li.textContent = t('common.prepare');

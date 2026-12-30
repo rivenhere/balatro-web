@@ -1,6 +1,6 @@
 import { Clock } from '../../application/ports/clock.js';
 
-/** 端口 Clock 的系统实现：UTC ISO-8601 秒精度。 */
+/** System implementation of the Clock port: UTC ISO-8601, second precision. */
 export class SystemClock extends Clock {
   nowIso() {
     return new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');

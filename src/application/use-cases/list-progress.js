@@ -3,7 +3,7 @@ import {
   compareProgressEntries,
 } from '../../domain/entities/progress.js';
 
-/** 用例：读取进度榜（每人最新快照，按完成度降序）。 */
+/** Use case: read the progress board (latest snapshot per player, by completion descending). */
 export class ListProgress {
   constructor({ progressRepository }) {
     this.progressRepository = progressRepository;

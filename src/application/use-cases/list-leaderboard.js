@@ -2,7 +2,7 @@ import { toLeaderboardRow } from '../../domain/entities/run.js';
 
 export const LEADERBOARD_SIZE = 20;
 
-/** 用例：读取底注征程榜（前 20 + 总人数）。 */
+/** Use case: read the ante-run board (top 20 + total players). */
 export class ListLeaderboard {
   constructor({ runRepository }) {
     this.runRepository = runRepository;

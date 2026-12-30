@@ -1,12 +1,12 @@
 /*
- * run.js — Balatro 网页版加载器。
+ * run.js — Balatro web loader.
  *
- * 基于 W0W53R/web-balatro 的 runVersion.js（MIT License, Copyright (c) 2025 W0W53R）
- * 与 2dengine/love.js 的 player.js（MIT License, Copyright (c) 2022 2dengine LLC）
- * 精简而成：单版本、本地 game.love，无在线下载与版本选择。
+ * Based on runVersion.js from W0W53R/web-balatro (MIT License, Copyright (c) 2025 W0W53R)
+ * and player.js from 2dengine/love.js (MIT License, Copyright (c) 2022 2dengine LLC).
+ * Simplified to a single version with a local game.love: no online download or version picker.
  */
 (function () {
-  // 页面端 DOM 弹窗文案统一走 ui_lang.js（不属于 game.love 的界面）
+  // All page-side DOM popup text comes from ui_lang.js (not part of the game.love UI)
   function t(key, vars) { return window.BalatroUI ? BalatroUI.t(key, vars) : key; }
   var canvas = document.getElementById('canvas');
   var spinner = document.getElementById('spinner');
@@ -19,11 +19,11 @@
     spinner.textContent = msg;
   }
 
-  // 捕获控制台错误（love.js 运行时与 SDL 的日志走 console.error）
+  // Capture console errors (the love.js runtime and SDL log through console.error)
   var consoleLog = [];
-  window.__consoleLog = consoleLog; // 调试：验收脚本可读取
-  window.__getLbNameForTest = getLbName; // 验收钩子
-  window.__balSubmit = submitScore; // 验收钩子
+  window.__consoleLog = consoleLog; // Debug: readable by acceptance scripts
+  window.__getLbNameForTest = getLbName; // Acceptance hook
+  window.__balSubmit = submitScore; // Acceptance hook
   function record(kind, args) {
     try {
       var line = '[' + kind + '] ';
@@ -45,10 +45,10 @@
     return consoleLog.slice(-14).join('\n') || '(无日志)';
   }
 
-  // love.js 的 Exception.cpp 补丁会给【每个】C++ love::Exception 弹 alert，包括
-  // 「Could not open file xxx (not found)」这类被 Lua 正常处理、游戏继续运行的异常。
-  // 因此只记录日志，不中断游戏；真正的 Lua 错误由 love.errhand 在画面内显示。
-  // 仅当游戏尚未完成启动时才视为致命错误。
+  // love.js's Exception.cpp patch pops an alert for EVERY C++ love::Exception, including
+  // ones Lua handles normally while the game keeps running (e.g. "Could not open file xxx (not found)").
+  // So only log them and never interrupt the game; real Lua errors are shown on screen by love.errhand.
+  // Treat them as fatal only when the game has not finished booting yet.
   window.alert = function (msg) {
     record('alert', [msg]);
     console.error('[alert]', msg);
@@ -62,11 +62,11 @@
     return true;
   };
 
-  // 自有 DOM 弹窗统一挂载层：手机竖屏旋转时整层随画布同转（黄金矿工 #container
-  // 同思路——CSS transform 使内部 position:fixed 相对本层定位，弹窗从而跟随旋转）。
-  // 桌面/横屏本层无 transform，行为与直接挂 body 完全一致。
-  // 本层 pointer-events:none（不挡画布点击），弹窗显示时各自恢复交互；
-  // #dbg 诊断浮层仍挂 body（保持屏幕方向，方便竖屏握持下查看）。
+  // Shared mount layer for our DOM popups: in phone portrait mode the whole layer rotates with the canvas
+  // (same idea as Gold Miner's #container — a CSS transform makes inner position:fixed elements anchor to
+  // this layer, so popups rotate with it). On desktop/landscape the layer has no transform and behaves
+  // exactly like mounting on body. The layer is pointer-events:none (so it never blocks canvas clicks);
+  // visible popups re-enable interaction, and the #dbg overlay still mounts on body to stay screen-upright.
   function uiRoot() {
     var root = document.getElementById('rot-root');
     if (!root) {
@@ -78,8 +78,8 @@
     return root;
   }
 
-  // 给运行时的 IndexedDB 数据库加前缀，避免与其他应用混用。
-  // 语言中立前缀：游戏已支持六语切换，早期 _zh_ 后缀只是汉化期遗留，不再代表语言。
+  // Prefix the runtime's IndexedDB databases to avoid collisions with other apps.
+  // Language-neutral prefix: the game supports multiple UI languages; the old _zh_ suffix was a localization-era leftover and no longer means anything.
   var GAME_VER = 'c862668ede';
   var PREFIX = 'Balatro_1.0.1o_';
   var originalOpen = indexedDB.open.bind(indexedDB);
@@ -94,12 +94,12 @@
     return originalDeleteDatabase(PREFIX + name);
   };
 
-  // IndexedDB 时间戳兼容：部分环境（实测装了扩展/策略的 Chrome）对 Date 的结构化克隆失效，
-  // new Date() 存进 IndexedDB 读出来会变成空对象 {}。Emscripten IDBFS 的每条记录都用 Date 作
-  // timestamp 并建了 timestamp 索引：Date 一旦坏掉，索引为空，每次启动 populate 读不回任何存档
-  // （表现为游戏内能存、刷新即归零，导入的 ATB 存档也留不住）。
-  // 这里只在 put 时把 IDBFS 记录（带 Date 型 timestamp 的对象）的时间戳降级为毫秒数字；
-  // IDBFS 内部比较大小与 utime 本来就按毫秒数字工作，索引键也重新成为合法数字键。
+  // IndexedDB timestamp compatibility: in some environments (Chrome with extensions/policies, observed)
+  // structured cloning of Date is broken — a new Date() stored in IndexedDB reads back as {}. Emscripten
+  // IDBFS stores every record with a Date timestamp and indexes that field; once Date breaks, the index
+  // is empty and populate() reads back no saves on boot (saves work in-game but reset on refresh;
+  // imported ATB saves are lost too). Here, on put, IDBFS records (objects with a Date timestamp) have
+  // their timestamp downgraded to milliseconds; IDBFS compares timestamps and sets utime in milliseconds,
   (function () {
     if (typeof IDBObjectStore === 'undefined' || !IDBObjectStore.prototype) return;
     var origPut = IDBObjectStore.prototype.put;
@@ -123,12 +123,12 @@
   })();
 
   /**
-   * love.js 的剪贴板封闭在 wasm 内部，游戏通过 openURL（window.open）发请求，
-   * 页面负责读写浏览器剪贴板并写回 FS 文件。
-   * （来自 W0W53R/web-balatro runVersion.js 的 setupClipboardBridge）
+   * love.js keeps the clipboard inside wasm; the game sends requests via openURL (window.open),
+   * and the page reads/writes the browser clipboard and mirrors it to an FS file.
+   * (from setupClipboardBridge in W0W53R/web-balatro's runVersion.js)
    */
   function setupClipboardBridge() {
-    var CLIPBOARD_FILE = 'web_clipboard.html'; // emscripten FS 根目录
+    var CLIPBOARD_FILE = 'web_clipboard.html'; // relative to the emscripten FS root
     var BRIDGE_PREFIX = 'web-balatro:';
 
     var lastText = '';
@@ -170,7 +170,7 @@
     }
 
     function readBrowserClipboard() {
-      // Ctrl+V 的内容已经通过 paste 事件送进来
+      // Ctrl+V content has already arrived through the paste event
       if (Date.now() - lastPasteEvent < 1000 || !(navigator.clipboard && navigator.clipboard.readText)) {
         writeClipboardFile(lastText);
         return;
@@ -181,8 +181,8 @@
       );
     }
 
-    // SDL 会取消 Ctrl+V 的 keydown，导致浏览器不触发 paste 事件。
-    // 放行浏览器 paste（游戏仍然收到按键）。
+    // SDL cancels the Ctrl+V keydown, so the browser never fires the paste event.
+    // Let the browser handle paste (the game still receives the key).
     window.addEventListener('keydown', function (event) {
       if ((event.ctrlKey || event.metaKey) && (event.code === 'KeyV' || event.key === 'v' || event.key === 'V')) {
         event.preventDefault = function () { };
@@ -198,7 +198,7 @@
       event.preventDefault();
     });
 
-    // 告诉游戏桥已就绪（见 web_patches.lua）。文件系统要等 love.js 启动后才有。
+    // Tell the game the bridge is ready (see web_patches.lua); the FS only exists after love.js boots.
     var markerTimer = setInterval(function () {
       if (!(window.Module && Module.FS_createDataFile && Module.calledRun)) return;
       clearInterval(markerTimer);
@@ -234,10 +234,10 @@
         else if (command === 'score-submit') { submitScore(arg); return null; }
         return null;
       }
-      // 外部链接：直接合成 <a target="_blank"> 锚点导航，不走 window.open——
-      // 部分内嵌浏览器（如 ZCode 内嵌页）会「代为打开标签页但仍返回 null」，
-      // 若 window.open 失败后再用锚点兜底，同一击会开出两个标签页。
-      // 真实点击后的瞬时用户激活仍在窗口内，锚点导航不会被弹窗拦截器拦下。
+      // External links: navigate by synthesizing an <a target="_blank"> click instead of window.open —
+      // some embedded browsers (e.g. ZCode's embedded page) open a tab on your behalf yet still return null,
+      // so falling back to an anchor after window.open "fails" opens two tabs from one click.
+      // Transient user activation from the real click is still valid, so popup blockers allow the anchor.
       try {
         var a = document.createElement('a');
         a.href = url;
@@ -252,27 +252,27 @@
     };
   }
 
-  // ---------- 排行榜 ----------
-  // 在线榜数据源：在线榜服务器（LB_API，默认 https://balatro.025060.xyz）：
-  //   GET/POST /api/leaderboard → {ok,top:[...]} / 提交成绩 {ok,rank,...}
-  //   GET/POST /api/progress    → {ok,players:[...]} / 同步进度 {ok}
+  // ---------- Leaderboard ----------
+  // Online board data source: the online leaderboard server (LB_API, default https://balatro.025060.xyz):
+  //   GET/POST /api/leaderboard → {ok,top:[...]} / submit a score {ok,rank,...}
+  //   GET/POST /api/progress    → {ok,players:[...]} / sync progress {ok}
   //   GET /api/name · POST /api/rename · POST /api/leave · POST /api/feedback
-  // 本地 PK 榜另由共享本地服务（自建 / 自部署服务器）提供 /api/local/*，
-  // 与在线榜互不回退，是否显示取决于探测 /api/local/status 是否可用。
-  // 玩家名保存在浏览器 localStorage，随成绩一起上传。
+  // The local PK board is served separately by the shared local server (self-hosted / self-deployed) under /api/local/*;
+  // the two boards never fall back to each other; the local tab appears only if /api/local/status responds.
+  // The player name lives in browser localStorage and is uploaded along with scores.
 
   var LB_API = (function () {
     try { return localStorage.getItem('balatro_lb_api') || 'https://balatro.025060.xyz'; }
     catch (e) { return 'https://balatro.025060.xyz'; }
   })();
 
-  // 本地 PK 榜的前提：页面背后有一个共享的本地榜服务（/api/local/status 返回 {ok:true,local:true}），
-  // 而不是数据只存在各自浏览器里。本地接口与页面同目录部署，自动适配子路径：
-  //   /app/Balatro/ → /app/Balatro/api/local/*（飞牛应用）
-  //   /balatro/     → /balatro/api/local/*（子路径部署时的接口前缀）
-  //   /             → /api/local/*（局域网服务器根路径）
+  // Local PK requires a shared local board service behind the page (/api/local/status returning {ok:true,local:true}),
+  // not just data sitting in each browser. The local API is deployed alongside the page, so derive the base path:
+  //   /app/Balatro/ → /app/Balatro/api/local/* (fnOS app)
+  //   /balatro/     → /balatro/api/local/* (subpath deployment)
+  //   /             → /api/local/* (LAN server at the root)
   var LB_LOCAL_BASE = (location.pathname || '').replace(/\/[^/]*$/, '').replace(/\/$/, '');
-  // 探测本地榜服务是否真的可用（不是靠 URL 猜环境）；成功缓存，失败 10 秒后可重试
+  // Probe whether the local board service is really available (do not guess from the URL); cache success, retry 10s after failure
   var localBoardPromise = null;
   var localBoardFailAt = 0;
   function getLocalBoardReady() {
@@ -282,7 +282,7 @@
       .then(function (r) {
         if (!r.ok) return false;
         return r.json().then(function (res) {
-          // 专用状态接口，避免误认其他服务的响应
+          // Dedicated status endpoint so other services' responses are not mistaken for ours
           return !!(res && res.ok === true && res.local === true);
         });
       })
@@ -295,7 +295,7 @@
   }
 
   var LB_NAME_KEY = 'balatro_lb_name';
-  var LB_ONLINE_KEY = 'balatro_lb_online'; // '1' = 玩家自愿加入在线榜
+  var LB_ONLINE_KEY = 'balatro_lb_online'; // '1' = player opted in to the online board
   function isOnlineJoined() {
     try { return localStorage.getItem(LB_ONLINE_KEY) === '1'; } catch (e) { return false; }
   }
@@ -303,8 +303,8 @@
     try { localStorage.setItem(LB_ONLINE_KEY, v ? '1' : '0'); } catch (e) { }
   }
 
-  // 随机名：二字形容 + 二字名词 + 三位数（复刻 3D-Breakout lbRandomName 词库，
-  // 3D-Breakout/web/assets/records_v42.js:814-818），如「闪电企鹅357」
+  // Random name: two-character adjective + two-character noun + three digits (mirrors the 3D-Breakout lbRandomName word lists,
+  // 3D-Breakout/web/assets/records_v42.js:814-818), e.g. "闪电企鹅357" (LightningPenguin357)
   var LB_ADJ = ['闪电', '幻影', '烈焰', '寒冰', '雷霆', '星空', '疾风', '暗影', '彩虹', '机械', '像素', '霓虹'];
   var LB_NOUN = ['企鹅', '猎豹', '雄鹰', '鲨鱼', '火箭', '忍者', '骑士', '幽灵', '老虎', '熊猫', '凤凰', '战狼'];
   function lbRandomName() {
@@ -313,8 +313,8 @@
       (100 + ((Math.random() * 900) | 0));
   }
 
-  // 设备云 ID（dzk 格式约定，前缀 bal=小丑牌网页版；huarong hr-lb.js deviceCid 同构）：
-  // 改名不丢成绩，服务端按 cid 迁移旧条目
+  // Device cloud ID (dzk format convention, prefix bal = web Balatro; same scheme as huarong hr-lb.js deviceCid):
+  // renaming keeps scores; the server migrates old entries by cid
   function deviceCid() {
     try {
       var cid = localStorage.getItem('balatro_cid');
@@ -331,7 +331,7 @@
     try {
       var n = localStorage.getItem(LB_NAME_KEY);
       if (!n) {
-        // 首次访问：随机分配默认名并记住
+        // First visit: assign a random default name and remember it
         n = lbRandomName();
         localStorage.setItem(LB_NAME_KEY, n);
       }
@@ -343,10 +343,10 @@
     try { localStorage.setItem(LB_NAME_KEY, name); } catch (e) { }
   }
 
-  var lbSeq = 0; // 切榜竞态守卫（进度榜/底注征程共用）
-  var cheatProfile = false; // 当前档案用过「解锁全部」：四榜全排除，不上传成绩/进度
+  var lbSeq = 0; // tab-switch race guard (shared by the progress and ante-run boards)
+  var cheatProfile = false; // current profile used "Unlock All": excluded from all four boards, no score/progress uploads
 
-  // 作弊档提示条（跟着语言走；applyUiLanguage 重建弹窗时会重新调用 openLeaderboard）
+  // Cheat-profile notice bar (follows the UI language; applyUiLanguage reopens the popup via openLeaderboard)
   function updateCheatNote() {
     var el = document.getElementById('lb-cheat-note');
     if (el) {
@@ -359,8 +359,8 @@
     if (document.getElementById('lb-backdrop')) return;
     var backdrop = document.createElement('div');
     backdrop.id = 'lb-backdrop';
-    // 四个榜单 = 来源（本地 PK / 在线榜）× 内容（底注征程 / 进度榜）
-    // 本地 PK 由探测到共享本地榜服务后动态加入；在线榜默认存在但需玩家自愿加入
+    // Four boards = source (local PK / online) × content (ante runs / progress)
+    // Local PK is added dynamically once the shared local service is detected; online exists but requires opt-in
     var tabsHtml = '<button class="lb-tab active" data-tab="online">' + t('lb.tabOnline') + '</button>';
     backdrop.innerHTML =
       '<div class="lb-frame">' +
@@ -389,12 +389,12 @@
 
     backdrop.addEventListener('click', function (e) { if (e.target === backdrop) hideLeaderboard(); });
     document.getElementById('lb-back').addEventListener('click', hideLeaderboard);
-    // 改名：改名按钮 / 输入框回车 / 失焦 change 均可触发；7 天冷却只盖服务端受理章
-    // （旧版在 rename 404 时也盖章，玩家被本机冷却锁死 7 天——已改：404/离线不盖章）
+    // Rename triggers from the button, Enter in the input, or blur change; the 7-day cooldown is only stamped when the server accepts
+    // (an older version stamped on rename 404 too, locking players out for 7 days — fixed: no stamp on 404/offline)
     function applyRename(inputEl) {
       var oldName = getLbName();
       var newName = (inputEl.value || '').trim();
-      if (!newName) { inputEl.value = oldName; return; } // 清空 → 保持原名
+      if (!newName) { inputEl.value = oldName; return; } // empty → keep the old name
       if (newName === oldName) return;
       var week = 7 * 24 * 3600 * 1000;
       var lastRen = 0;
@@ -404,7 +404,7 @@
         inputEl.value = oldName;
         return;
       }
-      // 改名先查在线榜服务器是否有同名：有则打回，没有才继续；连不上时按「线上可选」放行本地改名
+      // Rename first asks the online server whether the name is taken: reject if so, otherwise continue; if unreachable, allow the local rename (online is opt-in)
       function proceedRename() {
         var done = function () {
           try { localStorage.setItem('balatro_lb_renamed_at', String(Date.now())); } catch (_) { }
@@ -414,7 +414,7 @@
         };
         var prevSub = '';
         try { prevSub = localStorage.getItem('balatro_lb_lastsub') || ''; } catch (_) { }
-        if (!prevSub || !deviceCid()) { done(); return; } // 从未上传过：无服务器数据可迁移，直接改
+        if (!prevSub || !deviceCid()) { done(); return; } // never uploaded: nothing to migrate server-side, rename directly
         try {
           fetch(LB_API + '/api/rename', {
             method: 'POST',
@@ -426,11 +426,11 @@
               showLbToast(t('lb.renameCooldown', { d: Math.ceil((j.remainMs || 0) / 86400000) }));
               inputEl.value = oldName;
             } else {
-              // not found = 旧昵称无服务器数据，无需迁移；其他错误也放行本地改名
+              // not found = old nickname has no server data, no migration needed; other errors also allow the local rename
               done();
             }
           }).catch(function () {
-            done(); // 离线：本地改名生效，下次提交凭 cid 归属
+            done(); // offline: local rename applies; the next submission is attributed by cid
           });
         } catch (_) {
           done();
@@ -447,7 +447,7 @@
             }
             proceedRename();
           })
-          .catch(function () { proceedRename(); }); // 在线榜服务器不可达：线上可选，放行本地改名
+          .catch(function () { proceedRename(); }); // online server unreachable: online is opt-in, allow the local rename
       } catch (_) {
         proceedRename();
       }
@@ -465,12 +465,12 @@
       if (isOnlineJoined()) confirmLeaveOnline(); else confirmJoinOnline();
     });
     refreshOnlineRow();
-    // 自动刷新：每 10 分钟一次（弹窗开着才刷），替代刷新按钮
+    // Auto refresh every 10 minutes while the popup is open, replacing a refresh button
     setInterval(function () {
       var bd = document.getElementById('lb-backdrop');
       if (bd && bd.classList.contains('show')) loadLbTab();
     }, 10 * 60 * 1000);
-    // 事件委托：动态插入的「本地 PK」主 tab 自动生效
+    // Event delegation so the dynamically inserted "Local PK" main tab works automatically
     document.getElementById('lb-tabs').addEventListener('click', function (e) {
       var btn = e.target.closest('.lb-tab');
       if (!btn) return;
@@ -491,7 +491,7 @@
     });
   }
 
-  // 探测到共享本地榜服务时才显示「本地 PK」主 tab（首次发现自动切过去）
+  // Show the "Local PK" main tab only when the shared local service is detected (switch to it on first discovery)
   function syncLocalTab(ok) {
     var tabs = document.getElementById('lb-tabs');
     if (!tabs) return;
@@ -513,13 +513,13 @@
     refreshOnlineRow();
   }
 
-  // 来源：local（共享本地榜服务，如自建服务器） / online（自愿加入的公网榜）
+  // Source: local (shared local board service, e.g. self-hosted server) / online (opt-in public board)
   function currentLbTab() {
     var btn = document.querySelector('.lb-tab.active');
     return btn ? btn.getAttribute('data-tab') : 'online';
   }
 
-  // 内容：runs（底注征程） / career（进度榜）
+  // Content: runs (ante runs) / career (progress board)
   function currentLbKind() {
     var btn = document.querySelector('.lb-subtab.active');
     return btn ? btn.getAttribute('data-kind') : 'runs';
@@ -537,7 +537,7 @@
     else loadOnlineBoard();
   }
 
-  // 在线榜未加入时：两张在线子页都只显示引导，不请求在线榜服务器
+  // When not joined to the online board: both online sub-tabs only show guidance and never contact the online server
   function showOnlineGate(kind) {
     ++lbSeq;
     var list = document.getElementById('lb-list');
@@ -554,14 +554,14 @@
     var st = document.getElementById('lb-online-state');
     var btn = document.getElementById('lb-online-toggle');
     if (!row || !st || !btn) return;
-    // 加入/退出开关只属于在线榜，本地 PK 页不显示
+    // The join/leave toggle belongs to the online board only and is hidden on the Local PK tab
     row.hidden = currentLbTab() !== 'online';
     var joined = isOnlineJoined();
     st.textContent = joined ? t('lb.joined') : t('lb.notJoined');
     btn.textContent = joined ? t('lb.leaveOnline') : t('lb.joinOnline');
   }
 
-  // 在线榜加入 / 退出的确认面板（复用排行榜配色；退出时让玩家自己选保留或删除成绩）
+  // Online join/leave confirmation panel (reuses leaderboard styling; leaving lets the player keep or delete scores)
   function showOnlineDialog(title, desc, buttons) {
     var bd = document.getElementById('lb-optin-backdrop');
     if (!bd) {
@@ -613,7 +613,7 @@
           loadLbTab();
         }},
         { label: t('lb.delScores'), onClick: function () {
-          // 后端按云 ID 删除在线成绩：POST /api/leave
+          // Backend deletes online scores by cloud ID: POST /api/leave
           fetch(LB_API + '/api/leave', {
             method: 'POST',
             body: JSON.stringify({ cid: deviceCid(), name: getLbName(), deleteScores: true })
@@ -633,7 +633,7 @@
       ]);
   }
 
-  // 语言变化时重建已显示的 DOM 弹窗（游戏内语言菜单经 web-balatro:lang 桥通知）
+  // Rebuild visible DOM popups on language change (the in-game language menu notifies via the web-balatro:lang bridge)
   function applyUiLanguage() {
     var ids = ['lb-backdrop', 'about-backdrop', 'fb-backdrop', 'privacy-backdrop', 'save-backdrop', 'lb-optin-backdrop'];
     var open = {};
@@ -663,7 +663,7 @@
     });
   }
 
-  // ---------- 关于弹窗（Discord 图标位）----------
+  // ---------- About popup (Discord icon slot) ----------
   function ensureAboutUI() {
     if (document.getElementById('about-backdrop')) return;
     var backdrop = document.createElement('div');
@@ -693,7 +693,7 @@
     });
   }
 
-  // ---------- 反馈弹窗（反馈直达站长；邮箱必填，渠道标记 src:'balatro'） ----------
+  // ---------- Feedback popup (goes straight to the site owner; email required, channel marked src:'balatro') ----------
   function ensureFbUI() {
     if (document.getElementById('fb-backdrop')) return;
     var backdrop = document.createElement('div');
@@ -763,7 +763,7 @@
     });
   }
 
-  // ---------- 隐私说明弹窗（文案结构复刻 3D-Breakout 隐私条款；云 ID 样式对齐） ----------
+  // ---------- Privacy popup (copy structure mirrors 3D-Breakout's privacy terms; cloud ID styling aligned) ----------
   function ensurePrivacyUI() {
     if (document.getElementById('privacy-backdrop')) return;
     var backdrop = document.createElement('div');
@@ -807,10 +807,10 @@
     if (bd) bd.classList.remove('show');
   }
 
-  // ---------- 存档管理：导出 / 导入备份 ----------
-  // 游戏存档在 Emscripten 内存 FS 的 /home/web_user/love/game 下，由 save_sync.js 写回
-  // 浏览器 IndexedDB。无论应用内打开还是直接访问网址，存档都在浏览器里而不是服务器磁盘上，
-  // 换浏览器 / 清数据即丢失——提供文件级导出与导入，供玩家自行备份和迁移。
+  // ---------- Save management: export / import backups ----------
+  // Game saves live in the Emscripten in-memory FS at /home/web_user/love/game and are flushed by save_sync.js
+  // to browser IndexedDB. Whether opened in an app or directly by URL, saves live in the browser, not on server disk;
+  // switching browsers or clearing data loses them — so provide file-level export/import for players to back up and migrate.
   var SAVE_DIR = '/home/web_user/love/game';
   var SAVE_MAGIC = 'balatro-web-save';
 
@@ -907,9 +907,9 @@
         FS.writeFile(p, base64ToBytes(payload.files[p]));
         count++;
       });
-      // 有本地服务器时把导入结果记为待上传，刷新后传给服务器而不是被旧档覆盖
+      // With a local server, mark the import as pending upload so the reload sends it to the server instead of being overwritten by the old save
       if (window.BalatroServerSync) window.BalatroServerSync.markLocalReplacement();
-      // 交给 save_sync.js 的防抖流程落盘，避免与页面重载时的 pagehide 写回并发
+      // Hand off to save_sync.js's debounced flush to avoid racing the pagehide write-back on reload
       if (window.BalatroSave) window.BalatroSave.notify();
       setSaveState(t('save.importOk', { n: count }), 'ok');
       setTimeout(function () { location.reload(); }, 800);
@@ -964,14 +964,14 @@
   }
   function openSave() { ensureSaveUI(); document.getElementById('save-backdrop').classList.add('show'); }
   function hideSave() { var bd = document.getElementById('save-backdrop'); if (bd) bd.classList.remove('show'); }
-  window.__balSaveBackup = buildSaveBackup; // 验收钩子
-  window.__balSaveImport = applySaveBackup; // 验收钩子
+  window.__balSaveBackup = buildSaveBackup; // Acceptance hook
+  window.__balSaveImport = applySaveBackup; // Acceptance hook
 
-  // ---------- 临时：导入 ATB 网页版导出的存档（仅控制台调用，前端不显示任何入口） ----------
-  // ATB 导出格式：{ game_id:"atb_balatro", version:"1.0.0", timestamp, data:{ "1/meta.jkr":"return {...}", ... } }
-  // 用法（DevTools 控制台）：__atbImportSave() 弹出文件选择框选 atb_balatro_save_*.json；
-  // 或直接传对象/文本：__atbImportSave(jsonTextOrObj)。导入后自动刷新页面。
-  var atbLock = false; // 写完到重载之间，禁止旧页面的游戏把内存里的旧档覆盖回 FS
+  // ---------- Temporary: import saves exported by the ATB web version (console-only, no UI entry) ----------
+  // ATB export format: { game_id:"atb_balatro", version:"1.0.0", timestamp, data:{ "1/meta.jkr":"return {...}", ... } }
+  // Usage (DevTools console): __atbImportSave() opens a file picker for atb_balatro_save_*.json;
+  // or pass an object/text directly: __atbImportSave(jsonTextOrObj). The page reloads after import.
+  var atbLock = false; // between write and reload, stop the old page's game from overwriting the FS with its in-memory save
   function atbFail(msg) {
     console.error('[atb-import] ' + msg);
     setSaveState(t('save.importFail') + msg, 'err');
@@ -983,28 +983,28 @@
     var enc = new TextEncoder();
     var keys = Object.keys(data).filter(function (k) { return /\.jkr$/i.test(k); });
     if (!keys.length) return atbFail('data 里没有 .jkr 文件');
-    // 先整体校验，任一项不合法就放弃，避免留下半套存档
+    // Validate everything first; abort on any invalid entry so no half-written save set is left behind
     var checked = {};
     keys.forEach(function (k) {
       if (k.indexOf('..') !== -1 || k.charAt(0) === '/' || /[\\:*?"<>|]/.test(k)) throw new Error('非法路径: ' + k);
       var v = data[k];
       if (typeof v !== 'string') throw new Error('文件内容不是字符串: ' + k);
       v = v.replace(/^\uFEFF/, '').replace(/^\s+/, '');
-      // 游戏 get_compressed 只对 'return' 开头的文件跳过解压，明文必须是未压缩 Lua 表
+      // The game's get_compressed skips decompression only for files starting with 'return'; plaintext must be an uncompressed Lua table
       if (v.slice(0, 6) !== 'return') throw new Error('不是明文字符串表: ' + k);
       checked[k] = v;
     });
 
     var origWrite = FS.writeFile, origUnlink = FS.unlink;
-    // 先停掉旧页面的游戏主循环：Lua 的 save_manager 走 FS.open/FS.write/FS.close 写文件，
-    // 拦 FS.writeFile 拦不住它；循环停了它就不会再把内存里的旧档写回（图：高分表全 0）。
+    // Stop the old page's game loop first: Lua's save_manager writes through FS.open/FS.write/FS.close,
+    // which FS.writeFile interception cannot block; with the loop stopped it cannot write the old in-memory save back (symptom: high-score table all zeros).
     var paused = false;
     try {
       if (window.Module && typeof Module.pauseMainLoop === 'function') { Module.pauseMainLoop(); paused = true; }
     } catch (e) { console.warn('[atb-import] pauseMainLoop 失败: ' + e.message); }
     atbLock = true;
     try {
-      // 清空当前存档目录（与前端导入备份一致：整目录替换，不带入旧的 unlock_notify 等残留）
+      // Clear the current save directory (same as the UI backup import: replace the whole directory, no stale unlock_notify leftovers)
       if (FS.analyzePath(SAVE_DIR).exists) {
         (function clear(dir) {
           FS.readdir(dir).forEach(function (name) {
@@ -1029,8 +1029,8 @@
       return atbFail('导入失败: ' + e.message);
     }
 
-    // 旧页面仍活着：Lua 的 save_manager 可能把导入前那份内存里的空 profile.jkr 写回，
-    // 造成「收藏/进度在、高分表全 0」。锁住存档目录的写/删并立刻同步、立刻重载，不留竞态窗口。
+    // The old page is still alive: Lua's save_manager may write back the empty pre-import profile.jkr from memory,
+    // leaving "unlocks/progress present, high scores all zero". Lock writes/deletes in the save directory and sync + reload immediately, leaving no race window.
     FS.writeFile = function (path) {
       if (String(path).indexOf(SAVE_DIR + '/') === 0) { console.warn('[atb-import] blocked write ' + path); return; }
       return origWrite.apply(this, arguments);
@@ -1044,7 +1044,7 @@
     var done = false;
     var finish = function () { if (!done) { done = true; location.reload(); } };
     try { FS.syncfs(false, finish); } catch (e) { console.error('[atb-import] syncfs 失败: ' + e.message); finish(); }
-    setTimeout(finish, 2500); // syncfs 回调丢失时的兜底
+    setTimeout(finish, 2500); // fallback if the syncfs callback is lost
     return true;
   }
   function importAtbSave(input) {
@@ -1075,7 +1075,7 @@
     if (obj.game_id && obj.game_id !== 'atb_balatro') return atbFail('game_id 不是 atb_balatro');
     try { return atbWriteFiles(obj.data); } catch (e) { return atbFail('导入失败: ' + e.message); }
   }
-  window.__atbImportSave = importAtbSave; // 临时：ATB 存档导入（控制台可见）
+  window.__atbImportSave = importAtbSave; // Temporary: ATB save import (console only)
 
   function showFb() {
     ensureFbUI();
@@ -1097,7 +1097,7 @@
     document.getElementById('about-backdrop').classList.add('show');
   }
 
-  // 分数格式化：<1e7 用千分位，更大走科学计数（对齐游戏内大数字显示习惯）
+  // Score formatting: thousands separators below 1e7, scientific notation above (matches the game's big-number style)
   function fmtScore(n) {
     n = Number(n) || 0;
     if (!isFinite(n)) return '—';
@@ -1106,7 +1106,7 @@
     return (n / Math.pow(10, e)).toFixed(2) + 'e' + e;
   }
 
-  /* 底部个人最佳栏：我｜昵称｜最佳成绩｜当前排名（huarong renderMe 同构） */
+  /* Bottom personal-best bar: Me | nickname | best score | current rank (same layout as huarong renderMe) */
   function lbSetMe(scoreTxt, rankTxt, meName) {
     var meEl = document.getElementById('lb-me');
     if (!meEl) return;
@@ -1130,7 +1130,7 @@
     var html = '<table class="lb-table"><thead><tr>' +
       '<th>#</th><th>' + t('runs.thPlayer') + '</th><th>' + t('runs.thScore') + '</th><th>' + t('runs.thAnte') + '</th><th>' + t('runs.thMoney') + '</th><th>' + t('runs.thDeck') + '</th><th>' + t('runs.thResult') + '</th><th>' + t('runs.thDate') + '</th>' +
       '</tr></thead><tbody>';
-    // 十条展示（复刻华容道 hr-lb.js render：只展示 10 行，不足补占位行）
+    // Show ten rows (mirrors huarong hr-lb.js render: at most 10 rows, padded with placeholder rows)
     var shown = Math.min(rows.length, 10);
     for (var i = 0; i < shown; i++) {
       var r = rows[i];
@@ -1155,7 +1155,7 @@
     }
     html += '</tbody></table>';
     list.innerHTML = html;
-    // 底部个人最佳：榜内名次直接取；榜外用服务端 meRank（附前 X%）
+    // Bottom personal best: take the rank from the board if listed; otherwise use the server's meRank (with top X%)
     if (!meName) { lbSetMe('', '', meName); return; }
     var meIdx = -1;
     for (var j = 0; j < rows.length; j++) {
@@ -1175,7 +1175,7 @@
     lbSetMe(best != null ? fmtScore(best) : '—', rankTxt, meName);
   }
 
-  // 本地榜-底注征程（检测到本地服务时常驻）：读 /api/local/leaderboard
+  // Local board - ante runs (present whenever the local service is detected): reads /api/local/leaderboard
   function loadLocalBoard() {
     var list = document.getElementById('lb-list');
     if (!list) return;
@@ -1196,7 +1196,7 @@
       });
   }
 
-  // 在线榜-底注征程（自愿加入）：未加入时只显示引导，加入后才读在线榜服务器
+  // Online board - ante runs (opt-in): shows guidance until joined, only then queries the online server
   function loadOnlineBoard() {
     var list = document.getElementById('lb-list');
     if (!list) return;
@@ -1256,7 +1256,7 @@
     try { data = JSON.parse(jsonText); } catch (e) { record('error', ['score-submit bad json', jsonText]); return; }
     data.name = getLbName() || t('common.unknownJoker');
     data.cid = deviceCid();
-    // 「解锁全部」是原版自带的作弊标记（会禁用该档成就）：本地/在线 × 底注/进度四榜全部排除
+    // "Unlock All" is a built-in cheat flag (it disables achievements for the profile): excluded from all four boards (local/online × runs/progress)
     cheatProfile = (data.all_unlocked === true) || (data.all_unlocked === undefined && cheatProfile);
     if (cheatProfile) {
       updateCheatNote();
@@ -1268,7 +1268,7 @@
       var tasks = [];
       var localWritten = false, onlineRank = 0, onlineErr = '';
 
-      // 本地 PK 榜：探测到共享本地榜服务（自建 / 自部署服务器）时始终写它
+      // Local PK board: always write to the shared local board service (self-hosted / self-deployed) when detected
       if (hasLocal) {
         tasks.push(fetch(LB_LOCAL_BASE + '/api/local/leaderboard', {
           method: 'POST',
@@ -1282,14 +1282,14 @@
         }));
       }
 
-      // 在线榜：仅玩家自愿加入后才写在线榜服务器（不带 Content-Type 的简单请求，免 CORS 预检）
+      // Online board: write to the online server only after the player opts in (simple request without Content-Type, no CORS preflight)
       if (isOnlineJoined()) {
         tasks.push(fetch(LB_API + '/api/leaderboard', {
           method: 'POST',
           body: JSON.stringify(data)
         }).then(function (r) { return r.json(); }).then(function (res) {
           if (res && res.ok) {
-            // 记录最近一次上传用的昵称：改名时据此让服务端迁移旧成绩
+            // Remember the nickname used for the latest upload so a rename can ask the server to migrate old scores
             try { localStorage.setItem('balatro_lb_lastsub', data.name); } catch (_) { }
             onlineRank = res.rank || 0;
           } else {
@@ -1316,14 +1316,14 @@
     });
   }
 
-  // 生涯&小丑：游戏端每次打开弹窗都会推一份档案快照
+  // Career & jokers: the game pushes a profile snapshot every time the popup opens
   function syncStats(jsonText) {
     var data;
     try { data = JSON.parse(jsonText); } catch (e) { record('error', ['lb-sync bad json', jsonText]); return; }
     data.name = getLbName() || t('common.unknownJoker');
-    data.cid = deviceCid(); // 档案按云 ID 归属：改名不分裂档案
+    data.cid = deviceCid(); // profiles belong to the cloud ID so renaming does not split them
     data.synced_at = new Date().toISOString().slice(0, 19) + 'Z';
-    // 打开排行榜时游戏端会先推一份档案快照：据此刷新作弊档标记并阻止上传进度
+    // Opening the leaderboard makes the game push a profile snapshot first: use it to refresh the cheat flag and block progress uploads
     cheatProfile = (data.all_unlocked === true) || (data.all_unlocked === undefined && cheatProfile);
     updateCheatNote();
     if (cheatProfile) {
@@ -1332,7 +1332,7 @@
     }
     return getLocalBoardReady().then(function (hasLocal) {
       var tasks = [];
-      // 探测到共享本地榜服务：始终写本地 /api/local/progress
+      // Shared local board service detected: always write local /api/local/progress
       if (hasLocal) {
         tasks.push(fetch(LB_LOCAL_BASE + '/api/local/progress', {
           method: 'POST',
@@ -1342,7 +1342,7 @@
           record('error', ['local stats sync failed', e && e.message ? e.message : String(e)]);
         }));
       }
-      // 在线榜：仅玩家自愿加入后才写在线榜服务器
+      // Online board: write to the online server only after the player opts in
       if (isOnlineJoined()) {
         tasks.push(fetch(LB_API + '/api/progress', {
           method: 'POST',
@@ -1358,12 +1358,12 @@
     });
   }
 
-  // 进度榜：与配置页进度面板同源的 4 项分进度，按总进度排名
+  // Progress board: the same four sub-progress items as the options progress panel, ranked by total progress
   var PROGRESS_KEYS = [
     ['discovered'], ['challenges'], ['joker_stickers'], ['deck_stakes']
   ];
 
-  // 进度榜按来源分两份：online = 在线榜服务器 /api/progress，local = 本地服务器 /api/local/progress
+  // Progress board has two sources: online = online server /api/progress, local = local server /api/local/progress
   function loadCareerBoard(source) {
     var list = document.getElementById('lb-list');
     if (!list) return;
@@ -1380,13 +1380,13 @@
         return (res && Array.isArray(res.players)) ? res.players : [];
       })
       .then(function (players) {
-        if (seq !== lbSeq) return; // 切榜竞态守卫
+        if (seq !== lbSeq) return; // tab-switch race guard
         if (!Array.isArray(players) || players.length === 0) {
           list.innerHTML = '<div class="lb-empty">' + t('career.empty', { label: label }) + '</div>';
           lbSetMe('', '', meName);
           return;
         }
-        // 总收集百分比 = 4 项进度 (Σ已解锁 / Σ总数)，按它排名；四项具体进度同排展示
+        // Total completion % = sum over the 4 items (Σunlocked / Σtotal), used for ranking; the four items are shown in the same row
         var rows = [];
         for (var i = 0; i < players.length; i++) {
           var p = players[i];
@@ -1405,7 +1405,7 @@
         }
         rows.sort(function (a, b) { return b.pct - a.pct; });
 
-        // 紧凑表格行（与底注征程同款）：十条展示 + 占位行
+        // Compact table rows (same as ante runs): ten rows + placeholder rows
         var html = '<table class="lb-table lb-career"><thead><tr>' +
           '<th>#</th><th>' + t('runs.thPlayer') + '</th><th>' + t('career.thTotal') + '</th><th>' + t('career.thCollection') + '</th><th>' + t('career.thChallenges') + '</th><th>' + t('career.thStickers') + '</th><th>' + t('career.thStakes') + '</th>' +
           '</tr></thead><tbody>';
@@ -1430,7 +1430,7 @@
         }
         html += '</tbody></table>';
         list.innerHTML = html;
-        // 底部「我」栏：进度榜回全部玩家，名次是精确值
+        // Bottom "Me" bar: the progress board returns all players, so the rank is exact
         if (!meName) { lbSetMe('', '', meName); return; }
         var meIdx = -1;
         for (var j = 0; j < rows.length; j++) {
@@ -1448,11 +1448,11 @@
       });
   }
 
-  // 存档落盘（内存文件系统 → IndexedDB）见 save_sync.js：love.js 只在 beforeunload 时写回，
-  // 而飞牛应用窗口是 iframe，关窗时不触发 beforeunload。原先这里调用的 Module.exit(0) 是
-  // 空操作（love.js 未导出 Module.exit），已移除。
+  // Save flushing (in-memory FS → IndexedDB) lives in save_sync.js: love.js only flushes on beforeunload,
+  // and the fnOS app window is an iframe where closing never fires beforeunload. The old Module.exit(0) call
+  // here was a no-op (love.js does not export Module.exit) and has been removed.
 
-  // WebGL 上下文丢失监听：preventDefault 才允许浏览器之后自动恢复
+  // WebGL context loss listener: only preventDefault lets the browser restore it later
   canvas.addEventListener('webglcontextlost', function (e) {
     record('gl', ['CONTEXT LOST']);
     e.preventDefault();
@@ -1461,11 +1461,11 @@
     record('gl', ['CONTEXT RESTORED']);
   }, false);
 
-  // 页面获得焦点时回聚焦 canvas（iframe 内嵌也需要）
+  // Refocus the canvas when the page gets focus (also needed when embedded in an iframe)
   window.onclick = function () { window.focus(); if (canvas) canvas.focus(); };
 
-  // DOM 输入框按键保护：游戏 SDL 的 keydown 会对 Backspace 等 preventDefault，
-  // 输入框内打字/删字被吃。捕获阶段解除拦截（同 paste 桥手法，游戏仍收到按键）。
+  // DOM input key protection: the game's SDL keydown preventDefaults Backspace and friends,
+  // swallowing typing/deleting in inputs. Remove the block in the capture phase (same trick as the paste bridge; the game still gets the key).
   window.addEventListener('keydown', function (event) {
     var t = event.target;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) {
@@ -1473,19 +1473,19 @@
     }
   }, true);
 
-  // 手机竖屏旋转 —— 做法对齐黄金矿工 app/index.html：
-  // ① 触屏判定用 ontouchstart/maxTouchPoints（黄金矿工同款；matchMedia
-  //    pointer:coarse 在用户手机 webview 上不触发）
-  // ② 旋转与居中同一套 CSS：left/top 50% + translate(-50%,-50%) rotate(90deg)
-  // ③ 坐标：Ruffle 读 offsetX（浏览器对 CSS transform 的原生逆映射，黄金矿工
-  //    因此零代码就命中正确）；love.js 的 SDL 读 clientX − getBoundingClientRect()
-  //    自行换算（love.min.js 实测：SDL1 Browser 胶水、__fillMouseEventData、
-  //    touch 处理三处全是 clientX−rect.left，且完全不含 pointer 事件），旋转后
-  //    必须逆映射。在 Touch / MouseEvent 的【原型】上重定义 clientX/clientY
-  //    （Touch 另有 pageX/pageY）：rot90 时把屏幕坐标经 rotate(90deg) 的精确
-  //    几何逆映射换回画布 client 系。SDL（touch + mouse）、浏览器合成鼠标事件、
-  //    pointer 事件全部经同一出口，不再逐事件改写实例属性——部分手机引擎对
-  //    Touch 实例 defineProperty 会失败或对象被冻结，改写落空即真机点击错位。
+  // Phone portrait rotation — same approach as Gold Miner's app/index.html:
+  // 1) Touch detection uses ontouchstart/maxTouchPoints (same as Gold Miner; matchMedia
+  //    pointer:coarse does not fire in the user's phone webview)
+  // 2) Rotation and centering share one CSS rule: left/top 50% + translate(-50%,-50%) rotate(90deg)
+  // 3) Coordinates: Ruffle reads offsetX (the browser's native inverse mapping of the CSS transform, which is
+  //    why Gold Miner hits correctly with zero code); love.js's SDL reads clientX − getBoundingClientRect()
+  //    and converts itself (observed in love.min.js: SDL1 Browser glue, __fillMouseEventData and
+  //    touch handling all use clientX−rect.left and never use pointer events), so after rotation we
+  //    must invert the mapping. Redefine clientX/clientY on the Touch / MouseEvent PROTOTYPES
+  //    (Touch also has pageX/pageY): under rot90, map screen coordinates back through the exact
+  //    geometric inverse of rotate(90deg) into the canvas client space. SDL (touch + mouse), synthesized
+  //    mouse events and pointer events all pass through one exit, instead of rewriting instance
+  //    properties per event — on some phone engines defineProperty on Touch instances fails or the object is frozen, which made real-device clicks miss.
   var IS_TOUCH = 'ontouchstart' in window || (navigator.maxTouchPoints || 0) > 0;
 
   function rotPairFromClient(ox, oy) {
@@ -1494,10 +1494,10 @@
     if (!r.width || !r.height) return null;
     var W = parseFloat(canvas.style.width), H = parseFloat(canvas.style.height);
     if (!W || !H) return null;
-    // rotate(90deg)（绕盒中心，黄金矿工同款居中）的精确几何逆映射：
-    // 局部 x = clientY − AABB.top；局部 y = AABB.right − clientX。
-    // 再按 SDL 换算式（gameX=(clientX−left)×(canvas.width/rect.width)）反推 client'，
-    // 使 gameX = 局部坐标 × (canvas.width / 盒宽)，与未旋转时同一换算。
+    // Exact geometric inverse of rotate(90deg) (around the box center, same centering as Gold Miner):
+    // local x = clientY − AABB.top; local y = AABB.right − clientX.
+    // Then invert SDL's conversion (gameX=(clientX−left)×(canvas.width/rect.width)) to get client',
+    // so gameX = local coordinate × (canvas.width / box width), the same conversion as when unrotated.
     var lx = oy - r.top, ly = r.left + r.width - ox;
     return [r.left + lx * (r.width / W), r.top + ly * (r.height / H)];
   }
@@ -1520,9 +1520,9 @@
     });
     if (!ok) return false;
     function patch(proto, prop, orig, make) {
-      // make 返回 null/undefined 表示不变换（未旋转或几何暂不可用）。
-      // 只有「有限数值」才替换，其余一律回退原值——此前把 make 的 null
-      // 当成变换结果直接返回，桌面（永不 rot90）clientX 全被读成 null，点击失效。
+      // make returns null/undefined for "no transform" (not rotated or geometry unavailable).
+      // Replace only with a finite number and fall back to the original otherwise — previously make's null
+      // was returned as the result, so on desktop (never rot90) clientX read as null and clicks broke.
       Object.defineProperty(proto, prop, {
         get: function () {
           var v = make.call(this);
@@ -1558,7 +1558,7 @@
       });
       return true;
     } catch (e) {
-      // 任一失败：整体还原原始描述符，走逐事件兜底
+      // On any failure: restore all original descriptors and use the per-event fallback
       try {
         Object.defineProperties(T.prototype, origT);
         Object.defineProperties(M.prototype, origM);
@@ -1568,7 +1568,7 @@
   })();
 
   if (!rotRemapProto) {
-    // 兜底：捕获阶段逐事件改写实例属性（鼠标事件优先 offsetX——浏览器原生逆映射）
+    // Fallback: rewrite instance properties per event in the capture phase (mouse events prefer offsetX — the browser's native inverse mapping)
     function remapRotatedEvent(e) {
       if (!canvas.classList.contains('rot90')) return;
       var r = canvas.getBoundingClientRect();
@@ -1612,11 +1612,11 @@
       });
   }
 
-  // 全屏（黄金矿工机制）：进入成功后锁横屏——锁成功 = 系统横屏原生显示，
-  // 旋转兜底自动退出；锁失败静默，由 CSS 旋转兜底。自动尝试放在【touchend】
-  // 且失败不封旗、每次抬手重试：requestFullscreen 在 fnOS webview 等内嵌环境
-  // 常被拒绝，此前 touchstart 触发 + 一次封旗 = 永远不会再全屏（用户反馈
-  // 「手机分辨率下点击没有自动全屏」）；放抬手后触发也避免点击中途改视口。
+  // Fullscreen (Gold Miner mechanism): lock landscape after entering — a successful lock means the OS displays landscape natively
+  // and the CSS rotation fallback steps aside; if the lock fails silently, CSS rotation still covers it. Auto-attempt on touchend
+  // without setting a "done" flag on failure, retrying on every finger lift: requestFullscreen is often rejected
+  // in embedded webviews like fnOS, and the old touchstart trigger + one-shot flag meant fullscreen never happened again
+  // (users reported "no auto-fullscreen on tap at phone resolution"); triggering on finger lift also avoids changing the viewport mid-tap.
   var fsAutoDone = false;
   canvas.addEventListener('touchend', function () {
     if (fsAutoDone || document.fullscreenElement || document.webkitFullscreenElement) {
@@ -1625,7 +1625,7 @@
     }
     var el = document.documentElement;
     var fn = el.requestFullscreen || el.webkitRequestFullscreen;
-    if (!fn) return; // 引擎不支持：留按钮给用户显式重试
+    if (!fn) return; // engine does not support it: leave the button for an explicit retry
     var p;
     try { p = fn.call(el); } catch (e) { return; }
     if (p && p.then) {
@@ -1638,13 +1638,13 @@
         } catch (e2) { }
       }).catch(function () { });
     } else {
-      fsAutoDone = true; // webkit 老接口无 Promise，调用即视为已提交
+      fsAutoDone = true; // legacy webkit API has no Promise; calling it counts as submitted
     }
   }, { passive: true });
 
-  // 竖屏点击诊断浮层（?debug=1 才显示）：只读不改，真机排查点击错位时截图用。
-  // 显示：视口/几何状态 + 最近一次指针事件的原始 client/offset + 游戏实际收到的
-  // 坐标（debug-mouse 桥）。若「游戏收到」与点击的视觉位置不符，对照浮层数据定位。
+  // Portrait tap diagnostics overlay (shown only with ?debug=1): read-only; screenshot it when debugging tap offsets on real devices.
+  // Shows viewport/geometry state + the last pointer event's raw client/offset + the coordinates
+  // the game actually received (debug-mouse bridge). If the game's coordinates disagree with the visual tap position, compare against this overlay.
   if (location.search.indexOf('debug=1') !== -1) {
     var dbg = document.createElement('div');
     dbg.id = 'dbg';
@@ -1684,7 +1684,7 @@
     dbgRender();
   }
 
-  // 方向键/回车不滚动页面
+  // Arrow keys/Enter do not scroll the page
   var codes = [37, 38, 39, 40, 13];
   window.addEventListener('keydown', function (e) {
     var t = e.target;
@@ -1692,9 +1692,9 @@
     if (codes.indexOf(e.keyCode || e.which || 0) > -1) e.preventDefault();
   });
 
-  // 加载进度（红圈下方文本+细条，黄金矿工加载页同思路）：game.love 约 58MB，
-  // 流式读取边下边显示「已加载 x / y MB（p%）· n s」；wasm 编译/启动阶段换文案。
-  // 游戏窗口出现（onRuntimeInitialized）与出错（fail）时隐藏。
+  // Loading progress (text + thin bar under the red spinner, same idea as Gold Miner's loading page): game.love is ~58MB,
+  // streamed with live "Loaded x / y MB (p%) · n s"; the text changes during wasm compile/startup.
+  // Hidden when the game window appears (onRuntimeInitialized) or on error (fail).
   var loadInfoEl = document.getElementById('load-info');
   function fmtMB(n) { return (n / 1048576).toFixed(1) + ' MB'; }
   function loadInfoShow(text, ratio) {
@@ -1709,16 +1709,16 @@
     spinner.className = 'loading';
     setupClipboardBridge();
     loadInfoShow(t('common.prepare'), 0);
-    // 本地服务器（自建 / 自部署）存档同步：与游戏包下载并行探测并读取服务器存档，
-    // 在 love.js 启动前就绪；随后由 installFSHook 在 IDBFS 读回本地存档之后覆盖写入
+    // Local server (self-hosted / self-deployed) save sync: probe and read server saves in parallel with the game package download,
+    // ready before love.js starts; installFSHook then overwrites after IDBFS has read back local saves
     var serverSyncReady = (window.BalatroServerSync && window.BalatroServerSync.prepare)
       ? window.BalatroServerSync.prepare() : Promise.resolve(false);
 
-    // Workers 静态资源单文件上限 25MiB：官网把 game.love 拆成分片，
-    // 本地/fpk 仍是单文件。优先单文件，404 时按分片顺序读取并拼接。
+    // Workers static assets cap a single file at 25MiB: the official site splits game.love into parts,
+    // while local/fpk serves a single file. Try the single file first; on 404 read and concatenate the parts in order.
     var GAME_PARTS = ['game/game.love.part1', 'game/game.love.part2'];
     function readData(res) {
-      // 流式读取：边下边显示进度（Content-Length 缺失或老引擎无流则退回整包）
+      // Streaming read: show progress while downloading (fall back to a whole-buffer read if Content-Length is missing or the engine lacks streams)
       var total = parseInt(res.headers.get('Content-Length') || '0', 10) || 0;
       if (!res.body || !res.body.getReader) {
         return res.arrayBuffer().then(function (buf) {
@@ -1777,13 +1777,13 @@
       Module.INITIAL_MEMORY = 268435456;
       Module.canvas = canvas;
       Module.printErr = console.error;
-      Module.arguments = ['game.love']; // 第一个参数是包路径
+      Module.arguments = ['game.love']; // first argument is the package path
       Module.preRun = [
         function () {
           Module.addRunDependency('fp game.love');
           Module.FS_createDataFile('/', 'game.love', data, true, true, true);
           Module.removeRunDependency('fp game.love');
-          // 本地服务器存档水合：此时 IDBFS 已读回本地存档、Lua 尚未启动，把服务器各槽位存档合并覆盖进内存 FS
+          // Local server save hydration: IDBFS has read back local saves and Lua has not started yet, so merge the server's slot saves into the in-memory FS
           if (window.BalatroServerSync) window.BalatroServerSync.onPreRun(Module);
         }
       ];
@@ -1796,14 +1796,14 @@
         if (window.BalatroServerSync) window.BalatroServerSync.onRuntimeReady();
       };
 
-      // 画布等比缩放居中：backing 由 love.js 按游戏窗口(conf.lua 1280×720)设置，
-      // 若 CSS 拉伸填满窗口（如 1280×800），两轴映射比例不一致，鼠标命中区会与
-      // 画面错位约几十px——大按钮感知不到，主菜单 44px 小图标刚好错过。
-      // 等比缩放后两轴比例一致，命中区=画面；全屏切换时 canvas 尺寸变化也会重算。
-      // 手机竖屏（黄金矿工同款 IS_TOUCH + 竖持判定）：把 16:9 的游戏旋转 90°，
-      // 居中用黄金矿工的 left/top 50% + translate(-50%,-50%) rotate(90deg)，
-      // 旋转绕盒中心进行、AABB 恒为屏幕正中；回横屏时清掉内联样式还原
-      // inset:0 + margin:auto 的原生居中，防止残留 left/top/margin 偏移。
+      // Proportional canvas scaling and centering: the backing size is set by love.js from the game window (conf.lua 1280×720);
+      // stretching to fill the window via CSS (e.g. 1280×800) makes the two axis scales differ, so mouse hit areas drift
+      // tens of pixels from the picture — unnoticeable on big buttons, but enough to miss the 44px main-menu icons.
+      // Uniform scaling keeps both axes equal, so hit areas = picture; it recomputes when canvas size changes on fullscreen toggle.
+      // Phone portrait (same IS_TOUCH + portrait check as Gold Miner): rotate the 16:9 game by 90°,
+      // centered with Gold Miner's left/top 50% + translate(-50%,-50%) rotate(90deg);
+      // rotation is around the box center so the AABB stays screen-centered; back in landscape, clear inline styles to restore
+      // the native inset:0 + margin:auto centering and avoid leftover left/top/margin offsets.
       function isPortraitPhone() {
         return IS_TOUCH && window.innerHeight > window.innerWidth;
       }
@@ -1812,10 +1812,10 @@
         if (!bw || !bh) return;
         var portrait = isPortraitPhone();
         canvas.classList.toggle('rot90', portrait);
-        var ui = document.getElementById('rot-root'); // 弹窗挂载层随画布同转
+        var ui = document.getElementById('rot-root'); // popup mount layer rotates with the canvas
         if (ui) ui.classList.toggle('rot90', portrait);
-        var vw = portrait ? window.innerHeight : window.innerWidth; // 旋转后游戏横向对应的可用长度
-        var vh = portrait ? window.innerWidth : window.innerHeight; // 游戏纵向对应的可用长度
+        var vw = portrait ? window.innerHeight : window.innerWidth; // available length along the game's horizontal axis after rotation
+        var vh = portrait ? window.innerWidth : window.innerHeight; // available length along the game's vertical axis
         var s = Math.min(vw / bw, vh / bh);
         canvas.style.width = Math.round(bw * s) + 'px';
         canvas.style.height = Math.round(bh * s) + 'px';
@@ -1835,11 +1835,11 @@
       window.addEventListener('orientationchange', fitCanvas);
       new MutationObserver(fitCanvas).observe(canvas, { attributes: true, attributeFilter: ['width', 'height'] });
 
-      // 运行时脚本导出 Love(Module)。先同源取 love.wasm 塞进 Module.wasmBinary：
-      // love.min.js 是 SINGLE_FILE 构建（wasm 内嵌 data: URI），emscripten 启动时
-      // 会 fetch 这个 data: URI——在 CSP 限 connect-src 的环境（官网 balatro.025060.xyz）
-      // 会被拦（"both async and sync fetching of the wasm failed"）；提供
-      // wasmBinary 后 emscripten 优先用它，两种环境都成立且免去 base64 解码。
+      // The runtime script exports Love(Module). Fetch same-origin love.wasm into Module.wasmBinary first:
+      // love.min.js is a SINGLE_FILE build (wasm embedded as a data: URI), and emscripten fetches that
+      // data: URI on startup — blocked where CSP restricts connect-src (the official site balatro.025060.xyz)
+      // ("both async and sync fetching of the wasm failed"). Providing wasmBinary makes
+      // emscripten prefer it, which works in both environments and skips base64 decoding.
       fetch('engine/love.wasm', { cache: 'no-cache' }).then(function (r) {
         if (!r.ok) throw new Error('love.wasm HTTP ' + r.status);
         return r.arrayBuffer();

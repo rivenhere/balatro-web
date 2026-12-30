@@ -1,6 +1,6 @@
 import http from 'node:http';
 
-/** Node HTTP 传输层：把 Express 应用挂到 http.Server 上，负责监听与优雅关闭。 */
+/** Node HTTP transport: attach the Express app to http.Server, handling listening and graceful shutdown. */
 export class HttpServer {
   constructor({ app, host, port }) {
     this.host = host;

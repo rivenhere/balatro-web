@@ -243,7 +243,7 @@ describe('domain/entities/save-snapshot', () => {
     assert.deepEqual(buckets[2], { 'profile.jkr': 'cDI=', 'save.jkr': 'czI=' });
     assert.deepEqual(buckets[3], {});
 
-    // 规范化序列化：键排序，与前端 canonical() 一致
+    // Canonical serialization: sorted keys, matching the frontend canonical()
     assert.equal(
       canonicalSave({ 'b.jkr': 'Yg==', 'a.jkr': 'YQ==' }).toString('utf8'),
       '{"version":1,"files":{"a.jkr":"YQ==","b.jkr":"Yg=="}}',
@@ -262,7 +262,7 @@ describe('domain/entities/save-snapshot', () => {
       [snapshot({ '': file('x') }), 'invalid save entry'],
       [snapshot({ '../evil': file('x') }), 'invalid save entry'],
       [snapshot({ '1/../evil': file('x') }), 'invalid save entry'],
-      // 槽位快照内不允许再带 1/ 2/ 3/ 前缀（根目录文件名恰好是 "1" 则允许）
+      // Slot snapshots must not carry a 1/ 2/ 3/ prefix (a root file literally named "1" is allowed)
       [snapshot({ '1/profile.jkr': file('x') }), 'invalid save entry'],
       [snapshot({ '2/save.jkr': file('x') }), 'invalid save entry'],
       [snapshot({ '3/sub/meta.jkr': file('x') }), 'invalid save entry'],

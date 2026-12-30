@@ -1,6 +1,6 @@
 import { jsonResponse } from '../responses.js';
 
-/** 控制器：GET /api/local/status。 */
+/** Controller: GET /api/local/status. */
 export class StatusController {
   constructor({ getStatus }) {
     this.getStatus = getStatus;

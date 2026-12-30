@@ -35,7 +35,7 @@ function extractImports(source) {
   return specifiers;
 }
 
-// 依赖规则：外层可以依赖内层，内层不得依赖外层；application 不依赖任何运行时；domain 只允许 node:crypto
+// Dependency rule: outer layers may depend on inner ones, never the reverse; application depends on no runtime; domain allows only node:crypto
 const ALLOWED_INTERNAL = {
   domain: new Set(['domain']),
   application: new Set(['domain', 'application']),
@@ -43,7 +43,7 @@ const ALLOWED_INTERNAL = {
   infrastructure: new Set(['domain', 'application', 'adapters', 'infrastructure']),
   main: new Set(['domain', 'application', 'adapters', 'infrastructure', 'main']),
 };
-// node:* 兼容模块：adapters / infrastructure / main 可用；domain 仅 node:crypto
+// node:* built-ins: allowed in adapters / infrastructure / main; only node:crypto in domain
 const ALLOWED_NODE_BUILTINS = {
   domain: new Set(['node:crypto']),
   application: new Set(),
@@ -51,7 +51,7 @@ const ALLOWED_NODE_BUILTINS = {
   infrastructure: new Set(['*']),
   main: new Set(['*']),
 };
-// bun:* 内置模块：bun:sqlite 只允许出现在 adapters（持久化适配器）
+// bun:* built-ins: bun:sqlite is allowed only in adapters (persistence adapters)
 const ALLOWED_BUN_BUILTINS = {
   domain: new Set(),
   application: new Set(),
@@ -59,7 +59,7 @@ const ALLOWED_BUN_BUILTINS = {
   infrastructure: new Set(),
   main: new Set(),
 };
-// 第三方依赖只允许出现在 infrastructure 层（Express 仅用于 HTTP 传输与静态站点）
+// Third-party dependencies are allowed only in infrastructure (Express is used only for HTTP transport and static site)
 const ALLOWED_EXTERNAL = {
   infrastructure: new Set(['express']),
 };

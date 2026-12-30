@@ -30,8 +30,8 @@ CREATE TABLE IF NOT EXISTS saves (
 `;
 
 /**
- * SQLite 连接封装（基础设施细节）：WAL 模式 + 单文件数据库 + 同步事务助手。
- * 使用 Bun 内置 bun:sqlite，零第三方依赖。
+ * SQLite connection wrapper (infrastructure detail): WAL mode + single-file database + synchronous transaction helper.
+ * Uses Bun's built-in bun:sqlite, zero third-party dependencies.
  */
 export class SqliteDatabase {
   constructor(filePath) {
@@ -43,8 +43,8 @@ export class SqliteDatabase {
   }
 
   /**
-   * 预编译并登记语句，close() 时统一 finalize。
-   * Bun 在 Windows 上若语句未 finalize，db.close() 后仍会持有 WAL/SHM 文件句柄。
+   * Prepare and track statements, finalizing all of them in close().
+   * On Windows, Bun keeps WAL/SHM file handles after db.close() if statements are not finalized.
    */
   prepare(sql) {
     const statement = this.connection.prepare(sql);
@@ -52,7 +52,7 @@ export class SqliteDatabase {
     return statement;
   }
 
-  /** 在 IMMEDIATE 事务中同步执行 fn，异常时回滚并继续抛出。 */
+  /** Run fn synchronously inside an IMMEDIATE transaction; roll back and rethrow on error. */
   transaction(fn) {
     this.connection.exec('BEGIN IMMEDIATE');
     try {
@@ -63,7 +63,7 @@ export class SqliteDatabase {
       try {
         this.connection.exec('ROLLBACK');
       } catch {
-        // 回滚失败时保留原始异常
+        // Keep the original error if rollback fails
       }
       throw error;
     }
@@ -74,7 +74,7 @@ export class SqliteDatabase {
       try {
         statement.finalize();
       } catch {
-        // 已释放的语句忽略
+        // Ignore statements already finalized
       }
     }
     this.statements.clear();
