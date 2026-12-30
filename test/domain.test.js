@@ -1,0 +1,257 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+
+import { ValidationError } from '../src/domain/errors.js';
+import {
+  buildProgressEntry,
+  compareProgressEntries,
+  parseProgressInput,
+} from '../src/domain/entities/progress.js';
+import {
+  parseRunInput,
+  toLeaderboardRow,
+} from '../src/domain/entities/run.js';
+import {
+  EMPTY_SAVE,
+  MAX_FILES,
+  MAX_SAVE_BYTES,
+  revisionOf,
+  validateSavePayload,
+} from '../src/domain/entities/save-snapshot.js';
+import { cleanText, parseScore, toInteger } from '../src/domain/text.js';
+
+const NOW = '2026-12-30T10:00:00Z';
+
+describe('domain/text', () => {
+  test('cleanText 去掉控制字符、trim、按码点截断', () => {
+    assert.equal(cleanText('  a\u0000b\u007fc\t ', 10), 'abc');
+    assert.equal(cleanText('😀😀😀', 2), '😀😀');
+    assert.equal(cleanText('abcdef', 3), 'abc');
+    assert.equal(cleanText(123, 3), '');
+    assert.equal(cleanText(null, 3), '');
+  });
+
+  test('toInteger 处理布尔、小数、非有限值', () => {
+    assert.equal(toInteger(true), 0);
+    assert.equal(toInteger(3.9), 3);
+    assert.equal(toInteger(-3.9), -3);
+    assert.equal(toInteger(Number.NaN), 0);
+    assert.equal(toInteger(Number.POSITIVE_INFINITY), 0);
+    assert.equal(toInteger('12'), 0);
+  });
+
+  test('parseScore 只接受非负有限数字', () => {
+    assert.equal(parseScore(0), 0);
+    assert.equal(parseScore(1450.5), 1450.5);
+    assert.equal(parseScore(-1), null);
+    assert.equal(parseScore('100'), null);
+    assert.equal(parseScore(true), null);
+    assert.equal(parseScore(Number.POSITIVE_INFINITY), null);
+    assert.equal(parseScore(Number.NaN), null);
+  });
+});
+
+describe('domain/entities/run', () => {
+  const valid = {
+    name: '闪电企鹅357',
+    cid: 'bal-0001',
+    score: 1450,
+    ante: 3,
+    dollars: 20,
+    rounds: 9,
+    deck: '红牌组',
+    win: false,
+    date: '2026-12-30T10:00:00Z',
+    slot: 1,
+    profile_name: 'P1',
+  };
+
+  test('清洗并构造领域对象', () => {
+    const run = parseRunInput({ ...valid, win: true, ante: 3.9, extra: 'ignored' }, NOW);
+    assert.equal(run.name, '闪电企鹅357');
+    assert.equal(run.score, 1450);
+    assert.equal(run.ante, 3);
+    assert.equal(run.win, 1);
+    assert.equal(run.profileName, 'P1');
+    assert.equal(run.updatedAt, NOW);
+    assert.equal('extra' in run, false);
+    assert.ok(Object.isFrozen(run));
+  });
+
+  test('win 仅严格 true 记 1，其余为 0；缺省字段填默认值', () => {
+    assert.equal(parseRunInput({ name: 'a', score: 1, win: 'true' }, NOW).win, 0);
+    const minimal = parseRunInput({ name: 'a', score: 1 }, NOW);
+    assert.equal(minimal.cid, '');
+    assert.equal(minimal.deck, '');
+    assert.equal(minimal.slot, 0);
+    assert.equal(minimal.profileName, '');
+  });
+
+  test('name 截断到 32 个码点', () => {
+    const run = parseRunInput({ name: '名'.repeat(40), score: 1 }, NOW);
+    assert.equal(Array.from(run.name).length, 32);
+  });
+
+  test('校验失败抛 ValidationError', () => {
+    assert.throws(() => parseRunInput({ ...valid, name: '   ' }, NOW), (error) => (
+      error instanceof ValidationError && error.message === 'name required'
+    ));
+    for (const bad of ['abc', -1, true, null, undefined, Number.NaN]) {
+      assert.throws(() => parseRunInput({ ...valid, score: bad }, NOW), (error) => (
+        error instanceof ValidationError && error.message === 'invalid score'
+      ));
+    }
+  });
+
+  test('toLeaderboardRow 输出前端约定的 snake_case 字段', () => {
+    const row = toLeaderboardRow(parseRunInput(valid, NOW));
+    assert.deepEqual(row, {
+      name: '闪电企鹅357',
+      score: 1450,
+      ante: 3,
+      dollars: 20,
+      rounds: 9,
+      deck: '红牌组',
+      win: false,
+      date: '2026-12-30T10:00:00Z',
+      slot: 1,
+      profile_name: 'P1',
+    });
+  });
+});
+
+describe('domain/entities/progress', () => {
+  const progress = {
+    discovered: { h: 19, o: 340 },
+    challenges: { h: 0, o: 20 },
+    joker_stickers: { h: 2, o: 150 },
+    deck_stakes: { h: 1, o: 120 },
+  };
+
+  test('白名单清洗四个维度，丢弃其余字段', () => {
+    const record = parseProgressInput({
+      name: ' 闪电企鹅357 ',
+      cid: 'bal-0001',
+      progress: {
+        ...progress,
+        discovered: { h: -5, o: 'x' },
+        extra: { h: 999, o: 999 },
+      },
+      synced_at: '',
+      all_unlocked: false,
+    }, NOW);
+
+    const entry = JSON.parse(record.payload);
+    assert.equal(record.name, '闪电企鹅357');
+    assert.equal(record.cid, 'bal-0001');
+    assert.equal(record.updatedAt, NOW);
+    assert.deepEqual(entry, {
+      name: '闪电企鹅357',
+      progress: {
+        discovered: { h: 0, o: 0 },
+        challenges: { h: 0, o: 20 },
+        joker_stickers: { h: 2, o: 150 },
+        deck_stakes: { h: 1, o: 120 },
+      },
+      synced_at: NOW,
+    });
+  });
+
+  test('缺少维度时补零，synced_at 保留合法值', () => {
+    const record = parseProgressInput({
+      name: 'a',
+      progress: { discovered: { h: 1, o: 2 } },
+      synced_at: '2026-01-01T00:00:00Z',
+    }, NOW);
+    const entry = JSON.parse(record.payload);
+    assert.deepEqual(entry.progress.challenges, { h: 0, o: 0 });
+    assert.equal(entry.synced_at, '2026-01-01T00:00:00Z');
+  });
+
+  test('校验失败抛 ValidationError', () => {
+    assert.throws(() => parseProgressInput({ name: '', progress }, NOW), /name required/);
+    for (const bad of [undefined, null, [], 'x', 5]) {
+      assert.throws(() => parseProgressInput({ name: 'a', progress: bad }, NOW), /progress required/);
+    }
+  });
+
+  test('buildProgressEntry 计算完成度，坏数据返回 null', () => {
+    const entry = buildProgressEntry(JSON.stringify({ name: 'a', progress }));
+    assert.equal(entry.pct, (100 * 22) / 630);
+    assert.equal(buildProgressEntry('not json'), null);
+    assert.equal(buildProgressEntry('{"name":"a","progress":[]}'), null);
+    assert.equal(buildProgressEntry('[]'), null);
+  });
+
+  test('compareProgressEntries 完成度降序、同分按名字升序', () => {
+    const players = [
+      { name: 'b', pct: 50 },
+      { name: 'c', pct: 0 },
+      { name: 'a', pct: 50 },
+      { name: 'd', pct: 3.5 },
+    ];
+    players.sort(compareProgressEntries);
+    assert.deepEqual(players.map((p) => p.name), ['a', 'b', 'd', 'c']);
+  });
+});
+
+describe('domain/entities/save-snapshot', () => {
+  const file = (content) => Buffer.from(content).toString('base64');
+  const snapshot = (files, extra = {}) => Buffer.from(JSON.stringify({ version: 1, files, ...extra }));
+
+  test('空快照与 revisionOf 与 Python 版 ETag 一致', () => {
+    assert.equal(EMPTY_SAVE.toString('utf8'), '{"version":1,"files":{}}');
+    assert.equal(
+      revisionOf(EMPTY_SAVE),
+      '"2c456ac66a6d5d46dcee43ad4cda7ffc3cf3852e925005ce17afbc8cbe1c6432"',
+    );
+  });
+
+  test('合法快照通过校验', () => {
+    assert.doesNotThrow(() => validateSavePayload(snapshot({
+      'settings.jkr': file('hello'),
+      '1/profile.jkr': file('profile'),
+      '1/save.jkr': '',
+    })));
+  });
+
+  test('拒绝非法格式、版本与结构', () => {
+    const badCases = [
+      [Buffer.from('not json'), 'invalid json'],
+      [Buffer.from([0xff, 0xfe, 0xfd]), 'invalid json'],
+      [Buffer.from('[]'), 'unsupported save format'],
+      [Buffer.from('{"version":2,"files":{}}'), 'unsupported save format'],
+      [Buffer.from('{"version":1}'), 'invalid files map'],
+      [Buffer.from('{"version":1,"files":[]}'), 'invalid files map'],
+      [snapshot({ 'a.jkr': 123 }), 'invalid save entry'],
+      [snapshot({ '': file('x') }), 'invalid save entry'],
+      [snapshot({ '../evil': file('x') }), 'invalid save entry'],
+      [snapshot({ '1/../evil': file('x') }), 'invalid save entry'],
+      [snapshot({ '/etc/passwd': file('x') }), 'invalid save entry'],
+      [snapshot({ 'a\\b': file('x') }), 'invalid save entry'],
+      [snapshot({ 'has space': file('x') }), 'invalid save entry'],
+      [snapshot({ ['k'.repeat(257)]: file('x') }), 'invalid save entry'],
+      [snapshot({ 'ok.jkr': '!!!' }), 'invalid save entry'],
+      [snapshot({ 'ok.jkr': 'abc' }), 'invalid save entry'],
+      [snapshot({ 'ok.jkr': 'aGVs bG8=' }), 'invalid save entry'],
+    ];
+    for (const [payload, message] of badCases) {
+      assert.throws(() => validateSavePayload(payload), (error) => (
+        error instanceof ValidationError && error.message === message
+      ));
+    }
+  });
+
+  test('文件数上限 128，大小上限 8 MiB', () => {
+    const files = {};
+    for (let i = 0; i <= MAX_FILES; i += 1) files[`${i}.jkr`] = '';
+    assert.throws(() => validateSavePayload(snapshot(files)), /invalid files map/);
+
+    const exact = {};
+    for (let i = 0; i < MAX_FILES; i += 1) exact[`${i}.jkr`] = '';
+    assert.doesNotThrow(() => validateSavePayload(snapshot(exact)));
+
+    const huge = Buffer.alloc(MAX_SAVE_BYTES + 1, 0x20);
+    assert.throws(() => validateSavePayload(huge), /save too large/);
+  });
+});

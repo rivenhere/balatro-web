@@ -1,0 +1,76 @@
+import { ValidationError } from '../errors.js';
+import { cleanText, isPlainObject, toInteger } from '../text.js';
+
+export const MAX_NAME_LENGTH = 32;
+export const PROGRESS_KEYS = Object.freeze([
+  'discovered',
+  'challenges',
+  'joker_stickers',
+  'deck_stakes',
+]);
+
+function cleanProgressPart(part) {
+  const source = isPlainObject(part) ? part : {};
+  return {
+    h: Math.max(0, toInteger(source.h)),
+    o: Math.max(0, toInteger(source.o)),
+  };
+}
+
+/**
+ * 进度快照输入 → 待存储记录（白名单清洗四个维度的 {h, o}，丢弃其余字段）。
+ */
+export function parseProgressInput(data, nowIso) {
+  const name = cleanText(data.name, MAX_NAME_LENGTH);
+  if (!name) throw new ValidationError('name required');
+  if (!isPlainObject(data.progress)) throw new ValidationError('progress required');
+
+  const progress = {};
+  for (const key of PROGRESS_KEYS) progress[key] = cleanProgressPart(data.progress[key]);
+
+  const entry = {
+    name,
+    progress,
+    synced_at: cleanText(data.synced_at, 32) || nowIso,
+  };
+
+  return Object.freeze({
+    name,
+    cid: cleanText(data.cid, 64),
+    payload: JSON.stringify(entry),
+    updatedAt: nowIso,
+  });
+}
+
+/**
+ * 存储的进度快照 JSON → 榜单条目（附加完成度 pct）；无法解析的记录返回 null。
+ */
+export function buildProgressEntry(rawPayload) {
+  let entry;
+  try {
+    entry = JSON.parse(rawPayload);
+  } catch {
+    return null;
+  }
+  if (!isPlainObject(entry) || !isPlainObject(entry.progress)) return null;
+
+  let got = 0;
+  let total = 0;
+  for (const key of PROGRESS_KEYS) {
+    const part = isPlainObject(entry.progress[key]) ? entry.progress[key] : {};
+    got += Math.max(0, toInteger(part.h));
+    total += Math.max(0, toInteger(part.o));
+  }
+  entry.pct = total > 0 ? (100 * got) / total : 0;
+  return entry;
+}
+
+/** 进度榜排序：完成度降序，同分按名字升序。 */
+export function compareProgressEntries(a, b) {
+  if (b.pct !== a.pct) return b.pct - a.pct;
+  const nameA = String(a.name ?? '');
+  const nameB = String(b.name ?? '');
+  if (nameA < nameB) return -1;
+  if (nameA > nameB) return 1;
+  return 0;
+}

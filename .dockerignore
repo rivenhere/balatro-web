@@ -1,0 +1,8 @@
+.git
+.gitignore
+.workbuddy
+Dockerfile
+.dockerignore
+data
+test
+node_modules

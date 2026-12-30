@@ -221,7 +221,12 @@
         }
         if (command === 'clipboard-write') writeBrowserClipboard(arg);
         else if (command === 'clipboard-read') readBrowserClipboard();
-        else if (command === 'fs-dirty') { if (!atbLock && window.BalatroSave) window.BalatroSave.notify(); }
+        else if (command === 'fs-dirty') {
+          if (!atbLock) {
+            if (window.BalatroSave) window.BalatroSave.notify();
+            if (window.BalatroServerSync) window.BalatroServerSync.notifyDirty();
+          }
+        }
         else if (command === 'lang') { if (window.BalatroUI) BalatroUI.setLang(arg); }
         else if (command === 'leaderboard') { openLeaderboard(); return null; }
         else if (command === 'about') { openAbout(); return null; }
@@ -252,7 +257,7 @@
   //   GET/POST /api/leaderboard → {ok,top:[...]} / 提交成绩 {ok,rank,...}
   //   GET/POST /api/progress    → {ok,players:[...]} / 同步进度 {ok}
   //   GET /api/name · POST /api/rename · POST /api/leave · POST /api/feedback
-  // 本地 PK 榜另由共享本地服务（NAS / 自建服务器）提供 /api/local/*，
+  // 本地 PK 榜另由共享本地服务（自建 / 自部署服务器）提供 /api/local/*，
   // 与在线榜互不回退，是否显示取决于探测 /api/local/status 是否可用。
   // 玩家名保存在浏览器 localStorage，随成绩一起上传。
 
@@ -264,7 +269,7 @@
   // 本地 PK 榜的前提：页面背后有一个共享的本地榜服务（/api/local/status 返回 {ok:true,local:true}），
   // 而不是数据只存在各自浏览器里。本地接口与页面同目录部署，自动适配子路径：
   //   /app/Balatro/ → /app/Balatro/api/local/*（飞牛应用）
-  //   /balatro/     → /balatro/api/local/*（其他 NAS / 自建服务器子路径）
+  //   /balatro/     → /balatro/api/local/*（子路径部署时的接口前缀）
   //   /             → /api/local/*（局域网服务器根路径）
   var LB_LOCAL_BASE = (location.pathname || '').replace(/\/[^/]*$/, '').replace(/\/$/, '');
   // 探测本地榜服务是否真的可用（不是靠 URL 猜环境）；成功缓存，失败 10 秒后可重试
@@ -508,7 +513,7 @@
     refreshOnlineRow();
   }
 
-  // 来源：local（共享本地榜服务，如 NAS / 自建服务器） / online（自愿加入的公网榜）
+  // 来源：local（共享本地榜服务，如自建服务器） / online（自愿加入的公网榜）
   function currentLbTab() {
     var btn = document.querySelector('.lb-tab.active');
     return btn ? btn.getAttribute('data-tab') : 'online';
@@ -804,7 +809,7 @@
 
   // ---------- 存档管理：导出 / 导入备份 ----------
   // 游戏存档在 Emscripten 内存 FS 的 /home/web_user/love/game 下，由 save_sync.js 写回
-  // 浏览器 IndexedDB。无论飞牛应用还是直接访问网址，存档都在浏览器里而不是 NAS 磁盘上，
+  // 浏览器 IndexedDB。无论应用内打开还是直接访问网址，存档都在浏览器里而不是服务器磁盘上，
   // 换浏览器 / 清数据即丢失——提供文件级导出与导入，供玩家自行备份和迁移。
   var SAVE_DIR = '/home/web_user/love/game';
   var SAVE_MAGIC = 'balatro-web-save';
@@ -902,6 +907,8 @@
         FS.writeFile(p, base64ToBytes(payload.files[p]));
         count++;
       });
+      // 有本地服务器时把导入结果记为待上传，刷新后传给服务器而不是被旧档覆盖
+      if (window.BalatroServerSync) window.BalatroServerSync.markLocalReplacement();
       // 交给 save_sync.js 的防抖流程落盘，避免与页面重载时的 pagehide 写回并发
       if (window.BalatroSave) window.BalatroSave.notify();
       setSaveState(t('save.importOk', { n: count }), 'ok');
@@ -928,8 +935,9 @@
       '<div class="lb-frame"><div class="lb-panel">' +
         '<div class="lb-ptitle">' + t('save.title') + '</div>' +
         '<div class="lb-privacy-text">' +
-          t('save.desc1') +
-          t('save.desc2') +
+          ((window.BalatroServerSync && window.BalatroServerSync.isActive())
+            ? t('save.serverDesc')
+            : t('save.desc1') + t('save.desc2')) +
         '</div>' +
         '<div id="save-state" class="save-state"></div>' +
         '<div id="save-btns">' +
@@ -1031,6 +1039,7 @@
       if (String(path).indexOf(SAVE_DIR + '/') === 0) { console.warn('[atb-import] blocked unlink ' + path); return; }
       return origUnlink.apply(this, arguments);
     };
+    if (window.BalatroServerSync) window.BalatroServerSync.markLocalReplacement();
     setSaveState(t('save.importOk', { n: keys.length }), 'ok');
     var done = false;
     var finish = function () { if (!done) { done = true; location.reload(); } };
@@ -1259,7 +1268,7 @@
       var tasks = [];
       var localWritten = false, onlineRank = 0, onlineErr = '';
 
-      // 本地 PK 榜：探测到共享本地榜服务（NAS / 自建服务器）时始终写它
+      // 本地 PK 榜：探测到共享本地榜服务（自建 / 自部署服务器）时始终写它
       if (hasLocal) {
         tasks.push(fetch(LB_LOCAL_BASE + '/api/local/leaderboard', {
           method: 'POST',
@@ -1700,6 +1709,10 @@
     spinner.className = 'loading';
     setupClipboardBridge();
     loadInfoShow(t('common.prepare'), 0);
+    // 本地服务器（自建 / 自部署）存档同步：与游戏包下载并行探测并读取服务器存档，
+    // 在 love.js 启动前就绪；随后由 installFSHook 在 IDBFS 读回本地存档之后覆盖写入
+    var serverSyncReady = (window.BalatroServerSync && window.BalatroServerSync.prepare)
+      ? window.BalatroServerSync.prepare() : Promise.resolve(false);
 
     // Workers 静态资源单文件上限 25MiB：官网把 game.love 拆成分片，
     // 本地/fpk 仍是单文件。优先单文件，404 时按分片顺序读取并拼接。
@@ -1770,6 +1783,8 @@
           Module.addRunDependency('fp game.love');
           Module.FS_createDataFile('/', 'game.love', data, true, true, true);
           Module.removeRunDependency('fp game.love');
+          // 本地服务器存档水合：此时 IDBFS 已读回本地存档、Lua 尚未启动，把服务器存档覆盖进内存 FS
+          if (window.BalatroServerSync) window.BalatroServerSync.onPreRun(Module);
         }
       ];
       Module.onRuntimeInitialized = function () {
@@ -1778,6 +1793,7 @@
         canvas.style.display = 'block';
         canvas.focus();
         fitCanvas();
+        if (window.BalatroServerSync) window.BalatroServerSync.onRuntimeReady();
       };
 
       // 画布等比缩放居中：backing 由 love.js 按游戏窗口(conf.lua 1280×720)设置，
@@ -1835,11 +1851,13 @@
         s.async = true;
         s.onerror = function () { fail(t('common.errEngine')); };
         s.onload = function () {
-          try {
-            window.Love(Module);
-          } catch (e) {
-            fail(e && e.message ? e.message : String(e));
-          }
+          serverSyncReady.then(function () {
+            try {
+              window.Love(Module);
+            } catch (e) {
+              fail(e && e.message ? e.message : String(e));
+            }
+          });
         };
         document.body.appendChild(s);
       }).catch(function (err) {

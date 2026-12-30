@@ -1,2 +1,6 @@
 # WorkBuddy 项目数据（对话记忆、日志等），不纳入版本管理
 .workbuddy/
+# 本地服务器默认数据目录（SQLite）
+/data/
+# Node
+node_modules/

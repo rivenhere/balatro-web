@@ -8,6 +8,9 @@ html, body {
   touch-action: none;
   -webkit-user-select: none;
   user-select: none;
+  /* 手机浏览器会自行放大正文字号（font boosting），把弹窗撑出屏幕——禁止自动缩放 */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 #canvas.rot90 { transform: rotate(90deg); }
@@ -97,16 +100,21 @@ html, body {
 }
 
 #rot-root.rot90 .lb-panel {
-  max-height: 330px;
+  max-height: 100%;
   overflow-y: auto;
 }
 
-#rot-root.rot90 #lb-tabs { margin-bottom: 8px; }
+#rot-root.rot90 #lb-tabs { margin-bottom: 6px; }
 #rot-root.rot90 .lb-tab { padding: 6px 12px; font-size: 13px; }
-#rot-root.rot90 #lb-subtabs { margin-bottom: 6px; gap: 6px; }
+#rot-root.rot90 #lb-subtabs { margin-bottom: 4px; gap: 6px; }
 #rot-root.rot90 .lb-subtab { padding: 4px 10px; font-size: 12px; }
+#rot-root.rot90 #lb-name-row { margin-bottom: 4px; gap: 6px; }
+#rot-root.rot90 #lb-name { padding: 6px 10px; font-size: 13px; }
+#rot-root.rot90 #lb-privacy, #rot-root.rot90 #lb-rename { padding: 6px 12px; font-size: 13px; }
 #rot-root.rot90 #lb-list { max-height: 130px; }
-#rot-root.rot90 #lb-online-row { margin-bottom: 6px; padding: 4px 8px; font-size: 12px; }
+#rot-root.rot90 .lb-loading, #rot-root.rot90 .lb-empty { padding: 6px 0; font-size: 13px; line-height: 1.5; }
+#rot-root.rot90 #lb-online-row { margin-bottom: 4px; padding: 4px 8px; font-size: 12px; }
+#rot-root.rot90 #lb-back { margin-top: 6px; padding: 8px 0; font-size: 14px; }
 #rot-root.rot90 #lb-optin-btns { gap: 6px; margin-top: 8px; }
 #rot-root.rot90 #lb-optin-btns button { padding: 7px 0; font-size: 13px; }
 
@@ -233,6 +241,12 @@ html, body {
 
 .lb-frame {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  /* 任何视口高度下都不超出屏幕：外框限高，面板内部滚动（手机横屏/小窗不再被上下裁切） */
+  max-width: calc(100% - 12px);
+  max-height: calc(100% - 12px);
   background: #bfc7d5;
   border-radius: 18px;
   padding: 7px;
@@ -244,6 +258,10 @@ html, body {
 
 .lb-panel {
   position: relative;
+  box-sizing: border-box;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   background: #4f6367;
   border-radius: 12px;
   padding: 14px 16px 12px;
@@ -506,6 +524,9 @@ html, body {
 .lb-table td.lb-rank-3 { color: #d99a6c; }
 
 #lb-back {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
   width: 100%;
   margin-top: 12px;
   border: none;
@@ -869,3 +890,70 @@ html, body {
 #rot-root.rot90 #save-btns { margin: 4px 0 6px; }
 #rot-root.rot90 #save-export, #rot-root.rot90 #save-import { padding: 7px 0; font-size: 13px; }
 #rot-root.rot90 #save-back { padding: 8px 0; font-size: 14px; }
+
+/* 手机横屏 / 矮窗口（不触发 rot90，视口高约 360–430px）：高度同样紧张——
+   放在文件末尾以覆盖上面的基础尺寸，整体压缩一档，让弹窗一屏看全、返回按钮不被挤出屏幕 */
+@media (max-height: 520px) {
+  .lb-frame { width: min(520px, calc(100% - 12px)); padding: 5px; border-radius: 14px; }
+  .lb-panel { padding: 10px 14px 8px; }
+  #lb-tabs { margin-bottom: 8px; gap: 8px; }
+  .lb-tab { padding: 6px 14px; font-size: 14px; }
+  .lb-tab.active::before { top: -11px; border-left-width: 6px; border-right-width: 6px; border-top-width: 8px; }
+  #lb-subtabs { margin-bottom: 6px; gap: 6px; }
+  .lb-subtab { padding: 4px 12px; font-size: 13px; }
+  #lb-name-row { margin-bottom: 6px; gap: 6px; }
+  #lb-name { padding: 6px 10px; font-size: 14px; }
+  #lb-privacy, #lb-rename { padding: 6px 14px; font-size: 13px; }
+  #lb-online-row { margin-bottom: 6px; padding: 5px 10px; font-size: 13px; }
+  #lb-online-toggle { padding: 5px 12px; font-size: 13px; }
+  #lb-list { max-height: 34vh; }
+  .lb-loading, .lb-empty { padding: 8px 0; font-size: 14px; line-height: 1.5; }
+  .lb-table { font-size: 13px; }
+  .lb-mebest { margin-top: 6px; padding: 6px 8px; font-size: 13px; }
+  #lb-back { margin-top: 8px; padding: 8px 0; font-size: 15px; }
+  .lb-ptitle { margin-bottom: 8px; font-size: 15px; }
+  #lb-optin-btns { margin-top: 8px; gap: 6px; }
+  #lb-optin-btns button { padding: 7px 0; font-size: 14px; }
+  .lb-privacy-text { max-height: 30vh; overflow-y: auto; }
+}
+
+/* ---------- 本地服务器存档同步状态（server_sync.js） ---------- */
+#server-sync {
+  position: fixed;
+  left: 8px;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  z-index: 50;
+  max-width: min(370px, calc(100vw - 16px));
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: rgba(20, 32, 40, 0.92);
+  color: #fff;
+  font: 13px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+#server-sync[hidden] { display: none; }
+#server-sync .server-sync-msg { word-break: break-word; }
+#server-sync.server-sync-saved .server-sync-msg,
+#server-sync.server-sync-loaded .server-sync-msg { color: #8ce99a; }
+#server-sync.server-sync-writeFail .server-sync-msg,
+#server-sync.server-sync-conflict .server-sync-msg,
+#server-sync.server-sync-localConflict .server-sync-msg,
+#server-sync.server-sync-readFail .server-sync-msg,
+#server-sync.server-sync-tooBig .server-sync-msg { color: #ffd43b; }
+#server-sync .server-sync-btn {
+  min-height: 32px;
+  padding: 4px 10px;
+  border: none;
+  border-radius: 5px;
+  background: #fda200;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+#server-sync .server-sync-btn[hidden] { display: none; }
+#server-sync .server-sync-btn:hover { background: #ffb238; }

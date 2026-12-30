@@ -1,0 +1,154 @@
+import assert from 'node:assert/strict';
+import { beforeEach, describe, test } from 'node:test';
+
+import { ValidationError } from '../src/domain/errors.js';
+import { EMPTY_SAVE, revisionOf } from '../src/domain/entities/save-snapshot.js';
+import { GetSave } from '../src/application/use-cases/get-save.js';
+import { GetStatus } from '../src/application/use-cases/get-status.js';
+import { ListLeaderboard } from '../src/application/use-cases/list-leaderboard.js';
+import { ListProgress } from '../src/application/use-cases/list-progress.js';
+import { PutSave } from '../src/application/use-cases/put-save.js';
+import { SubmitProgress } from '../src/application/use-cases/submit-progress.js';
+import { SubmitRun } from '../src/application/use-cases/submit-run.js';
+import {
+  FixedClock,
+  InMemoryProgressRepository,
+  InMemoryRunRepository,
+  InMemorySaveRepository,
+} from './helpers/fakes.js';
+
+const encode = (files) => Buffer.from(JSON.stringify({ version: 1, files }));
+const b64 = (text) => Buffer.from(text).toString('base64');
+
+describe('用例（使用内存假仓储，验证依赖倒置）', () => {
+  let clock;
+  let runRepository;
+  let progressRepository;
+  let saveRepository;
+
+  beforeEach(() => {
+    clock = new FixedClock();
+    runRepository = new InMemoryRunRepository();
+    progressRepository = new InMemoryProgressRepository();
+    saveRepository = new InMemorySaveRepository();
+  });
+
+  test('GetStatus 返回服务标识与版本', () => {
+    const result = new GetStatus({ version: '0.2' }).execute();
+    assert.deepEqual(result, { ok: true, local: true, version: '0.2', save: true });
+  });
+
+  test('SubmitRun 保留最佳成绩并返回名次', () => {
+    const submitRun = new SubmitRun({ runRepository, clock });
+    assert.deepEqual(submitRun.execute({ name: 'A', score: 1450, ante: 3 }), {
+      ok: true, rank: 1, best: 1450, improved: true,
+    });
+    assert.deepEqual(submitRun.execute({ name: 'A', score: 500 }), {
+      ok: true, rank: 1, best: 1450, improved: false,
+    });
+    assert.deepEqual(submitRun.execute({ name: 'B', score: 3000 }), {
+      ok: true, rank: 1, best: 3000, improved: true,
+    });
+    assert.deepEqual(submitRun.execute({ name: 'A', score: 4000 }), {
+      ok: true, rank: 1, best: 4000, improved: true,
+    });
+  });
+
+  test('SubmitRun 校验失败抛 ValidationError', () => {
+    const submitRun = new SubmitRun({ runRepository, clock });
+    assert.throws(() => submitRun.execute({ name: '', score: 1 }), ValidationError);
+    assert.throws(() => submitRun.execute({ name: 'A', score: -1 }), ValidationError);
+    assert.equal(runRepository.count(), 0);
+  });
+
+  test('ListLeaderboard 只取前 20 并映射对外字段', () => {
+    const submitRun = new SubmitRun({ runRepository, clock });
+    for (let i = 1; i <= 25; i += 1) {
+      submitRun.execute({ name: `P${i}`, score: i * 100, win: i === 25, profile_name: `档案${i}` });
+    }
+    const result = new ListLeaderboard({ runRepository }).execute();
+    assert.equal(result.ok, true);
+    assert.equal(result.total, 25);
+    assert.equal(result.top.length, 20);
+    assert.equal(result.top[0].name, 'P25');
+    assert.equal(result.top[0].win, true);
+    assert.equal(result.top[0].profile_name, '档案25');
+    assert.equal(result.top[19].name, 'P6');
+    assert.equal(result.top[1].win, false);
+  });
+
+  test('SubmitProgress + ListProgress 按完成度排序', () => {
+    const submitProgress = new SubmitProgress({ progressRepository, clock });
+    const listProgress = new ListProgress({ progressRepository });
+
+    submitProgress.execute({
+      name: 'A',
+      progress: {
+        discovered: { h: 19, o: 340 },
+        challenges: { h: 0, o: 20 },
+        joker_stickers: { h: 2, o: 150 },
+        deck_stakes: { h: 1, o: 120 },
+      },
+    });
+    submitProgress.execute({
+      name: 'B',
+      progress: {
+        discovered: { h: 170, o: 340 },
+        challenges: { h: 10, o: 20 },
+        joker_stickers: { h: 75, o: 150 },
+        deck_stakes: { h: 60, o: 120 },
+      },
+    });
+    submitProgress.execute({ name: 'C', progress: {} });
+
+    const result = listProgress.execute();
+    assert.deepEqual(result.players.map((p) => p.name), ['B', 'A', 'C']);
+    assert.equal(result.players[0].pct, 50);
+    assert.ok(Math.abs(result.players[1].pct - (100 * 22) / 630) < 1e-9);
+    assert.equal(result.players[2].pct, 0);
+  });
+
+  test('GetSave 初始返回空快照与对应 ETag', () => {
+    const result = new GetSave({ saveRepository }).execute();
+    assert.deepEqual(result.payload, EMPTY_SAVE);
+    assert.equal(result.revision, revisionOf(EMPTY_SAVE));
+  });
+
+  test('PutSave 乐观锁：成功 / 冲突 / 幂等 / 校验', () => {
+    const getSave = new GetSave({ saveRepository });
+    const putSave = new PutSave({ saveRepository, clock });
+    const first = encode({ 'settings.jkr': b64('hello') });
+    const second = encode({ 'settings.jkr': b64('world') });
+
+    // 校验失败不触碰仓储
+    assert.throws(() => putSave.execute({ expectedRevision: revisionOf(EMPTY_SAVE), payload: Buffer.from('bad') }), ValidationError);
+    assert.equal(saveRepository.writes, 0);
+
+    // 错误版本 → 冲突且不写入
+    assert.deepEqual(putSave.execute({ expectedRevision: '"deadbeef"', payload: first }), { status: 'conflict' });
+    assert.equal(saveRepository.writes, 0);
+
+    // 正确版本 → 写入并返回新 ETag
+    const saved = putSave.execute({ expectedRevision: revisionOf(EMPTY_SAVE), payload: first });
+    assert.deepEqual(saved, { status: 'saved', revision: revisionOf(first) });
+    assert.equal(saveRepository.writes, 1);
+    assert.equal(getSave.execute().revision, revisionOf(first));
+
+    // 同内容重试（即使 If-Match 已过期）→ 幂等成功，不重复写
+    assert.deepEqual(putSave.execute({ expectedRevision: revisionOf(EMPTY_SAVE), payload: first }), {
+      status: 'saved', revision: revisionOf(first),
+    });
+    assert.equal(saveRepository.writes, 1);
+
+    // 过期版本 + 新内容 → 冲突，当前内容不变
+    assert.deepEqual(putSave.execute({ expectedRevision: revisionOf(EMPTY_SAVE), payload: second }), { status: 'conflict' });
+    assert.deepEqual(getSave.execute().payload, first);
+
+    // 最新版本 + 新内容 → 成功
+    assert.deepEqual(putSave.execute({ expectedRevision: revisionOf(first), payload: second }), {
+      status: 'saved', revision: revisionOf(second),
+    });
+    assert.equal(saveRepository.writes, 2);
+    assert.deepEqual(getSave.execute().payload, second);
+  });
+});
