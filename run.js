@@ -80,7 +80,7 @@
 
   // 给运行时的 IndexedDB 数据库加前缀，避免与其他应用混用。
   // 语言中立前缀：游戏已支持六语切换，早期 _zh_ 后缀只是汉化期遗留，不再代表语言。
-  var GAME_VER = '70829f18d1';
+  var GAME_VER = '1140826c60';
   var PREFIX = 'Balatro_1.0.1o_';
   var originalOpen = indexedDB.open.bind(indexedDB);
   var originalDeleteDatabase = indexedDB.deleteDatabase.bind(indexedDB);
@@ -93,6 +93,34 @@
   indexedDB.deleteDatabase = function (name) {
     return originalDeleteDatabase(PREFIX + name);
   };
+
+  // IndexedDB 时间戳兼容：部分环境（实测装了扩展/策略的 Chrome）对 Date 的结构化克隆失效，
+  // new Date() 存进 IndexedDB 读出来会变成空对象 {}。Emscripten IDBFS 的每条记录都用 Date 作
+  // timestamp 并建了 timestamp 索引：Date 一旦坏掉，索引为空，每次启动 populate 读不回任何存档
+  // （表现为游戏内能存、刷新即归零，导入的 ATB 存档也留不住）。
+  // 这里只在 put 时把 IDBFS 记录（带 Date 型 timestamp 的对象）的时间戳降级为毫秒数字；
+  // IDBFS 内部比较大小与 utime 本来就按毫秒数字工作，索引键也重新成为合法数字键。
+  (function () {
+    if (typeof IDBObjectStore === 'undefined' || !IDBObjectStore.prototype) return;
+    var origPut = IDBObjectStore.prototype.put;
+    if (!origPut || origPut.__balDateFix) return;
+    function fixValue(v) {
+      if (!v || typeof v !== 'object' || !(v.timestamp instanceof Date)) return v;
+      var o = {};
+      for (var k in v) {
+        if (Object.prototype.hasOwnProperty.call(v, k)) o[k] = v[k];
+      }
+      o.timestamp = v.timestamp.getTime();
+      return o;
+    }
+    var patched = function (value) {
+      var args = Array.prototype.slice.call(arguments);
+      args[0] = fixValue(args[0]);
+      return origPut.apply(this, args);
+    };
+    patched.__balDateFix = true;
+    IDBObjectStore.prototype.put = patched;
+  })();
 
   /**
    * love.js 的剪贴板封闭在 wasm 内部，游戏通过 openURL（window.open）发请求，
@@ -193,7 +221,7 @@
         }
         if (command === 'clipboard-write') writeBrowserClipboard(arg);
         else if (command === 'clipboard-read') readBrowserClipboard();
-        else if (command === 'fs-dirty') { if (window.BalatroSave) window.BalatroSave.notify(); }
+        else if (command === 'fs-dirty') { if (!atbLock && window.BalatroSave) window.BalatroSave.notify(); }
         else if (command === 'lang') { if (window.BalatroUI) BalatroUI.setLang(arg); }
         else if (command === 'leaderboard') { openLeaderboard(); return null; }
         else if (command === 'about') { openAbout(); return null; }
@@ -930,6 +958,115 @@
   function hideSave() { var bd = document.getElementById('save-backdrop'); if (bd) bd.classList.remove('show'); }
   window.__balSaveBackup = buildSaveBackup; // 验收钩子
   window.__balSaveImport = applySaveBackup; // 验收钩子
+
+  // ---------- 临时：导入 ATB 网页版导出的存档（仅控制台调用，前端不显示任何入口） ----------
+  // ATB 导出格式：{ game_id:"atb_balatro", version:"1.0.0", timestamp, data:{ "1/meta.jkr":"return {...}", ... } }
+  // 用法（DevTools 控制台）：__atbImportSave() 弹出文件选择框选 atb_balatro_save_*.json；
+  // 或直接传对象/文本：__atbImportSave(jsonTextOrObj)。导入后自动刷新页面。
+  var atbLock = false; // 写完到重载之间，禁止旧页面的游戏把内存里的旧档覆盖回 FS
+  function atbFail(msg) {
+    console.error('[atb-import] ' + msg);
+    setSaveState(t('save.importFail') + msg, 'err');
+    return false;
+  }
+  function atbWriteFiles(data) {
+    var FS = window.Module && Module.FS;
+    if (!FS) return atbFail('FS 尚未就绪');
+    var enc = new TextEncoder();
+    var keys = Object.keys(data).filter(function (k) { return /\.jkr$/i.test(k); });
+    if (!keys.length) return atbFail('data 里没有 .jkr 文件');
+    // 先整体校验，任一项不合法就放弃，避免留下半套存档
+    var checked = {};
+    keys.forEach(function (k) {
+      if (k.indexOf('..') !== -1 || k.charAt(0) === '/' || /[\\:*?"<>|]/.test(k)) throw new Error('非法路径: ' + k);
+      var v = data[k];
+      if (typeof v !== 'string') throw new Error('文件内容不是字符串: ' + k);
+      v = v.replace(/^\uFEFF/, '').replace(/^\s+/, '');
+      // 游戏 get_compressed 只对 'return' 开头的文件跳过解压，明文必须是未压缩 Lua 表
+      if (v.slice(0, 6) !== 'return') throw new Error('不是明文字符串表: ' + k);
+      checked[k] = v;
+    });
+
+    var origWrite = FS.writeFile, origUnlink = FS.unlink;
+    // 先停掉旧页面的游戏主循环：Lua 的 save_manager 走 FS.open/FS.write/FS.close 写文件，
+    // 拦 FS.writeFile 拦不住它；循环停了它就不会再把内存里的旧档写回（图：高分表全 0）。
+    var paused = false;
+    try {
+      if (window.Module && typeof Module.pauseMainLoop === 'function') { Module.pauseMainLoop(); paused = true; }
+    } catch (e) { console.warn('[atb-import] pauseMainLoop 失败: ' + e.message); }
+    atbLock = true;
+    try {
+      // 清空当前存档目录（与前端导入备份一致：整目录替换，不带入旧的 unlock_notify 等残留）
+      if (FS.analyzePath(SAVE_DIR).exists) {
+        (function clear(dir) {
+          FS.readdir(dir).forEach(function (name) {
+            if (name === '.' || name === '..') return;
+            var full = dir.replace(/\/$/, '') + '/' + name;
+            if (FS.isDir(FS.stat(full).mode)) { clear(full); FS.rmdir(full); }
+            else FS.unlink(full);
+          });
+        })(SAVE_DIR);
+        FS.rmdir(SAVE_DIR);
+      }
+      FS.mkdirTree(SAVE_DIR);
+      keys.forEach(function (k) {
+        var dest = SAVE_DIR + '/' + k;
+        FS.mkdirTree(dest.slice(0, dest.lastIndexOf('/')));
+        FS.writeFile(dest, enc.encode(checked[k]));
+        console.log('[atb-import] wrote ' + dest + ' (' + checked[k].length + ' chars)');
+      });
+    } catch (e) {
+      atbLock = false;
+      if (paused) { try { Module.resumeMainLoop && Module.resumeMainLoop(); } catch (e2) {} }
+      return atbFail('导入失败: ' + e.message);
+    }
+
+    // 旧页面仍活着：Lua 的 save_manager 可能把导入前那份内存里的空 profile.jkr 写回，
+    // 造成「收藏/进度在、高分表全 0」。锁住存档目录的写/删并立刻同步、立刻重载，不留竞态窗口。
+    FS.writeFile = function (path) {
+      if (String(path).indexOf(SAVE_DIR + '/') === 0) { console.warn('[atb-import] blocked write ' + path); return; }
+      return origWrite.apply(this, arguments);
+    };
+    FS.unlink = function (path) {
+      if (String(path).indexOf(SAVE_DIR + '/') === 0) { console.warn('[atb-import] blocked unlink ' + path); return; }
+      return origUnlink.apply(this, arguments);
+    };
+    setSaveState(t('save.importOk', { n: keys.length }), 'ok');
+    var done = false;
+    var finish = function () { if (!done) { done = true; location.reload(); } };
+    try { FS.syncfs(false, finish); } catch (e) { console.error('[atb-import] syncfs 失败: ' + e.message); finish(); }
+    setTimeout(finish, 2500); // syncfs 回调丢失时的兜底
+    return true;
+  }
+  function importAtbSave(input) {
+    if (!input) {
+      var el = document.getElementById('atb-import-file');
+      if (!el) {
+        el = document.createElement('input');
+        el.type = 'file'; el.accept = '.json,application/json'; el.id = 'atb-import-file';
+        el.style.display = 'none';
+        document.body.appendChild(el);
+        el.addEventListener('change', function () {
+          var f = el.files && el.files[0];
+          if (!f) return;
+          var reader = new FileReader();
+          reader.onload = function () { importAtbSave(String(reader.result)); };
+          reader.readAsText(f);
+        });
+      }
+      el.value = '';
+      el.click();
+      return;
+    }
+    var obj = input;
+    if (typeof input === 'string') {
+      try { obj = JSON.parse(input); } catch (e) { return atbFail('JSON 解析失败: ' + e.message); }
+    }
+    if (!obj || !obj.data || typeof obj.data !== 'object') return atbFail('不是 ATB 导出存档（缺少 data）');
+    if (obj.game_id && obj.game_id !== 'atb_balatro') return atbFail('game_id 不是 atb_balatro');
+    try { return atbWriteFiles(obj.data); } catch (e) { return atbFail('导入失败: ' + e.message); }
+  }
+  window.__atbImportSave = importAtbSave; // 临时：ATB 存档导入（控制台可见）
 
   function showFb() {
     ensureFbUI();
