@@ -1,15 +1,9 @@
 import { parseProgressInput } from '../../domain/entities/progress.js';
 
-/** Use case: sync one player's progress snapshot (whitelisted fields). */
-export class SubmitProgress {
-  constructor({ progressRepository, clock }) {
-    this.progressRepository = progressRepository;
-    this.clock = clock;
-  }
-
-  execute(input) {
-    const record = parseProgressInput(input, this.clock.nowIso());
-    this.progressRepository.upsert(record);
-    return { ok: true };
-  }
+/** Use case: sync one player's progress snapshot (whitelisted fields); cheat profiles are skipped. */
+export async function submitProgress({ input, now, progress }) {
+  const record = parseProgressInput(input, now);
+  if (record.allUnlocked) return { ok: true, skipped: true };
+  await progress.upsert(record);
+  return { ok: true };
 }

@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const VERSION = '0.2';
+export const VERSION = '1.0';
 
 // This file is <root>/src/infrastructure/config.js; two levels up is the project root (/app in the container)
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');

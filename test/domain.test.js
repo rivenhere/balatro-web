@@ -8,7 +8,7 @@ import {
   parseProgressInput,
 } from '../src/domain/entities/progress.js';
 import {
-  parseRunInput,
+  createRun,
   toLeaderboardRow,
 } from '../src/domain/entities/run.js';
 import {
@@ -22,36 +22,68 @@ import {
   revisionOf,
   validateSavePayload,
 } from '../src/domain/entities/save-snapshot.js';
-import { cleanText, parseScore, toInteger } from '../src/domain/text.js';
+import {
+  cleanText,
+  isPlainObject,
+  isValidCid,
+  isValidEmail,
+  isValidName,
+  normalizeName,
+  requireCid,
+  requireEmail,
+  toBool,
+  toInt,
+  toNumber,
+} from '../src/domain/text.js';
 
 const NOW = '2026-12-30T10:00:00Z';
 
 describe('domain/text', () => {
-  test('cleanText strips control characters, trims, and truncates by code point', () => {
-    assert.equal(cleanText('  a\u0000b\u007fc\t ', 10), 'abc');
-    assert.equal(cleanText('😀😀😀', 2), '😀😀');
+  test('cleanText strips control characters, trims, and truncates', () => {
+    assert.equal(cleanText('  a\u0000b\u007fc\t '), 'abc');
+    assert.equal(cleanText('😀😀😀', 2), '😀');
     assert.equal(cleanText('abcdef', 3), 'abc');
     assert.equal(cleanText(123, 3), '');
     assert.equal(cleanText(null, 3), '');
   });
 
-  test('toInteger handles booleans, decimals, and non-finite values', () => {
-    assert.equal(toInteger(true), 0);
-    assert.equal(toInteger(3.9), 3);
-    assert.equal(toInteger(-3.9), -3);
-    assert.equal(toInteger(Number.NaN), 0);
-    assert.equal(toInteger(Number.POSITIVE_INFINITY), 0);
-    assert.equal(toInteger('12'), 0);
+  test('normalizeName collapses spaces and rejects invalid names', () => {
+    assert.equal(normalizeName('  Lightning  Penguin357  '), 'Lightning Penguin357');
+    assert.equal(normalizeName('a\0b'), 'ab');
+    assert.equal(isValidName(''), false);
+    assert.equal(isValidName('a'.repeat(21)), false);
+    assert.equal(isValidName('中文昵称 123'), true);
+    // markup-significant characters are refused at the input boundary (defence in depth on top of output escaping)
+    for (const bad of ['<svg/onload=1>', 'a<b', 'Tom & Jerry', '"quoted"', "it's", 'a`b']) {
+      assert.equal(isValidName(bad), false, `${bad} should be rejected`);
+    }
+    assert.throws(() => normalizeName(''), ValidationError);
   });
 
-  test('parseScore accepts only non-negative finite numbers', () => {
-    assert.equal(parseScore(0), 0);
-    assert.equal(parseScore(1450.5), 1450.5);
-    assert.equal(parseScore(-1), null);
-    assert.equal(parseScore('100'), null);
-    assert.equal(parseScore(true), null);
-    assert.equal(parseScore(Number.POSITIVE_INFINITY), null);
-    assert.equal(parseScore(Number.NaN), null);
+  test('validates cid and email', () => {
+    assert.equal(requireCid('bal_abc123'), 'bal_abc123');
+    assert.equal(isValidCid('a'), false);
+    assert.equal(isValidCid('bad cid!'), false);
+    assert.equal(requireEmail('a@example.com'), 'a@example.com');
+    assert.equal(isValidEmail('bad@'), false);
+  });
+
+  test('numeric, boolean, and object helpers', () => {
+    assert.equal(toInt('3.9', 0, 10, 0), 3);
+    assert.equal(toInt(-5, 0, 10, 0), 0);
+    assert.equal(toInt(50, 0, 10, 0), 10);
+    assert.equal(toInt('abc', 0, 10, 7), 7);
+    assert.equal(toNumber(-1, 100, 0), 0);
+    assert.equal(toNumber(250, 100, 0), 100);
+    assert.equal(toNumber('x', 100, 0), 0);
+    assert.equal(toBool(true), true);
+    assert.equal(toBool('true'), true);
+    assert.equal(toBool(1), true);
+    assert.equal(toBool('false'), false);
+    assert.equal(toBool(0), false);
+    assert.equal(isPlainObject({}), true);
+    assert.equal(isPlainObject([]), false);
+    assert.equal(isPlainObject(null), false);
   });
 });
 
@@ -71,44 +103,46 @@ describe('domain/entities/run', () => {
   };
 
   test('sanitizes and builds the domain object', () => {
-    const run = parseRunInput({ ...valid, win: true, ante: 3.9, extra: 'ignored' }, NOW);
+    const run = createRun({ ...valid, win: true, ante: 3.9, extra: 'ignored' }, NOW);
     assert.equal(run.name, 'LightningPenguin357');
     assert.equal(run.score, 1450);
     assert.equal(run.ante, 3);
     assert.equal(run.win, 1);
     assert.equal(run.profileName, 'P1');
+    assert.equal(run.allUnlocked, 0);
     assert.equal(run.updatedAt, NOW);
     assert.equal('extra' in run, false);
-    assert.ok(Object.isFrozen(run));
   });
 
-  test('win is 1 only for strict true, otherwise 0; missing fields get defaults', () => {
-    assert.equal(parseRunInput({ name: 'a', score: 1, win: 'true' }, NOW).win, 0);
-    const minimal = parseRunInput({ name: 'a', score: 1 }, NOW);
+  test('missing fields get safe defaults; slot is clamped to 1..3', () => {
+    const minimal = createRun({ name: 'a', score: 1 }, NOW);
     assert.equal(minimal.cid, '');
     assert.equal(minimal.deck, '');
-    assert.equal(minimal.slot, 0);
+    assert.equal(minimal.slot, 1);
     assert.equal(minimal.profileName, '');
-  });
-
-  test('name is truncated to 32 code points', () => {
-    const run = parseRunInput({ name: '😀'.repeat(40), score: 1 }, NOW);
-    assert.equal(Array.from(run.name).length, 32);
+    assert.equal(minimal.date, '');
+    assert.equal(minimal.allUnlocked, 0);
+    assert.equal(createRun({ name: 'a', score: 1, slot: 0 }, NOW).slot, 1);
+    assert.equal(createRun({ name: 'a', score: 1, slot: 9 }, NOW).slot, 3);
+    assert.equal(createRun({ name: 'a', score: 1, win: 'true' }, NOW).win, 1);
+    assert.equal(createRun({ name: 'a', score: 1, all_unlocked: true }, NOW).allUnlocked, 1);
   });
 
   test('throws ValidationError on invalid input', () => {
-    assert.throws(() => parseRunInput({ ...valid, name: '   ' }, NOW), (error) => (
-      error instanceof ValidationError && error.message === 'name required'
-    ));
-    for (const bad of ['abc', -1, true, null, undefined, Number.NaN]) {
-      assert.throws(() => parseRunInput({ ...valid, score: bad }, NOW), (error) => (
+    for (const badName of ['', '   ', 'a'.repeat(21), '<b>']) {
+      assert.throws(() => createRun({ ...valid, name: badName }, NOW), (error) => (
+        error instanceof ValidationError && error.message === 'invalid name'
+      ));
+    }
+    for (const bad of ['abc', -1, true, null, undefined, Number.NaN, Number.POSITIVE_INFINITY]) {
+      assert.throws(() => createRun({ ...valid, score: bad }, NOW), (error) => (
         error instanceof ValidationError && error.message === 'invalid score'
       ));
     }
   });
 
   test('toLeaderboardRow outputs the snake_case fields expected by the frontend', () => {
-    const row = toLeaderboardRow(parseRunInput(valid, NOW));
+    const row = toLeaderboardRow(createRun(valid, NOW));
     assert.deepEqual(row, {
       name: 'LightningPenguin357',
       score: 1450,
@@ -148,6 +182,7 @@ describe('domain/entities/progress', () => {
     const entry = JSON.parse(record.payload);
     assert.equal(record.name, 'LightningPenguin357');
     assert.equal(record.cid, 'bal-0001');
+    assert.equal(record.allUnlocked, 0);
     assert.equal(record.updatedAt, NOW);
     assert.deepEqual(entry, {
       name: 'LightningPenguin357',

@@ -56,10 +56,12 @@ describe('GET /api/local/status', () => {
   test('returns service identity, version, and response headers', async () => {
     const res = await call('GET', '/api/local/status');
     assert.equal(res.status, 200);
-    assert.deepEqual(res.json, { ok: true, local: true, version: '0.2', save: true });
+    assert.deepEqual(res.json, { ok: true, local: true, version: '1.0', save: true });
     assert.equal(res.headers.get('cache-control'), 'no-store');
     assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
     assert.match(res.headers.get('content-type'), /^application\/json; charset=utf-8/);
+    assert.match(res.headers.get('content-security-policy'), /default-src 'self'/);
+    assert.equal(res.headers.get('x-frame-options'), 'DENY');
   });
 });
 
@@ -117,7 +119,7 @@ describe('/api/local/leaderboard', () => {
   test('invalid input and cross-site write requests', async () => {
     const badName = await call('POST', '/api/local/leaderboard', { json: { name: '', score: 1 } });
     assert.equal(badName.status, 400);
-    assert.deepEqual(badName.json, { ok: false, error: 'name required' });
+    assert.deepEqual(badName.json, { ok: false, error: 'invalid request' });
 
     const badScore = await call('POST', '/api/local/leaderboard', { json: { name: 'x', score: 'abc' } });
     assert.equal(badScore.status, 400);

@@ -12,32 +12,25 @@ import {
  *   - Otherwise expectedRevision must equal the slot's current revision, or it is a conflict (no write);
  *   - On success return the new revision; slots never affect each other.
  */
-export class PutSave {
-  constructor({ saveRepository, clock }) {
-    this.saveRepository = saveRepository;
-    this.clock = clock;
-  }
+export async function putSave({ slot, expectedRevision, payload, now, saves }) {
+  if (!SAVE_SLOTS.includes(slot)) throw new ValidationError('invalid slot', 'invalid slot');
+  validateSavePayload(payload);
 
-  execute({ slot, expectedRevision, payload }) {
-    if (!SAVE_SLOTS.includes(slot)) throw new ValidationError('invalid slot');
-    validateSavePayload(payload);
+  const current = await saves.read(slot);
+  const revision = revisionOf(payload);
 
-    const current = this.saveRepository.read(slot);
-    const revision = revisionOf(payload);
-
-    if (current.payload.equals(payload)) {
-      return { status: 'saved', revision };
-    }
-    if (expectedRevision !== current.revision) {
-      return { status: 'conflict' };
-    }
-
-    this.saveRepository.write({
-      slot,
-      payload,
-      revision,
-      updatedAt: this.clock.nowIso(),
-    });
+  if (current.payload.equals(payload)) {
     return { status: 'saved', revision };
   }
+  if (expectedRevision !== current.revision) {
+    return { status: 'conflict' };
+  }
+
+  await saves.write({
+    slot,
+    payload,
+    revision,
+    updatedAt: now,
+  });
+  return { status: 'saved', revision };
 }

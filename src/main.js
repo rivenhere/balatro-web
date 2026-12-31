@@ -23,18 +23,15 @@ import { SqliteProgressRepository } from './adapters/persistence/sqlite/sqlite-p
 import { SqliteRunRepository } from './adapters/persistence/sqlite/sqlite-run-repository.js';
 import { SqliteSaveRepository } from './adapters/persistence/sqlite/sqlite-save-repository.js';
 
-import { LeaderboardController } from './adapters/http/controllers/leaderboard-controller.js';
-import { ProgressController } from './adapters/http/controllers/progress-controller.js';
-import { SaveController } from './adapters/http/controllers/save-controller.js';
-import { StatusController } from './adapters/http/controllers/status-controller.js';
+import { createLocalApiController } from './adapters/http/controllers/local-api-controller.js';
 
-import { GetSave } from './application/use-cases/get-save.js';
-import { GetStatus } from './application/use-cases/get-status.js';
-import { ListLeaderboard } from './application/use-cases/list-leaderboard.js';
-import { ListProgress } from './application/use-cases/list-progress.js';
-import { PutSave } from './application/use-cases/put-save.js';
-import { SubmitProgress } from './application/use-cases/submit-progress.js';
-import { SubmitRun } from './application/use-cases/submit-run.js';
+import { getSave } from './application/use-cases/get-save.js';
+import { getStatus } from './application/use-cases/get-status.js';
+import { listLeaderboard } from './application/use-cases/list-leaderboard.js';
+import { listProgress } from './application/use-cases/list-progress.js';
+import { putSave } from './application/use-cases/put-save.js';
+import { submitProgress } from './application/use-cases/submit-progress.js';
+import { submitRun } from './application/use-cases/submit-run.js';
 
 export function createApplication({ env = process.env } = {}) {
   const config = loadConfig(env);
@@ -46,26 +43,23 @@ export function createApplication({ env = process.env } = {}) {
     const logger = new ConsoleLogger();
 
     // Repository adapters (implement application/ports)
-    const runRepository = new SqliteRunRepository({ db });
-    const progressRepository = new SqliteProgressRepository({ db });
-    const saveRepository = new SqliteSaveRepository({ db });
+    const runs = new SqliteRunRepository({ db });
+    const progress = new SqliteProgressRepository({ db });
+    const saves = new SqliteSaveRepository({ db });
 
     // Use cases (depend on ports, not concrete implementations)
-    const getStatus = new GetStatus({ version: config.version });
-    const submitRun = new SubmitRun({ runRepository, clock });
-    const listLeaderboard = new ListLeaderboard({ runRepository });
-    const submitProgress = new SubmitProgress({ progressRepository, clock });
-    const listProgress = new ListProgress({ progressRepository });
-    const getSave = new GetSave({ saveRepository });
-    const putSave = new PutSave({ saveRepository, clock });
+    const useCases = {
+      getStatus: () => getStatus({ version: config.version }),
+      listLeaderboard: (args = {}) => listLeaderboard({ ...args, runs }),
+      submitRun: (args) => submitRun({ ...args, runs }),
+      listProgress: () => listProgress({ progress }),
+      submitProgress: (args) => submitProgress({ ...args, progress }),
+      getSave: () => getSave({ saves }),
+      putSave: (args) => putSave({ ...args, saves }),
+    };
 
     // Interface adapters: framework-agnostic controllers
-    const controllers = {
-      status: new StatusController({ getStatus }),
-      leaderboard: new LeaderboardController({ listLeaderboard, submitRun, logger }),
-      progress: new ProgressController({ listProgress, submitProgress, logger }),
-      save: new SaveController({ getSave, putSave, logger }),
-    };
+    const controllers = createLocalApiController({ useCases, clock, logger });
 
     // Infrastructure: Express app (API + static site) and HTTP server
     const app = createExpressApp({ controllers, webDir: config.webDir, logger });

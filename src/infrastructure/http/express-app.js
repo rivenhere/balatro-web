@@ -1,6 +1,7 @@
 import express from 'express';
 
-import { errorResponse } from '../../adapters/http/responses.js';
+import { errorResponse, failResponse } from '../../adapters/http/responses.js';
+import { SECURITY_HEADERS } from './security-headers.js';
 
 // Transport hard limit: slightly above the domain limit (8 MiB save), so domain validation gives the uniform error first;
 // only requests truly over the hard limit are rejected directly by body-parser.
@@ -28,6 +29,14 @@ function sendDto(res, dto) {
   else res.end(dto.body);
 }
 
+/** Adapt an async controller call to an Express handler, forwarding rejections to the error middleware. */
+function via(res, next, run) {
+  Promise.resolve()
+    .then(run)
+    .then((dto) => sendDto(res, dto))
+    .catch(next);
+}
+
 function plain(res, status, text) {
   res.status(status);
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
@@ -42,36 +51,43 @@ function createApiRouter({ controllers, logger, bodyLimit }) {
   api.use(express.raw({ type: () => true, limit: bodyLimit }));
   api.use((req, res, next) => {
     if (req.method === 'GET' || req.method === 'HEAD') return next();
-    if (!isSameOrigin(req.headers)) return sendDto(res, errorResponse(403, 'forbidden'));
+    if (!isSameOrigin(req.headers)) return sendDto(res, failResponse(403, 'forbidden'));
     return next();
   });
 
-  api.get('/status', (req, res) => sendDto(res, controllers.status.get()));
-  api.get('/leaderboard', (req, res) => sendDto(res, controllers.leaderboard.get()));
-  api.post('/leaderboard', (req, res) => sendDto(res, controllers.leaderboard.post({ body: rawBody(req) })));
-  api.get('/progress', (req, res) => sendDto(res, controllers.progress.get()));
-  api.post('/progress', (req, res) => sendDto(res, controllers.progress.post({ body: rawBody(req) })));
-  api.get('/save', (req, res) => sendDto(res, controllers.save.get()));
-  api.put('/save/:slot', (req, res) => sendDto(
-    res,
-    controllers.save.put({ slot: req.params.slot, headers: req.headers, body: rawBody(req) }),
-  ));
+  api.get('/status', (req, res, next) => via(res, next, () => controllers.status()));
+  api.get('/leaderboard', (req, res, next) => via(res, next, () => controllers.leaderboard.get()));
+  api.post('/leaderboard', (req, res, next) => via(res, next, () => controllers.leaderboard.post({
+    body: rawBody(req),
+    headers: req.headers,
+  })));
+  api.get('/progress', (req, res, next) => via(res, next, () => controllers.progress.get()));
+  api.post('/progress', (req, res, next) => via(res, next, () => controllers.progress.post({
+    body: rawBody(req),
+    headers: req.headers,
+  })));
+  api.get('/save', (req, res, next) => via(res, next, () => controllers.save.get()));
+  api.put('/save/:slot', (req, res, next) => via(res, next, () => controllers.save.put({
+    slot: req.params.slot,
+    headers: req.headers,
+    body: rawBody(req),
+  })));
 
   api.use((req, res) => {
     // The single-slot save path only supports PUT; all other methods return 405
-    if (/^\/save\/[^/]+$/.test(req.path)) return sendDto(res, errorResponse(405, 'method not allowed'));
+    if (/^\/save\/[^/]+$/.test(req.path)) return sendDto(res, failResponse(405, 'method not allowed'));
     if (KNOWN_PATHS.has(req.path) && !KNOWN_METHODS.has(req.method)) {
-      return sendDto(res, errorResponse(405, 'method not allowed'));
+      return sendDto(res, failResponse(405, 'method not allowed'));
     }
-    return sendDto(res, errorResponse(404, 'not found'));
+    return sendDto(res, failResponse(404, 'not found'));
   });
 
   // eslint-disable-next-line no-unused-vars
   api.use((error, req, res, next) => {
-    if (error && error.type === 'entity.too.large') return sendDto(res, errorResponse(413, 'too large'));
-    if (error && error.status === 400) return sendDto(res, errorResponse(400, 'bad request'));
+    if (error && error.type === 'entity.too.large') return sendDto(res, failResponse(413, 'too large'));
+    if (error && error.status === 400) return sendDto(res, failResponse(400, 'bad request'));
     logger.error(`api request failed: ${error?.stack || error?.message || error}`);
-    return sendDto(res, errorResponse(500, 'server error'));
+    return sendDto(res, errorResponse(error));
   });
 
   return api;
@@ -79,7 +95,7 @@ function createApiRouter({ controllers, logger, bodyLimit }) {
 
 /**
  * Express app assembly (infrastructure layer):
- *   1. Common response headers and access logging (only 4xx/5xx)
+ *   1. Security headers and access logging (only 4xx/5xx)
  *   2. /api/local/* API
  *   3. public static site (no directory listings, no dotfiles, 404 for directories without index)
  *   4. Fallback: GET/HEAD 404, other methods 405
@@ -90,7 +106,7 @@ export function createExpressApp({ controllers, webDir, logger, bodyLimit = HARD
   app.set('etag', false);
 
   app.use((req, res, next) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
+    for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(name, value);
     res.on('finish', () => {
       if (res.statusCode >= 400) {
         logger.error(`${req.socket.remoteAddress || '-'} "${req.method} ${req.originalUrl}" ${res.statusCode}`);

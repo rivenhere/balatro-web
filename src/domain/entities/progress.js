@@ -1,7 +1,6 @@
 import { ValidationError } from '../errors.js';
-import { cleanText, isPlainObject, toInteger } from '../text.js';
+import { cleanText, isPlainObject, toBool, toInt } from '../text.js';
 
-export const MAX_NAME_LENGTH = 32;
 export const PROGRESS_KEYS = Object.freeze([
   'discovered',
   'challenges',
@@ -12,8 +11,8 @@ export const PROGRESS_KEYS = Object.freeze([
 function cleanProgressPart(part) {
   const source = isPlainObject(part) ? part : {};
   return {
-    h: Math.max(0, toInteger(source.h)),
-    o: Math.max(0, toInteger(source.o)),
+    h: toInt(source.h, 0, 1e9, 0),
+    o: toInt(source.o, 0, 1e9, 0),
   };
 }
 
@@ -21,9 +20,9 @@ function cleanProgressPart(part) {
  * Progress snapshot input → record to store (whitelist-clean {h, o} for the four dimensions, drop all other fields).
  */
 export function parseProgressInput(data, nowIso) {
-  const name = cleanText(data.name, MAX_NAME_LENGTH);
-  if (!name) throw new ValidationError('name required');
-  if (!isPlainObject(data.progress)) throw new ValidationError('progress required');
+  const name = cleanText(data?.name, 32);
+  if (!name) throw new ValidationError('name required', 'name required');
+  if (!isPlainObject(data?.progress)) throw new ValidationError('progress required', 'progress required');
 
   const progress = {};
   for (const key of PROGRESS_KEYS) progress[key] = cleanProgressPart(data.progress[key]);
@@ -34,12 +33,13 @@ export function parseProgressInput(data, nowIso) {
     synced_at: cleanText(data.synced_at, 32) || nowIso,
   };
 
-  return Object.freeze({
+  return {
     name,
     cid: cleanText(data.cid, 64),
+    allUnlocked: toBool(data.all_unlocked) ? 1 : 0,
     payload: JSON.stringify(entry),
     updatedAt: nowIso,
-  });
+  };
 }
 
 /**
@@ -58,8 +58,8 @@ export function buildProgressEntry(rawPayload) {
   let total = 0;
   for (const key of PROGRESS_KEYS) {
     const part = isPlainObject(entry.progress[key]) ? entry.progress[key] : {};
-    got += Math.max(0, toInteger(part.h));
-    total += Math.max(0, toInteger(part.o));
+    got += toInt(part.h, 0, 1e9, 0);
+    total += toInt(part.o, 0, 1e9, 0);
   }
   entry.pct = total > 0 ? (100 * got) / total : 0;
   return entry;

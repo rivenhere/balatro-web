@@ -3,70 +3,74 @@ import { beforeEach, describe, test } from 'bun:test';
 
 import { ValidationError } from '../src/domain/errors.js';
 import { EMPTY_SAVE, revisionOf } from '../src/domain/entities/save-snapshot.js';
-import { GetSave } from '../src/application/use-cases/get-save.js';
-import { GetStatus } from '../src/application/use-cases/get-status.js';
-import { ListLeaderboard } from '../src/application/use-cases/list-leaderboard.js';
-import { ListProgress } from '../src/application/use-cases/list-progress.js';
-import { PutSave } from '../src/application/use-cases/put-save.js';
-import { SubmitProgress } from '../src/application/use-cases/submit-progress.js';
-import { SubmitRun } from '../src/application/use-cases/submit-run.js';
+import { getSave } from '../src/application/use-cases/get-save.js';
+import { getStatus } from '../src/application/use-cases/get-status.js';
+import { listLeaderboard } from '../src/application/use-cases/list-leaderboard.js';
+import { listProgress } from '../src/application/use-cases/list-progress.js';
+import { putSave } from '../src/application/use-cases/put-save.js';
+import { submitProgress } from '../src/application/use-cases/submit-progress.js';
+import { submitRun } from '../src/application/use-cases/submit-run.js';
 import {
-  FixedClock,
   InMemoryProgressRepository,
   InMemoryRunRepository,
   InMemorySaveRepository,
 } from './helpers/fakes.js';
 
+const NOW = '2026-12-30T10:00:00Z';
 const encode = (files) => Buffer.from(JSON.stringify({ version: 1, files }));
 const b64 = (text) => Buffer.from(text).toString('base64');
 
 describe('use cases (in-memory fake repositories, verifying dependency inversion)', () => {
-  let clock;
-  let runRepository;
-  let progressRepository;
-  let saveRepository;
+  let runs;
+  let progress;
+  let saves;
 
   beforeEach(() => {
-    clock = new FixedClock();
-    runRepository = new InMemoryRunRepository();
-    progressRepository = new InMemoryProgressRepository();
-    saveRepository = new InMemorySaveRepository();
+    runs = new InMemoryRunRepository();
+    progress = new InMemoryProgressRepository();
+    saves = new InMemorySaveRepository();
   });
 
-  test('GetStatus returns service identity and version', () => {
-    const result = new GetStatus({ version: '0.2' }).execute();
-    assert.deepEqual(result, { ok: true, local: true, version: '0.2', save: true });
+  test('getStatus returns service identity and version', async () => {
+    const result = await getStatus({ version: '1.0' });
+    assert.deepEqual(result, { ok: true, local: true, version: '1.0', save: true });
   });
 
-  test('SubmitRun keeps the best score and returns the rank', () => {
-    const submitRun = new SubmitRun({ runRepository, clock });
-    assert.deepEqual(submitRun.execute({ name: 'A', score: 1450, ante: 3 }), {
+  test('submitRun keeps the best score and returns the rank', async () => {
+    const submit = (input) => submitRun({ input, now: NOW, runs });
+    assert.deepEqual(await submit({ name: 'A', score: 1450, ante: 3 }), {
       ok: true, rank: 1, best: 1450, improved: true,
     });
-    assert.deepEqual(submitRun.execute({ name: 'A', score: 500 }), {
+    assert.deepEqual(await submit({ name: 'A', score: 500 }), {
       ok: true, rank: 1, best: 1450, improved: false,
     });
-    assert.deepEqual(submitRun.execute({ name: 'B', score: 3000 }), {
+    assert.deepEqual(await submit({ name: 'B', score: 3000 }), {
       ok: true, rank: 1, best: 3000, improved: true,
     });
-    assert.deepEqual(submitRun.execute({ name: 'A', score: 4000 }), {
+    assert.deepEqual(await submit({ name: 'A', score: 4000 }), {
       ok: true, rank: 1, best: 4000, improved: true,
     });
   });
 
-  test('SubmitRun throws ValidationError on invalid input', () => {
-    const submitRun = new SubmitRun({ runRepository, clock });
-    assert.throws(() => submitRun.execute({ name: '', score: 1 }), ValidationError);
-    assert.throws(() => submitRun.execute({ name: 'A', score: -1 }), ValidationError);
-    assert.equal(runRepository.count(), 0);
+  test('submitRun skips cheat profiles and rejects invalid input', async () => {
+    assert.deepEqual(
+      await submitRun({ input: { name: 'Cheat', score: 99999, all_unlocked: true }, now: NOW, runs }),
+      { ok: true, skipped: true },
+    );
+    await assert.rejects(() => submitRun({ input: { name: '', score: 1 }, now: NOW, runs }), ValidationError);
+    await assert.rejects(() => submitRun({ input: { name: 'A', score: -1 }, now: NOW, runs }), ValidationError);
+    assert.equal(runs.count(), 0);
   });
 
-  test('ListLeaderboard returns only the top 20 and maps public fields', () => {
-    const submitRun = new SubmitRun({ runRepository, clock });
+  test('listLeaderboard returns only the top 20 and maps public fields', async () => {
     for (let i = 1; i <= 25; i += 1) {
-      submitRun.execute({ name: `P${i}`, score: i * 100, win: i === 25, profile_name: `Profile${i}` });
+      await submitRun({
+        input: { name: `P${i}`, score: i * 100, win: i === 25, profile_name: `Profile${i}` },
+        now: NOW,
+        runs,
+      });
     }
-    const result = new ListLeaderboard({ runRepository }).execute();
+    const result = await listLeaderboard({ runs });
     assert.equal(result.ok, true);
     assert.equal(result.total, 25);
     assert.equal(result.top.length, 20);
@@ -77,11 +81,9 @@ describe('use cases (in-memory fake repositories, verifying dependency inversion
     assert.equal(result.top[1].win, false);
   });
 
-  test('SubmitProgress + ListProgress sort by completion', () => {
-    const submitProgress = new SubmitProgress({ progressRepository, clock });
-    const listProgress = new ListProgress({ progressRepository });
-
-    submitProgress.execute({
+  test('submitProgress + listProgress sort by completion', async () => {
+    const submit = (input) => submitProgress({ input, now: NOW, progress });
+    await submit({
       name: 'A',
       progress: {
         discovered: { h: 19, o: 340 },
@@ -90,7 +92,7 @@ describe('use cases (in-memory fake repositories, verifying dependency inversion
         deck_stakes: { h: 1, o: 120 },
       },
     });
-    submitProgress.execute({
+    await submit({
       name: 'B',
       progress: {
         discovered: { h: 170, o: 340 },
@@ -99,17 +101,17 @@ describe('use cases (in-memory fake repositories, verifying dependency inversion
         deck_stakes: { h: 60, o: 120 },
       },
     });
-    submitProgress.execute({ name: 'C', progress: {} });
+    await submit({ name: 'C', progress: {} });
 
-    const result = listProgress.execute();
+    const result = await listProgress({ progress });
     assert.deepEqual(result.players.map((p) => p.name), ['B', 'A', 'C']);
     assert.equal(result.players[0].pct, 50);
     assert.ok(Math.abs(result.players[1].pct - (100 * 22) / 630) < 1e-9);
     assert.equal(result.players[2].pct, 0);
   });
 
-  test('GetSave initially returns four empty slot snapshots with their ETags', () => {
-    const result = new GetSave({ saveRepository }).execute();
+  test('getSave initially returns four empty slot snapshots with their ETags', async () => {
+    const result = await getSave({ saves });
     assert.deepEqual(result.map((bucket) => bucket.slot), [0, 1, 2, 3]);
     for (const bucket of result) {
       assert.deepEqual(bucket.files, {});
@@ -117,53 +119,67 @@ describe('use cases (in-memory fake repositories, verifying dependency inversion
     }
   });
 
-  test('PutSave optimistic locking: success / conflict / idempotency / validation / slot independence', () => {
-    const getSave = new GetSave({ saveRepository });
-    const putSave = new PutSave({ saveRepository, clock });
+  test('putSave optimistic locking: success / conflict / idempotency / validation / slot independence', async () => {
+    const put = (args) => putSave({ now: NOW, saves, ...args });
     const first = encode({ 'profile.jkr': b64('hello') });
     const second = encode({ 'profile.jkr': b64('world') });
     const shared = encode({ 'settings.jkr': b64('settings') });
 
     // Validation failure never touches the repository (invalid slot / invalid snapshot)
-    assert.throws(() => putSave.execute({ slot: 1, expectedRevision: revisionOf(EMPTY_SAVE), payload: Buffer.from('bad') }), ValidationError);
-    assert.throws(() => putSave.execute({ slot: 9, expectedRevision: revisionOf(EMPTY_SAVE), payload: first }), ValidationError);
-    assert.equal(saveRepository.writes, 0);
+    await assert.rejects(
+      () => put({ slot: 1, expectedRevision: revisionOf(EMPTY_SAVE), payload: Buffer.from('bad') }),
+      ValidationError,
+    );
+    await assert.rejects(
+      () => put({ slot: 9, expectedRevision: revisionOf(EMPTY_SAVE), payload: first }),
+      ValidationError,
+    );
+    assert.equal(saves.writes, 0);
 
     // Wrong revision → conflict and no write
-    assert.deepEqual(putSave.execute({ slot: 1, expectedRevision: '"deadbeef"', payload: first }), { status: 'conflict' });
-    assert.equal(saveRepository.writes, 0);
+    assert.deepEqual(
+      await put({ slot: 1, expectedRevision: '"deadbeef"', payload: first }),
+      { status: 'conflict' },
+    );
+    assert.equal(saves.writes, 0);
 
     // Correct revision → write and return the new ETag
-    const saved = putSave.execute({ slot: 1, expectedRevision: revisionOf(EMPTY_SAVE), payload: first });
+    const saved = await put({ slot: 1, expectedRevision: revisionOf(EMPTY_SAVE), payload: first });
     assert.deepEqual(saved, { status: 'saved', revision: revisionOf(first) });
-    assert.equal(saveRepository.writes, 1);
-    const afterFirst = getSave.execute();
+    assert.equal(saves.writes, 1);
+    const afterFirst = await getSave({ saves });
     assert.equal(afterFirst[1].revision, revisionOf(first));
     assert.deepEqual(afterFirst[1].files, { 'profile.jkr': b64('hello') });
 
     // Retry with identical content (even if If-Match is stale) → idempotent success, no rewrite
-    assert.deepEqual(putSave.execute({ slot: 1, expectedRevision: revisionOf(EMPTY_SAVE), payload: first }), {
-      status: 'saved', revision: revisionOf(first),
-    });
-    assert.equal(saveRepository.writes, 1);
+    assert.deepEqual(
+      await put({ slot: 1, expectedRevision: revisionOf(EMPTY_SAVE), payload: first }),
+      { status: 'saved', revision: revisionOf(first) },
+    );
+    assert.equal(saves.writes, 1);
 
     // Stale revision + new content → conflict, current content unchanged
-    assert.deepEqual(putSave.execute({ slot: 1, expectedRevision: revisionOf(EMPTY_SAVE), payload: second }), { status: 'conflict' });
-    assert.deepEqual(getSave.execute()[1].files, { 'profile.jkr': b64('hello') });
+    assert.deepEqual(
+      await put({ slot: 1, expectedRevision: revisionOf(EMPTY_SAVE), payload: second }),
+      { status: 'conflict' },
+    );
+    assert.deepEqual((await getSave({ saves }))[1].files, { 'profile.jkr': b64('hello') });
 
     // Latest revision + new content → success
-    assert.deepEqual(putSave.execute({ slot: 1, expectedRevision: revisionOf(first), payload: second }), {
-      status: 'saved', revision: revisionOf(second),
-    });
-    assert.equal(saveRepository.writes, 2);
-    assert.deepEqual(getSave.execute()[1].files, { 'profile.jkr': b64('world') });
+    assert.deepEqual(
+      await put({ slot: 1, expectedRevision: revisionOf(first), payload: second }),
+      { status: 'saved', revision: revisionOf(second) },
+    );
+    assert.equal(saves.writes, 2);
+    assert.deepEqual((await getSave({ saves }))[1].files, { 'profile.jkr': b64('world') });
 
     // Slots are independent: slot 2 stays empty; slot 0 (shared files) writes with an empty ETag without affecting slot 1
-    assert.equal(getSave.execute()[2].revision, revisionOf(EMPTY_SAVE));
-    assert.deepEqual(putSave.execute({ slot: 0, expectedRevision: revisionOf(EMPTY_SAVE), payload: shared }), {
-      status: 'saved', revision: revisionOf(shared),
-    });
-    const afterShared = getSave.execute();
+    assert.equal((await getSave({ saves }))[2].revision, revisionOf(EMPTY_SAVE));
+    assert.deepEqual(
+      await put({ slot: 0, expectedRevision: revisionOf(EMPTY_SAVE), payload: shared }),
+      { status: 'saved', revision: revisionOf(shared) },
+    );
+    const afterShared = await getSave({ saves });
     assert.deepEqual(afterShared[0].files, { 'settings.jkr': b64('settings') });
     assert.equal(afterShared[1].revision, revisionOf(second));
   });

@@ -1,30 +1,67 @@
-/**
- * Domain value sanitization helpers: pure functions with no runtime or framework dependencies.
- * Semantics match the v0.2 Python version (strip control chars, trim, truncate by code point).
- */
+import { ValidationError } from './errors.js';
+
+const CID_RE = /^[A-Za-z0-9_-]{4,64}$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const CONTROL_RE = /[\u0000-\u001f\u007f]/g;
+// Nicknames are rendered into HTML (always escaped at the sink too); refuse markup-significant characters at the input boundary as defence in depth.
+const NAME_FORBIDDEN_RE = /[<>&"'`]/;
+
 export function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-/** Strip ASCII control characters (< 0x20 and 0x7f), trim, then truncate by Unicode code point. */
-export function cleanText(value, limit) {
+export function cleanText(value, max = 200) {
   if (typeof value !== 'string') return '';
-  let filtered = '';
-  for (let i = 0; i < value.length; i += 1) {
-    const code = value.charCodeAt(i);
-    if (code >= 0x20 && code !== 0x7f) filtered += value[i];
+  return value.replace(CONTROL_RE, '').trim().slice(0, max);
+}
+
+export function normalizeName(value) {
+  const name = cleanText(value, 200).replace(/\s+/g, ' ');
+  if (!name || name.length > 20 || NAME_FORBIDDEN_RE.test(name)) throw new ValidationError('invalid name');
+  return name;
+}
+
+export function isValidName(value) {
+  try {
+    normalizeName(value);
+    return true;
+  } catch {
+    return false;
   }
-  return Array.from(filtered.trim()).slice(0, limit).join('');
 }
 
-/** Integer sanitization: non-numbers (booleans included) → 0, fractions truncate toward zero, non-finite → 0. */
-export function toInteger(value) {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
-  return Math.trunc(value);
+export function requireCid(value) {
+  const cid = cleanText(value, 64);
+  if (!CID_RE.test(cid)) throw new ValidationError('invalid cid');
+  return cid;
 }
 
-/** Score sanitization: must be a non-negative finite number, otherwise null. */
-export function parseScore(value) {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return null;
-  return value;
+export function isValidCid(value) {
+  return typeof value === 'string' && CID_RE.test(cleanText(value, 64));
+}
+
+export function requireEmail(value) {
+  const email = cleanText(value, 254);
+  if (!EMAIL_RE.test(email)) throw new ValidationError('invalid email');
+  return email;
+}
+
+export function isValidEmail(value) {
+  return typeof value === 'string' && EMAIL_RE.test(cleanText(value, 254));
+}
+
+export function toInt(value, min, max, fallback = 0) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, Math.floor(n)));
+}
+
+export function toNumber(value, max = 1e30, fallback = 0) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0) return fallback;
+  return Math.min(n, max);
+}
+
+export function toBool(value) {
+  return value === true || value === 'true' || value === 1 || value === '1';
 }
