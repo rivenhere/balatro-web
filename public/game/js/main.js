@@ -90,7 +90,7 @@ window.addEventListener('keydown', function (e) {
 
 // Single-file package version stamp: must match the first 10 chars of the sha256 of game.love
 // (also split into two parts so static hosts with a per-file size cap can serve them).
-var GAME_VER = 'c862668ede';
+var GAME_VER = 'b605bea663';
 
 function start() {
   spinner.className = 'loading';

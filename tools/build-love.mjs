@@ -247,20 +247,17 @@ function patchGlobals(files) {
  * then simply has no in-game entry point).
  */
 function patchProfileEntry(files) {
-  replaceOnceOptional(
-    files,
-    'button_callbacks.lua',
-    "love.system.openURL('https://025060.xyz')",
-    "love.system.openURL('web-balatro:profile:')",
-    'button_callbacks.lua (profile entry)',
-  );
-  replaceOnceOptional(
-    files,
-    'button_callbacks.lua',
-    "love.system.openURL('https://690075.xyz')",
-    "love.system.openURL('web-balatro:profile:')",
-    'button_callbacks.lua (profile entry, legacy site)',
-  );
+  const name = 'functions/button_callbacks.lua';
+  const s = files[name];
+  if (s === undefined) return;
+  // The base writes it as love.system.openURL( "https://690075.xyz" ) — spacing and quotes vary.
+  const re = /love\.system\.openURL\(\s*(['"])(?:https?:\/\/)?(?:025060|690075)\.xyz\/?\1\s*\)/g;
+  const matches = s.match(re) ?? [];
+  if (matches.length !== 1) {
+    console.warn(`[build-love] button_callbacks.lua (profile entry): expected 1 match, found ${matches.length} (skipped)`);
+    return;
+  }
+  files[name] = s.replace(re, "love.system.openURL('web-balatro:profile:')");
 }
 
 function patchWebPatches(files) {
@@ -560,7 +557,7 @@ async function main() {
   const hasReporting = baseWebPatches.includes('web_submit_score');
 
   // 1) Read the Lua text to patch
-  const PATCHED_TEXT = ['web_patches.lua', 'globals.lua', 'functions/UI_definitions.lua'];
+  const PATCHED_TEXT = ['web_patches.lua', 'globals.lua', 'functions/UI_definitions.lua', 'functions/button_callbacks.lua'];
   if (!hasReporting) PATCHED_TEXT.push('functions/state_events.lua');
   const files = {};
   for (const name of PATCHED_TEXT) {
