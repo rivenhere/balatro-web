@@ -389,7 +389,7 @@
     uiRoot().appendChild(backdrop);
 
     backdrop.addEventListener('pointerdown', function (e) { backdrop._pressOnSelf = e.target === backdrop; });
-    backdrop.addEventListener('click', function (e) { if (e.target === backdrop && backdrop._pressOnSelf) hideLeaderboard(); });
+    backdrop.addEventListener('click', function (e) { if (e.target === backdrop && backdrop._pressOnSelf && document.elementFromPoint(e.clientX, e.clientY) === backdrop) hideLeaderboard(); });
     document.getElementById('lb-back').addEventListener('click', hideLeaderboard);
     // Rename triggers from the button, Enter in the input, or blur change; the 7-day cooldown is only stamped when the server accepts
     // (an older version stamped on rename 404 too, locking players out for 7 days — fixed: no stamp on 404/offline)
@@ -570,7 +570,7 @@
       bd = document.createElement('div');
       bd.id = 'lb-optin-backdrop';
       bd.addEventListener('pointerdown', function (e) { bd._pressOnSelf = e.target === bd; });
-      bd.addEventListener('click', function (e) { if (e.target === bd && bd._pressOnSelf) bd.classList.remove('show'); });
+      bd.addEventListener('click', function (e) { if (e.target === bd && bd._pressOnSelf && document.elementFromPoint(e.clientX, e.clientY) === bd) bd.classList.remove('show'); });
       uiRoot().appendChild(bd);
     }
     bd.innerHTML = '<div class="lb-frame"><div class="lb-panel">' +
@@ -688,7 +688,7 @@
       '</div>';
     uiRoot().appendChild(backdrop);
     backdrop.addEventListener('pointerdown', function (e) { backdrop._pressOnSelf = e.target === backdrop; });
-    backdrop.addEventListener('click', function (e) { if (e.target === backdrop && backdrop._pressOnSelf) hideAbout(); });
+    backdrop.addEventListener('click', function (e) { if (e.target === backdrop && backdrop._pressOnSelf && document.elementFromPoint(e.clientX, e.clientY) === backdrop) hideAbout(); });
     document.getElementById('about-back').addEventListener('click', hideAbout);
     document.getElementById('about-fb').addEventListener('click', showFb);
     document.getElementById('about-save').addEventListener('click', function () {
@@ -720,7 +720,7 @@
       '</div>';
     uiRoot().appendChild(backdrop);
     backdrop.addEventListener('pointerdown', function (e) { backdrop._pressOnSelf = e.target === backdrop; });
-    backdrop.addEventListener('click', function (e) { if (e.target === backdrop && backdrop._pressOnSelf) hideFb(); });
+    backdrop.addEventListener('click', function (e) { if (e.target === backdrop && backdrop._pressOnSelf && document.elementFromPoint(e.clientX, e.clientY) === backdrop) hideFb(); });
     document.getElementById('fb-back').addEventListener('click', hideFb);
     var cidLine = document.getElementById('fb-cid-line');
     var myCid = deviceCid();
@@ -799,7 +799,7 @@
       '</div>';
     uiRoot().appendChild(backdrop);
     backdrop.addEventListener('pointerdown', function (e) { backdrop._pressOnSelf = e.target === backdrop; });
-    backdrop.addEventListener('click', function (e) { if (e.target === backdrop && backdrop._pressOnSelf) hidePrivacy(); });
+    backdrop.addEventListener('click', function (e) { if (e.target === backdrop && backdrop._pressOnSelf && document.elementFromPoint(e.clientX, e.clientY) === backdrop) hidePrivacy(); });
     document.getElementById('privacy-back').addEventListener('click', hidePrivacy);
   }
 
@@ -955,7 +955,7 @@
       '</div></div>';
     uiRoot().appendChild(backdrop);
     backdrop.addEventListener('pointerdown', function (e) { backdrop._pressOnSelf = e.target === backdrop; });
-    backdrop.addEventListener('click', function (e) { if (e.target === backdrop && backdrop._pressOnSelf) hideSave(); });
+    backdrop.addEventListener('click', function (e) { if (e.target === backdrop && backdrop._pressOnSelf && document.elementFromPoint(e.clientX, e.clientY) === backdrop) hideSave(); });
     document.getElementById('save-back').addEventListener('click', hideSave);
     document.getElementById('save-export').addEventListener('click', exportSave);
     var fileEl = document.getElementById('save-file');
