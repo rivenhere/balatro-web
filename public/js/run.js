@@ -388,7 +388,8 @@
       '</div>';
     uiRoot().appendChild(backdrop);
 
-    backdrop.addEventListener('click', function (e) { if (e.target === backdrop) hideLeaderboard(); });
+    backdrop.addEventListener('pointerdown', function (e) { backdrop._pressOnSelf = e.target === backdrop; });
+    backdrop.addEventListener('click', function (e) { if (e.target === backdrop && backdrop._pressOnSelf) hideLeaderboard(); });
     document.getElementById('lb-back').addEventListener('click', hideLeaderboard);
     // Rename triggers from the button, Enter in the input, or blur change; the 7-day cooldown is only stamped when the server accepts
     // (an older version stamped on rename 404 too, locking players out for 7 days — fixed: no stamp on 404/offline)
@@ -568,7 +569,8 @@
     if (!bd) {
       bd = document.createElement('div');
       bd.id = 'lb-optin-backdrop';
-      bd.addEventListener('click', function (e) { if (e.target === bd) bd.classList.remove('show'); });
+      bd.addEventListener('pointerdown', function (e) { bd._pressOnSelf = e.target === bd; });
+      bd.addEventListener('click', function (e) { if (e.target === bd && bd._pressOnSelf) bd.classList.remove('show'); });
       uiRoot().appendChild(bd);
     }
     bd.innerHTML = '<div class="lb-frame"><div class="lb-panel">' +
@@ -685,7 +687,8 @@
         '</div>' +
       '</div>';
     uiRoot().appendChild(backdrop);
-    backdrop.addEventListener('click', function (e) { if (e.target === backdrop) hideAbout(); });
+    backdrop.addEventListener('pointerdown', function (e) { backdrop._pressOnSelf = e.target === backdrop; });
+    backdrop.addEventListener('click', function (e) { if (e.target === backdrop && backdrop._pressOnSelf) hideAbout(); });
     document.getElementById('about-back').addEventListener('click', hideAbout);
     document.getElementById('about-fb').addEventListener('click', showFb);
     document.getElementById('about-save').addEventListener('click', function () {
@@ -716,7 +719,8 @@
         '</div>' +
       '</div>';
     uiRoot().appendChild(backdrop);
-    backdrop.addEventListener('click', function (e) { if (e.target === backdrop) hideFb(); });
+    backdrop.addEventListener('pointerdown', function (e) { backdrop._pressOnSelf = e.target === backdrop; });
+    backdrop.addEventListener('click', function (e) { if (e.target === backdrop && backdrop._pressOnSelf) hideFb(); });
     document.getElementById('fb-back').addEventListener('click', hideFb);
     var cidLine = document.getElementById('fb-cid-line');
     var myCid = deviceCid();
@@ -794,7 +798,8 @@
         '</div>' +
       '</div>';
     uiRoot().appendChild(backdrop);
-    backdrop.addEventListener('click', function (e) { if (e.target === backdrop) hidePrivacy(); });
+    backdrop.addEventListener('pointerdown', function (e) { backdrop._pressOnSelf = e.target === backdrop; });
+    backdrop.addEventListener('click', function (e) { if (e.target === backdrop && backdrop._pressOnSelf) hidePrivacy(); });
     document.getElementById('privacy-back').addEventListener('click', hidePrivacy);
   }
 
@@ -949,7 +954,8 @@
         '<button id="save-back">' + t('common.back') + '</button>' +
       '</div></div>';
     uiRoot().appendChild(backdrop);
-    backdrop.addEventListener('click', function (e) { if (e.target === backdrop) hideSave(); });
+    backdrop.addEventListener('pointerdown', function (e) { backdrop._pressOnSelf = e.target === backdrop; });
+    backdrop.addEventListener('click', function (e) { if (e.target === backdrop && backdrop._pressOnSelf) hideSave(); });
     document.getElementById('save-back').addEventListener('click', hideSave);
     document.getElementById('save-export').addEventListener('click', exportSave);
     var fileEl = document.getElementById('save-file');
