@@ -39,7 +39,9 @@ describe('use cases (in-memory fake repositories, verifying dependency inversion
 
   test('getStatus returns service identity and version', async () => {
     const result = await getStatus({ version: '1.0' });
-    assert.deepEqual(result, { ok: true, local: true, version: '1.0', save: true, reg_mode: 'open', account: null });
+    assert.deepEqual(result, {
+      ok: true, local: true, version: '1.0', save: true, reg_mode: 'open', delete_grace_days: 7, account: null,
+    });
     const withAccount = await getStatus({ version: '1.0', regMode: 'invite', account: { uid: 'u1', nickname: 'A', email: null, purge_at: null } });
     assert.equal(withAccount.reg_mode, 'invite');
     assert.equal(withAccount.account.nickname, 'A');

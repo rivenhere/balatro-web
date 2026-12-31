@@ -90,7 +90,7 @@ export function createApplication({ env = process.env } = {}) {
 
     // Use cases (depend on ports, not concrete implementations)
     const useCases = {
-      getStatus: (args = {}) => getStatus({ version: config.version, regMode: config.regMode, ...args }),
+      getStatus: (args = {}) => getStatus({ version: config.version, regMode: config.regMode, graceDays: config.deleteGraceDays, ...args }),
       listLeaderboard: (args = {}) => listLeaderboard({ ...args, runs, userRuns }),
       submitRun: (args) => submitRun({ ...args, runs, userRuns }),
       listProgress: (args = {}) => listProgress({ ...args, progress, userProgress }),

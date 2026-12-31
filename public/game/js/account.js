@@ -299,7 +299,7 @@ function renderAccount(status) {
     });
   });
   panel.querySelector('#pf-delete').addEventListener('click', function () {
-    renderConfirm(t('pf.deleteWarn', { days: 7 }), function () {
+    renderConfirm(t('pf.deleteWarn', { days: (status && status.delete_grace_days) || 7 }), function () {
       post('/session/delete').then(function () {
         renderDone(t('pf.deleteDone'));
       }).catch(function (err) {

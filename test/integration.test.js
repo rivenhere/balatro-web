@@ -57,7 +57,7 @@ describe('GET /api/local/status', () => {
     const res = await call('GET', '/api/local/status');
     assert.equal(res.status, 200);
     assert.deepEqual(res.json, {
-      ok: true, local: true, version: '1.0', save: true, reg_mode: 'open', account: null,
+      ok: true, local: true, version: '1.0', save: true, reg_mode: 'open', delete_grace_days: 7, account: null,
     });
     assert.equal(res.headers.get('cache-control'), 'no-store');
     assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
