@@ -1,4 +1,4 @@
-# Balatro web v0.2 - local server (static site + local PK leaderboard + shared save sync)
+# Balatro web v1.0 - local server (static site + local PK leaderboard + shared save sync)
 #
 # Install dependencies in the $BUILDPLATFORM stage: express and its deps are pure JS with no install scripts,
 # so bun install runs once on the build machine and node_modules is copied into the target image (no qemu for arm64 cross-builds).
@@ -9,9 +9,9 @@ RUN bun install --frozen-lockfile --production
 
 FROM oven/bun:1-alpine
 
-LABEL org.opencontainers.image.title="Balatro web v0.2" \
+LABEL org.opencontainers.image.title="Balatro web v1.0" \
       org.opencontainers.image.description="Balatro web build with local server: shared save sync and local PK leaderboards (official 15-language localization)" \
-      org.opencontainers.image.version="0.2"
+      org.opencontainers.image.version="1.0"
 
 WORKDIR /app
 

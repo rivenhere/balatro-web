@@ -211,13 +211,13 @@ html, body {
 /* ---------- Leaderboard (same as the options popup: JOKER_GREY bfc7d5 frame + L_BLACK 4f6367 panel + ORANGE fda200 back) ---------- */
 @font-face {
   font-family: 'BalatroCJK';
-  src: url('../fonts/balatro-cjk.ttf') format('truetype');
+  src: url('../../shared/fonts/balatro-cjk.ttf') format('truetype');
   font-display: swap;
 }
 
 @font-face {
   font-family: 'm6x11plus';
-  src: url('../fonts/m6x11plus.ttf') format('truetype');
+  src: url('../../shared/fonts/m6x11plus.ttf') format('truetype');
   font-display: swap;
 }
 
@@ -306,32 +306,42 @@ html, body {
   border-top: 9px solid #FE5F55;
 }
 
-/* Sub-tabs: ante runs / progress board (second dimension under the source tabs) */
+/* Board tabs: ante runs / progress — same red plate + triangle pointer as the standalone pages */
 #lb-subtabs {
   display: flex;
   justify-content: center;
   gap: 8px;
   margin: 0 0 10px;
+  padding-top: 8px;
 }
 
 .lb-subtab {
+  position: relative;
   border: none;
-  background: #4a5a6a;
-  color: #dfe8ea;
-  border-radius: 6px;
+  background: #FE5F55;
+  color: #fff;
+  border-radius: 8px;
   padding: 6px 16px;
   cursor: pointer;
   font-family: inherit;
   font-size: 13px;
-  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.28);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.3);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3);
 }
 
-.lb-subtab:hover { background: #5b6e80; }
-.lb-subtab:active { transform: translateY(1px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.28); }
-.lb-subtab.active {
-  background: #009dfd;
-  color: #fff;
-  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.3);
+.lb-subtab:hover { background: #ff756c; }
+.lb-subtab:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
+
+/* Selected tab: red triangle pointer above (same as the standalone pages) */
+.lb-subtab.active::before {
+  content: '';
+  position: absolute;
+  top: -13px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-left: 7px solid transparent;
+  border-right: 7px solid transparent;
+  border-top: 9px solid #FE5F55;
 }
 
 #lb-name-row {
@@ -909,7 +919,6 @@ html, body {
   #lb-optin-btns button { padding: 7px 0; font-size: 14px; }
   .lb-privacy-text { max-height: 30vh; overflow-y: auto; }
 }
-
 /* ---------- Local server save sync status (server_sync.js) ---------- */
 #server-sync {
   position: fixed;

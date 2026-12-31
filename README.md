@@ -8,7 +8,7 @@ A web version of Balatro powered by LÖVE wasm (love.js), bundled with a Bun + E
 
 ## Features
 
-- **Play directly in the browser**: LÖVE 11 compiled to wasm, the game logic runs as-is; the loading screen, clipboard bridge, save import/export and other web-shell pieces live in `public/js/`.
+- **Play directly in the browser**: LÖVE 11 compiled to wasm, the game logic runs as-is; the loading screen, clipboard bridge, save import/export and other web-shell pieces live in `public/game/js/`.
 - **15 official languages**: `en-us`, `de`, `es_419`, `es_ES`, `fr`, `id`, `it`, `ja`, `ko`, `nl`, `pl`, `pt_BR`, `ru`, `zh_CN`, `zh_TW`, switchable from the main menu; Chinese/Japanese/Korean use Noto Sans CJK fonts.
 - **Slot-based save sync**: the server's `saves` table stores slot `0` (root shared files such as `settings.jkr`, `metrics.jkr`) and slots `1/2/3` (profiles P1/P2/P3, each with its own ETag). Whoever plays a profile only writes that slot; `If-Match` optimistic locking returns 412 on conflict, never silently overwriting.
 - **Local PK leaderboards**: Ante Run leaderboard and progress leaderboard (`/api/local/leaderboard`, `/api/local/progress`); cheat profiles (`all_unlocked`) are excluded.
@@ -21,14 +21,19 @@ A web version of Balatro powered by LÖVE wasm (love.js), bundled with a Bun + E
 /
 ├── public/                 static site (site root)
 │   ├── index.html
-│   ├── css/style.css
-│   ├── js/                 run.js · save_sync.js · server_sync.js · ui_lang.js
-│   ├── engine/             love.min.js · love.wasm (love.js runtime)
-│   ├── fonts/              balatro-cjk.ttf · m6x11plus.ttf
-│   └── game/               ported game.love directory (gitignored, not in repo)
-│       ├── game.love
-│       ├── game.love.part1
-│       └── game.love.part2
+│   ├── shared/
+│   │   ├── theme.css       standalone-page theme tokens
+│   │   └── fonts/          balatro-cjk.ttf · m6x11plus.ttf · OFL.txt
+│   └── game/
+│       ├── css/style.css
+│       ├── js/             ES modules: main.js (entry) · core · clipboard · player · leaderboard ·
+│       │                   about · privacy · save-backup · pointer-fix · debug · idb-patch;
+│       │                   classic scripts: save_sync.js · server_sync.js · ui_lang.js
+│       ├── engine/         love.min.js · love.wasm (love.js runtime)
+│       └── love/           ported game.love directory (gitignored, not in repo)
+│           ├── game.love
+│           ├── game.love.part1
+│           └── game.love.part2
 ├── src/                    local server (Clean Architecture)
 │   ├── domain/             pure business rules (save snapshots/slots, leaderboard, progress entities)
 │   ├── application/        ports + use-cases
@@ -37,7 +42,7 @@ A web version of Balatro powered by LÖVE wasm (love.js), bundled with a Bun + E
 │   └── main.js             composition root
 ├── test/                   bun:test suites (domain / use-cases / integration / architecture)
 ├── tools/                  build scripts
-│   └── build-love.mjs      generates public/game/game.love + parts from a base game.love
+│   └── build-love.mjs      generates public/game/love/game.love + parts from a base game.love
 ├── Dockerfile
 └── compose.yaml
 ```
@@ -50,7 +55,7 @@ Requires [Bun](https://bun.sh/) >= 1.3.
 bun install
 
 # Prepare game.love: build the base from the port W0W53R/web-balatro (see below),
-# then apply the patches to generate public/game/game.love before running
+# then apply the patches to generate public/game/love/game.love before running
 bun run build:love -- <base-game.love>
 
 bun run dev      # http://127.0.0.1:3000
@@ -70,7 +75,7 @@ Production mode: `bun start`. Environment variables:
 
 This project's `game.love` is based on the web port package from [`W0W53R/web-balatro`](https://github.com/W0W53R/web-balatro) (with the `web_patches.lua` web bridge), plus the necessary web patches applied by this project. Neither the port package itself nor the patched output is included in this repository.
 
-**Get the port**: go to [`W0W53R/web-balatro`](https://github.com/W0W53R/web-balatro) and follow its README to provide a `Balatro.exe` and Build in the browser to obtain the ported `game.love` (whether that project offers a ready-made `.love` download is subject to its documentation). Built this way from a legitimate copy, the package already carries all original features (15 languages, official CJK fonts, P1/P2/P3 profile tabs, nickname input, unlock all, etc.); you must then run `build:love` below to patch it into `public/game/game.love` before running.
+**Get the port**: go to [`W0W53R/web-balatro`](https://github.com/W0W53R/web-balatro) and follow its README to provide a `Balatro.exe` and Build in the browser to obtain the ported `game.love` (whether that project offers a ready-made `.love` download is subject to its documentation). Built this way from a legitimate copy, the package already carries all original features (15 languages, official CJK fonts, P1/P2/P3 profile tabs, nickname input, unlock all, etc.); you must then run `build:love` below to patch it into `public/game/love/game.love` before running.
 
 **Apply patches (required before running)**: this project needs a few necessary web patches to fully integrate with the web shell (leaderboard/progress reporting, save flush notification, language bridge, main-menu leaderboard entry, hiding the video tab). Run:
 
@@ -82,7 +87,7 @@ The script only applies the necessary patches and leaves the rest of the base un
 
 Options:
 
-- `--out <path>`: output path, defaults to `public/game/game.love`
+- `--out <path>`: output path, defaults to `public/game/love/game.love`
 - `--no-split`: do not generate `game.love.part1` / `game.love.part2`
 - `-h, --help`: help
 
@@ -96,24 +101,24 @@ The script first verifies the base is a port package containing `web_patches.lua
 
 Build output:
 
-- `public/game/game.love`: the full package; unless `--no-split` is given, it is also split into `game.love.part1` / `game.love.part2` (for static hosts with a 25 MiB per-file limit; `run.js` requests the full package first and falls back to the parts on 404).
-- Updates `GAME_VER` in `public/js/run.js` to the first 10 hex chars of the output's SHA-256.
+- `public/game/love/game.love`: the full package; unless `--no-split` is given, it is also split into `game.love.part1` / `game.love.part2` (for static hosts with a 25 MiB per-file limit; `main.js` requests the full package first and falls back to the parts on 404).
+- Updates `GAME_VER` in `public/game/js/main.js` to the first 10 hex chars of the output's SHA-256.
 - Builds are deterministic: the same base + the same Bun version yield identical bytes and hashes.
 
 ## Docker / Compose
 
 ```bash
-# Generate public/game/game.love with build:love first (required before running)
+# Generate public/game/love/game.love with build:love first (required before running)
 docker compose up -d --build
 ```
 
-- Service `balatro-web`: image `balatro-web:v0.2`, ports `3000:3000`, volume `./data:/data`, `restart: unless-stopped`.
+- Service `balatro-web`: image `balatro-web:v1.0`, ports `3000:3000`, volume `./data:/data`, `restart: unless-stopped`.
 - `Dockerfile` is multi-stage: the `$BUILDPLATFORM` stage runs `bun install --frozen-lockfile --production`, then copies `node_modules` into the target-arch `oven/bun:1-alpine` (no qemu needed for arm64 cross-builds).
 - Or build and run manually:
 
 ```bash
-docker build -t balatro-web:v0.2 .
-docker run -d --name balatro-web -p 3000:3000 -v "$PWD/data:/data" balatro-web:v0.2
+docker build -t balatro-web:v1.0 .
+docker run -d --name balatro-web -p 3000:3000 -v "$PWD/data:/data" balatro-web:v1.0
 ```
 
 ## Local server API
@@ -138,7 +143,7 @@ Save slot conventions:
 
 ## Save sync mechanism (frontend)
 
-`public/js/server_sync.js` (`window.BalatroServerSync`):
+`public/game/js/server_sync.js` (`window.BalatroServerSync`):
 
 1. Before boot, probes `/api/local/status`; if unreachable, enters `nosync` (static-only deploy).
 2. Fetches `GET /api/local/save` and, before the wasm FS boots (`Module.preRun`), hydrates slots into `/home/web_user/love/game`: slot 0 files go to the root, slots 1–3 go under `N/`.
@@ -158,8 +163,8 @@ This project's own code (web shell, local server, build script) is released unde
 
 ## Third-party notices
 
-- `public/js/run.js` loader: based on [`W0W53R/web-balatro`](https://github.com/W0W53R/web-balatro)'s `runVersion.js` (MIT, Copyright (c) 2025 W0W53R) and `2dengine/love.js`'s `player.js` (MIT, Copyright (c) 2022 2dengine LLC)
-- love.js (`public/engine/love.min.js`, `love.wasm`): MIT
-- Noto Sans CJK (`public/fonts/balatro-cjk.ttf`): SIL Open Font License 1.1, see `public/fonts/OFL.txt`
+- `public/game/js/main.js` loader: based on [`W0W53R/web-balatro`](https://github.com/W0W53R/web-balatro)'s `runVersion.js` (MIT, Copyright (c) 2025 W0W53R) and `2dengine/love.js`'s `player.js` (MIT, Copyright (c) 2022 2dengine LLC)
+- love.js (`public/game/engine/love.min.js`, `love.wasm`): MIT
+- Noto Sans CJK (`public/shared/fonts/balatro-cjk.ttf`): SIL Open Font License 1.1, see `public/shared/fonts/OFL.txt`
 - `m6x11plus.ttf`: Daniel Linssen's m6x11 font, free to use with attribution
 - Balatro itself and its official text/art assets: copyright LocalThunk, **not in this repository**; `tools/build-love.mjs` contains only patching logic

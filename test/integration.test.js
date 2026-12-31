@@ -423,32 +423,32 @@ describe('static site', () => {
     assert.equal(home.headers.get('x-content-type-options'), 'nosniff');
     assert.ok(home.raw.length > 0);
 
-    const wasm = await call('GET', '/engine/love.wasm');
+    const wasm = await call('GET', '/game/engine/love.wasm');
     assert.equal(wasm.status, 200);
     assert.equal(wasm.headers.get('content-type'), 'application/wasm');
     assert.ok(Number(wasm.headers.get('content-length')) > 1_000_000);
 
     // game.love is a user-supplied copyrighted asset and not committed; only check static serving and MIME when present locally
-    const lovePath = path.join(import.meta.dir, '..', 'public', 'game', 'game.love');
+    const lovePath = path.join(import.meta.dir, '..', 'public', 'game', 'love', 'game.love');
     if (fs.existsSync(lovePath)) {
-      const love = await call('GET', '/game/game.love');
+      const love = await call('GET', '/game/love/game.love');
       assert.equal(love.status, 200);
       assert.equal(love.headers.get('content-type'), 'application/octet-stream');
     }
 
-    const css = await call('GET', '/css/style.css');
+    const css = await call('GET', '/game/css/style.css');
     assert.equal(css.status, 200);
     assert.equal(css.headers.get('content-type'), 'text/css; charset=utf-8');
 
-    const script = await call('GET', '/js/server_sync.js');
+    const script = await call('GET', '/game/js/server_sync.js');
     assert.equal(script.status, 200);
     assert.equal(script.headers.get('content-type'), 'text/javascript; charset=utf-8');
 
-    const run = await call('GET', '/js/run.js');
-    assert.equal(run.status, 200);
-    assert.equal(run.headers.get('content-type'), 'text/javascript; charset=utf-8');
+    const main = await call('GET', '/game/js/main.js');
+    assert.equal(main.status, 200);
+    assert.equal(main.headers.get('content-type'), 'text/javascript; charset=utf-8');
 
-    const font = await call('GET', '/fonts/balatro-cjk.ttf');
+    const font = await call('GET', '/shared/fonts/balatro-cjk.ttf');
     assert.equal(font.status, 200);
     assert.equal(font.headers.get('content-type'), 'font/ttf');
   });
@@ -470,8 +470,10 @@ describe('static site', () => {
       '/bun.lock',
       '/test/integration.test.js',
       '/data/balatro.db',
-      '/fonts/',
-      '/fonts',
+      '/shared/fonts/',
+      '/shared/fonts',
+      '/game/love/',
+      '/game/love',
       '/nope.txt',
       '/..%2f..%2fetc%2fpasswd',
       '/%2e%2e/%2e%2e/etc/passwd',

@@ -1,6 +1,6 @@
 {
   "name": "balatro-local-server",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Balatro web local server: static hosting + local PK leaderboards + shared save sync (Bun + Express, Clean Architecture).",
   "type": "module",

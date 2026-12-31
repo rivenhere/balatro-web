@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Build this project's public/game/game.love from a "web port" Balatro game.love.
+ * Build this project's public/game/love/game.love from a "web port" Balatro game.love.
  *
  * Usage:
  *   bun run build:love -- <base-game.love> [--out <path>] [--no-split]
@@ -13,8 +13,8 @@
  * language bridge (lang), main-menu leaderboard entry, hiding the "Video" settings tab. No external links are rewritten.
  *
  * After building it:
- *   - writes game.love and splits it into game.love.part1 / game.love.part2 (matching run.js's part fallback)
- *   - updates GAME_VER in public/js/run.js to the first 10 hex chars of the output's SHA-256
+ *   - writes game.love and splits it into game.love.part1 / game.love.part2 (matching main.js's part fallback)
+ *   - updates GAME_VER in public/game/js/main.js to the first 10 hex chars of the output's SHA-256
  */
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -23,8 +23,8 @@ import { fileURLToPath } from 'node:url';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const DEFAULT_OUT = path.join(ROOT, 'public', 'game', 'game.love');
-const RUN_JS = path.join(ROOT, 'public', 'js', 'run.js');
+const DEFAULT_OUT = path.join(ROOT, 'public', 'game', 'love', 'game.love');
+const MAIN_JS = path.join(ROOT, 'public', 'game', 'js', 'main.js');
 // Marker for a package already patched by this script (written at the end of web_patches.lua), used to refuse double-patching
 const PATCH_MARKER = '-- [balatro-web]';
 
@@ -61,7 +61,7 @@ base is a ported game.love carrying the web_patches.lua web bridge (e.g. built w
 The script applies only the web patches this project needs and changes nothing else.
 
 Options:
-  --out <path>       output path (default: public/game/game.love)
+  --out <path>       output path (default: public/game/love/game.love)
   --no-split         do not generate game.love.part1 / game.love.part2
   -h, --help         show this help`;
 
@@ -594,14 +594,14 @@ async function main() {
 
   let verNote = '';
   const isDefaultOut = path.resolve(args.out) === path.resolve(DEFAULT_OUT);
-  if (isDefaultOut && existsSync(RUN_JS)) {
-    const runJs = readFileSync(RUN_JS, 'utf8');
+  if (isDefaultOut && existsSync(MAIN_JS)) {
+    const mainJs = readFileSync(MAIN_JS, 'utf8');
     const re = /var GAME_VER = '[0-9a-f]{10}';/;
-    if (re.test(runJs)) {
-      const updated = runJs.replace(re, `var GAME_VER = '${short}';`);
-      if (updated !== runJs) {
-        writeFileSync(RUN_JS, updated);
-        verNote = ' (updated GAME_VER in public/js/run.js)';
+    if (re.test(mainJs)) {
+      const updated = mainJs.replace(re, `var GAME_VER = '${short}';`);
+      if (updated !== mainJs) {
+        writeFileSync(MAIN_JS, updated);
+        verNote = ' (updated GAME_VER in public/game/js/main.js)';
       } else {
         verNote = ' (GAME_VER unchanged)';
       }

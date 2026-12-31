@@ -1,9 +1,9 @@
-# Balatro web v0.2 local server (Docker Compose)
+# Balatro web v1.0 local server (Docker Compose)
 #
 # Run from the repository root:
 #   docker compose up -d --build
 #
-# The image depends on the local public/game/ (with your own game.love), so use build here instead of image;
+# The image depends on the local public/game/love/ (with your own game.love), so use build here instead of image;
 # after changing source or public/, re-run with --build. Saves and leaderboard data land in ./data/balatro.db.
 name: balatro-web
 
@@ -12,7 +12,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: balatro-web:v0.2
+    image: balatro-web:v1.0
     container_name: balatro-web
     restart: unless-stopped
     ports:

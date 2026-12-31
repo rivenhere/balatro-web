@@ -8,7 +8,7 @@
 
 ## 功能
 
-- **浏览器直接游玩**：LÖVE 11 编译为 wasm，游戏逻辑原样运行；加载页、剪贴板桥、存档导入导出等网页外壳在 `public/js/`。
+- **浏览器直接游玩**：LÖVE 11 编译为 wasm，游戏逻辑原样运行；加载页、剪贴板桥、存档导入导出等网页外壳在 `public/game/js/`。
 - **15 种官方语言**：`en-us`、`de`、`es_419`、`es_ES`、`fr`、`id`、`it`、`ja`、`ko`、`nl`、`pl`、`pt_BR`、`ru`、`zh_CN`、`zh_TW`，可在主菜单切换；中文/日文/韩文使用 Noto Sans CJK 字体。
 - **存档同步（按槽位）**：服务器端 `saves` 表保存槽位 `0`（`settings.jkr`、`metrics.jkr` 等根目录共享文件）与 `1/2/3`（P1/P2/P3 三个档案，各自独立 ETag）。谁玩哪个档案就只写对应槽位；`If-Match` 乐观锁，冲突返回 412，不会静默覆盖。
 - **本地 PK 排行榜**：底注征程榜与进度榜（`/api/local/leaderboard`、`/api/local/progress`），作弊档（`all_unlocked`）不上榜。
@@ -21,14 +21,19 @@
 /
 ├── public/                 静态站点（站点根）
 │   ├── index.html
-│   ├── css/style.css
-│   ├── js/                 run.js · save_sync.js · server_sync.js · ui_lang.js
-│   ├── engine/             love.min.js · love.wasm（love.js 运行时）
-│   ├── fonts/              balatro-cjk.ttf · m6x11plus.ttf
-│   └── game/               移植版 game.love 目录（.gitignore 忽略，不入库）
-│       ├── game.love
-│       ├── game.love.part1
-│       └── game.love.part2
+│   ├── shared/
+│   │   ├── theme.css       独立页面主题变量
+│   │   └── fonts/          balatro-cjk.ttf · m6x11plus.ttf · OFL.txt
+│   └── game/
+│       ├── css/style.css
+│       ├── js/             ES 模块：main.js（入口）· core · clipboard · player · leaderboard ·
+│       │                   about · privacy · save-backup · pointer-fix · debug · idb-patch；
+│       │                   经典脚本：save_sync.js · server_sync.js · ui_lang.js
+│       ├── engine/         love.min.js · love.wasm（love.js 运行时）
+│       └── love/           移植版 game.love 目录（.gitignore 保留，不入库）
+│           ├── game.love
+│           ├── game.love.part1
+│           └── game.love.part2
 ├── src/                    本地服务器（Clean Architecture）
 │   ├── domain/             纯业务规则（存档快照/槽位、榜单、进度实体）
 │   ├── application/        ports + use-cases
@@ -37,7 +42,7 @@
 │   └── main.js             组合根
 ├── test/                   bun:test 用例（domain / use-cases / integration / architecture）
 ├── tools/                  构建脚本
-│   └── build-love.mjs      由 base game.love 生成 public/game/game.love + 分片
+│   └── build-love.mjs      由 base game.love 生成 public/game/love/game.love + 分片
 ├── Dockerfile
 └── compose.yaml
 ```
@@ -50,7 +55,7 @@
 bun install
 
 # 准备 game.love：从移植版 W0W53R/web-balatro 构建得到 base（见下节），
-# 运行前必须先打补丁生成 public/game/game.love
+# 运行前必须先打补丁生成 public/game/love/game.love
 bun run build:love -- <base-game.love>
 
 bun run dev      # http://127.0.0.1:3000
@@ -70,7 +75,7 @@ bun test         # 47 个用例
 
 本项目的 `game.love` 是在网页移植版 [`W0W53R/web-balatro`](https://github.com/W0W53R/web-balatro) 的移植包（带 `web_patches.lua` 网页桥）基础上，打上本项目必要的 web 补丁得到的。仓库不提供移植包本身，也不提供补丁后的成品。
 
-**获取移植版**：前往 [`W0W53R/web-balatro`](https://github.com/W0W53R/web-balatro)，按它的 README 提供 `Balatro.exe` 在浏览器里 Build 得到移植版 `game.love`（该项目是否提供现成 `.love` 下载以其说明为准）。正版玩家这样构建出的包自带原版全部功能（15 语、官方 CJK 字体、P1/P2/P3 档案标签页、昵称输入、解锁全部等）；拿到后必须先运行下面的 `build:love` 打补丁生成 `public/game/game.love` 才能运行。
+**获取移植版**：前往 [`W0W53R/web-balatro`](https://github.com/W0W53R/web-balatro)，按它的 README 提供 `Balatro.exe` 在浏览器里 Build 得到移植版 `game.love`（该项目是否提供现成 `.love` 下载以其说明为准）。正版玩家这样构建出的包自带原版全部功能（15 语、官方 CJK 字体、P1/P2/P3 档案标签页、昵称输入、解锁全部等）；拿到后必须先运行下面的 `build:love` 打补丁生成 `public/game/love/game.love` 才能运行。
 
 **打补丁（运行前必须执行）**：本项目需要几处必要的 web 补丁才能完整接入网页外壳（排行榜/进度上报、存档落盘通知、语言桥、主菜单排行榜入口、隐藏视频页签），执行：
 
@@ -82,7 +87,7 @@ bun run build:love -- <base-game.love>
 
 选项：
 
-- `--out <path>`：输出路径，默认 `public/game/game.love`
+- `--out <path>`：输出路径，默认 `public/game/love/game.love`
 - `--no-split`：不生成 `game.love.part1` / `game.love.part2`
 - `-h, --help`：帮助
 
@@ -96,24 +101,24 @@ bun run build:love -- <base-game.love>
 
 构建产物：
 
-- `public/game/game.love`：完整包；若未指定 `--no-split`，同时按两半切成 `game.love.part1` / `game.love.part2`（单文件 25 MiB 限制的静态托管用；`run.js` 先请求整包，404 时回退分片）。
-- 自动把 `public/js/run.js` 的 `GAME_VER` 更新为产物 SHA-256 前 10 位。
+- `public/game/love/game.love`：完整包；若未指定 `--no-split`，同时按两半切成 `game.love.part1` / `game.love.part2`（单文件 25 MiB 限制的静态托管用；`main.js` 先请求整包，404 时回退分片）。
+- 自动把 `public/game/js/main.js` 的 `GAME_VER` 更新为产物 SHA-256 前 10 位。
 - 构建是确定性的：同一份 base + 同一版本 Bun 得到相同字节与哈希。
 
 ## Docker / Compose
 
 ```bash
-# 先用 build:love 打补丁生成 public/game/game.love（运行前必须执行）
+# 先用 build:love 打补丁生成 public/game/love/game.love（运行前必须执行）
 docker compose up -d --build
 ```
 
-- 服务 `balatro-web`：镜像 `balatro-web:v0.2`，映射 `3000:3000`，数据卷 `./data:/data`，`restart: unless-stopped`。
+- 服务 `balatro-web`：镜像 `balatro-web:v1.0`，映射 `3000:3000`，数据卷 `./data:/data`，`restart: unless-stopped`。
 - `Dockerfile` 多阶段：`$BUILDPLATFORM` 阶段 `bun install --frozen-lockfile --production`，再把 `node_modules` 拷入目标架构的 `oven/bun:1-alpine`（arm64 交叉构建无需 qemu）。
 - 也可以手动构建运行：
 
 ```bash
-docker build -t balatro-web:v0.2 .
-docker run -d --name balatro-web -p 3000:3000 -v "$PWD/data:/data" balatro-web:v0.2
+docker build -t balatro-web:v1.0 .
+docker run -d --name balatro-web -p 3000:3000 -v "$PWD/data:/data" balatro-web:v1.0
 ```
 
 ## 本地服务器 API
@@ -138,7 +143,7 @@ docker run -d --name balatro-web -p 3000:3000 -v "$PWD/data:/data" balatro-web:v
 
 ## 存档同步机制（前端）
 
-`public/js/server_sync.js`（`window.BalatroServerSync`）：
+`public/game/js/server_sync.js`（`window.BalatroServerSync`）：
 
 1. 启动前探测 `/api/local/status`；不可达则 `nosync`（纯静态部署）。
 2. 拉取 `GET /api/local/save`，在 wasm FS 启动前（`Module.preRun`）按槽位水合到 `/home/web_user/love/game`：槽位 0 的文件直接放根，槽位 1–3 放 `N/` 下。
@@ -158,8 +163,8 @@ docker run -d --name balatro-web -p 3000:3000 -v "$PWD/data:/data" balatro-web:v
 
 ## 第三方说明
 
-- `public/js/run.js` 加载器：基于 [`W0W53R/web-balatro`](https://github.com/W0W53R/web-balatro) 的 `runVersion.js`（MIT，Copyright (c) 2025 W0W53R）与 `2dengine/love.js` 的 `player.js`（MIT，Copyright (c) 2022 2dengine LLC）
-- love.js（`public/engine/love.min.js`、`love.wasm`）：MIT
-- Noto Sans CJK（`public/fonts/balatro-cjk.ttf`）：SIL Open Font License 1.1，见 `public/fonts/OFL.txt`
+- `public/game/js/main.js` 加载器：基于 [`W0W53R/web-balatro`](https://github.com/W0W53R/web-balatro) 的 `runVersion.js`（MIT，Copyright (c) 2025 W0W53R）与 `2dengine/love.js` 的 `player.js`（MIT，Copyright (c) 2022 2dengine LLC）
+- love.js（`public/game/engine/love.min.js`、`love.wasm`）：MIT
+- Noto Sans CJK（`public/shared/fonts/balatro-cjk.ttf`）：SIL Open Font License 1.1，见 `public/shared/fonts/OFL.txt`
 - `m6x11plus.ttf`：Daniel Linssen 的 m6x11 字体，免费使用需署名
 - Balatro 游戏本体及官方文本/美术资源：版权归 LocalThunk，**不在本仓库中**；`tools/build-love.mjs` 只包含补丁逻辑

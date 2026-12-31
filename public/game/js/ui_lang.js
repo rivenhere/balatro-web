@@ -2,14 +2,15 @@
  * ui_lang.js — page-side DOM popup strings (not part of the game.love UI).
  *
  * The in-game language is reported via the web-balatro:lang:<key> bridge; the choice is stored in localStorage
- * so popups still match the game language after a reload. Language order (15): en-us, zh_CN, de, es_ES,
- * fr, ja, es_419, id, it, ko, nl, pl, pt_BR, ru, zh_TW.
+ * so popups still match the game language after a reload. Before anything is stored, the default comes from
+ * navigator.language (falling back to en-us when the browser locale is not one of ours).
+ * Language order (15): en-us, zh_CN, de, es_ES, fr, ja, es_419, id, it, ko, nl, pl, pt_BR, ru, zh_TW.
  * Usage: BalatroUI.t(key, vars) / BalatroUI.setLang(key) / BalatroUI.getLang()
  */
 (function () {
   var LANGS = ["en-us", "zh_CN", "de", "es_ES", "fr", "ja", "es_419", "id", "it", "ko", "nl", "pl", "pt_BR", "ru", "zh_TW"];
   var STORE_KEY = 'balatro_ui_lang';
-  var DEFAULT_LANG = 'zh_CN';
+  var DEFAULT_LANG = 'en-us';
   var T = {
     "common.back": ["Back", "返回", "Zurück", "Volver", "Retour", "戻る", "Volver", "Kembali", "Indietro", "뒤로", "Terug", "Wstecz", "Voltar", "Назад", "返回"],
     "common.cancel": ["Cancel", "取消", "Abbrechen", "Cancelar", "Annuler", "キャンセル", "Cancelar", "Batal", "Annulla", "취소", "Annuleren", "Anuluj", "Cancelar", "Отмена", "取消"],
@@ -26,7 +27,8 @@
     "common.errGame": ["Game error: ", "游戏报错: ", "Spielfehler: ", "Error del juego: ", "Erreur de jeu : ", "ゲームエラー: ", "Error del juego: ", "Kesalahan game: ", "Errore di gioco: ", "게임 오류: ", "Spelfout: ", "Błąd gry: ", "Erro do jogo: ", "Ошибка игры: ", "遊戲報錯: "],
     "common.errScript": ["Script error: ", "脚本错误: ", "Skriptfehler: ", "Error de script: ", "Erreur de script : ", "スクリプトエラー: ", "Error de script: ", "Kesalahan skrip: ", "Errore script: ", "스크립트 오류: ", "Scriptfout: ", "Błąd skryptu: ", "Erro de script: ", "Ошибка скрипта: ", "腳本錯誤: "],
     "common.errTail": ["—— Recent log ——", "—— 最近日志 ——", "—— Letztes Protokoll ——", "—— Registro reciente ——", "—— Journal récent ——", "—— 最近のログ ——", "—— Registro reciente ——", "—— Log terbaru ——", "—— Log recente ——", "—— 최근 로그 ——", "—— Recente log ——", "—— Ostatni dziennik ——", "—— Registro recente ——", "—— Последний журнал ——", "—— 最近日誌 ——"],
-    "common.errEngine": ["Could not load engine/love.min.js", "无法加载 engine/love.min.js", "engine/love.min.js konnte nicht geladen werden", "No se pudo cargar engine/love.min.js", "Impossible de charger engine/love.min.js", "engine/love.min.js を読み込めません", "No se pudo cargar engine/love.min.js", "Tidak dapat memuat engine/love.min.js", "Impossibile caricare engine/love.min.js", "engine/love.min.js를 불러올 수 없습니다", "Kan engine/love.min.js niet laden", "Nie można wczytać engine/love.min.js", "Não foi possível carregar engine/love.min.js", "Не удалось загрузить engine/love.min.js", "無法載入 engine/love.min.js"],
+    "common.errEngine": ["Could not load game/engine/love.min.js", "无法加载 game/engine/love.min.js", "game/engine/love.min.js konnte nicht geladen werden", "No se pudo cargar game/engine/love.min.js", "Impossible de charger game/engine/love.min.js", "game/engine/love.min.js を読み込めません", "No se pudo cargar game/engine/love.min.js", "Tidak dapat memuat game/engine/love.min.js", "Impossibile caricare game/engine/love.min.js", "game/engine/love.min.js를 불러올 수 없습니다", "Kan game/engine/love.min.js niet laden", "Nie można wczytać game/engine/love.min.js", "Não foi possível carregar game/engine/love.min.js", "Не удалось загрузить game/engine/love.min.js", "無法載入 game/engine/love.min.js"],
+    "lb.nameInvalid": ["Name can't contain < > & \" ' `", "昵称不能包含 < > & \" ' ` 这些符号", "Der Name darf keine Zeichen < > & \" ' ` enthalten", "El nombre no puede contener los caracteres < > & \" ' `", "Le nom ne peut pas contenir les caractères < > & \" ' `", "名前に < > & \" ' ` は使えません", "El nombre no puede contener los caracteres < > & \" ' `", "Nama tidak boleh berisi karakter < > & \" ' `", "Il nome non può contenere i caratteri < > & \" ' `", "이름에는 < > & \" ' ` 문자를 사용할 수 없습니다", "De naam mag geen tekens < > & \" ' ` bevatten", "Nazwa nie może zawierać znaków < > & \" ' `", "O nome não pode conter os caracteres < > & \" ' `", "Имя не может содержать символы < > & \" ' `", "暱稱不能包含 < > & \" ' ` 這些符號"],
     "lb.tabOnline": ["ONLINE", "在线榜", "ONLINE", "EN LÍNEA", "EN LIGNE", "オンライン", "EN LÍNEA", "ONLINE", "ONLINE", "온라인", "ONLINE", "ONLINE", "ONLINE", "ОНЛАЙН", "線上榜"],
     "lb.tabLocal": ["LOCAL PK", "本地 PK", "LOKALER PK", "PK LOCAL", "PK LOCAL", "ローカル PK", "PK LOCAL", "PK LOKAL", "PK LOCALE", "로컬 PK", "LOKALE PK", "LOKALNY PK", "PK LOCAL", "ЛОКАЛЬНЫЙ PK", "本地 PK"],
     "lb.subRuns": ["Ante Runs", "底注征程", "Ante-Läufe", "Carreras de apuestas", "Parcours d’antes", "アンティの旅", "Carreras de apuestas", "Lari Ante", "Corse Ante", "앤티 도전", "Ante-runs", "Biegi Ante", "Corridas de Ante", "Забеги по ante", "底注征程"],
@@ -160,6 +162,7 @@
   try {
     var saved = localStorage.getItem(STORE_KEY);
     if (saved && LANGS.indexOf(saved) >= 0) lang = saved;
+    else lang = norm(navigator.language || navigator.userLanguage || '');
   } catch (e) { }
 
   function norm(k) {
