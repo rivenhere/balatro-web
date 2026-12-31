@@ -798,7 +798,9 @@ html, body {
 
 #privacy-backdrop .lb-panel { width: min(460px, 92vw); }
 
-#privacy-backdrop .lb-privacy-text {
+#privacy-backdrop .lb-privacy-text,
+#save-backdrop .lb-privacy-text,
+#lb-optin-backdrop .lb-privacy-text {
   font-size: 12px;
   line-height: 1.7;
   color: rgba(255, 255, 255, 0.72);
@@ -827,15 +829,6 @@ html, body {
 
 /* ---------- Save management popup ---------- */
 #save-backdrop .lb-panel { width: min(460px, 92vw); }
-
-#save-backdrop .lb-privacy-text {
-  font-size: 12px;
-  line-height: 1.7;
-  color: rgba(255, 255, 255, 0.72);
-  background: #141419;
-  border-radius: 8px;
-  padding: 10px 12px;
-}
 
 .save-state {
   min-height: 20px;
