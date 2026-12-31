@@ -190,6 +190,9 @@
     }, true);
 
     document.addEventListener('paste', function (event) {
+      // Let the browser paste normally into DOM inputs (feedback, rename, ...).
+      var t = event.target;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
       var text = event.clipboardData && event.clipboardData.getData('text/plain');
       if (typeof text === 'string') {
         lastPasteEvent = Date.now();
@@ -1352,14 +1355,17 @@
   // Refocus the canvas when the page gets focus (also needed when embedded in an iframe)
   window.onclick = function () { window.focus(); if (canvas) canvas.focus(); };
 
-  // DOM input key protection: the game's SDL keydown preventDefaults Backspace and friends,
-  // swallowing typing/deleting in inputs. Remove the block in the capture phase (same trick as the paste bridge; the game still gets the key).
-  window.addEventListener('keydown', function (event) {
-    var t = event.target;
-    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) {
-      event.preventDefault = function () { };
-    }
-  }, true);
+  // DOM input key protection: the game's SDL handlers preventDefault keydown/keypress/keyup, which
+  // swallows typing/deleting and character insertion in inputs. Remove the block in the capture phase
+  // (same trick as the paste bridge; the game still gets the key).
+  ['keydown', 'keypress', 'keyup'].forEach(function (type) {
+    window.addEventListener(type, function (event) {
+      var t = event.target;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) {
+        event.preventDefault = function () { };
+      }
+    }, true);
+  });
 
   // Phone portrait rotation — same approach as Gold Miner's app/index.html:
   // 1) Touch detection uses ontouchstart/maxTouchPoints (same as Gold Miner; matchMedia
