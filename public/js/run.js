@@ -970,6 +970,8 @@
 
   function showFb() {
     ensureFbUI();
+    var state = document.getElementById('fb-state');
+    if (state) { state.textContent = ''; state.className = 'fb-state'; }
     document.getElementById('fb-backdrop').classList.add('show');
   }
 
