@@ -56,7 +56,9 @@ describe('GET /api/local/status', () => {
   test('returns service identity, version, and response headers', async () => {
     const res = await call('GET', '/api/local/status');
     assert.equal(res.status, 200);
-    assert.deepEqual(res.json, { ok: true, local: true, version: '1.0', save: true });
+    assert.deepEqual(res.json, {
+      ok: true, local: true, version: '1.0', save: true, reg_mode: 'open', account: null,
+    });
     assert.equal(res.headers.get('cache-control'), 'no-store');
     assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
     assert.match(res.headers.get('content-type'), /^application\/json; charset=utf-8/);
@@ -571,7 +573,155 @@ describe('legacy database migration (single-row whole snapshot → per-slot)', (
       await check();
       await check(); // Reopening an already-migrated database does not migrate again
     } finally {
-      fs.rmSync(legacyDir, { recursive: true, force: true });
+      // Windows: WAL/-shm handles can linger for a moment after close; retry the cleanup briefly
+      for (let attempt = 0; ; attempt += 1) {
+        try {
+          fs.rmSync(legacyDir, { recursive: true, force: true });
+          break;
+        } catch (error) {
+          if (attempt >= 10 || error.code !== 'EBUSY') throw error;
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+      }
     }
+  });
+});
+
+describe('/api/local/session (local accounts)', () => {
+  test('register -> per-uid save & board -> login/logout -> recovery-code -> deletion flow', async () => {
+    // Register: one-time recovery code + session cookie
+    const reg = await call('POST', '/api/local/session/register', { json: { nickname: 'Alice' } });
+    assert.equal(reg.status, 201);
+    assert.match(reg.json.recovery_code, /^BAL-[0-9A-Z]{5}-[0-9A-Z]{5}-[0-9A-Z]{5}-[0-9A-Z]{5}$/);
+    assert.equal(reg.json.account.nickname, 'Alice');
+    assert.equal(reg.json.account.uid !== undefined, true);
+    const cookie = reg.headers.get('set-cookie').split(';')[0];
+    assert.match(cookie, /^bl_session=/);
+    assert.match(reg.headers.get('set-cookie'), /HttpOnly/);
+    assert.match(reg.headers.get('set-cookie'), /SameSite=Strict/);
+
+    // Session resolution
+    const me = await call('GET', '/api/local/session', { headers: { Cookie: cookie } });
+    assert.equal(me.status, 200);
+    assert.equal(me.json.account.nickname, 'Alice');
+    assert.equal(me.json.account.purge_at, null);
+    const status = await call('GET', '/api/local/status', { headers: { Cookie: cookie } });
+    assert.equal(status.json.account.nickname, 'Alice');
+    assert.equal(status.json.reg_mode, 'open');
+
+    // Saves become per-uid: the anonymous shared slots are not touched
+    const anonBefore = await call('GET', '/api/local/save');
+    const sharedSlot1 = JSON.stringify(anonBefore.json.slots['1'].files);
+    const emptyGet = await call('GET', '/api/local/save', { headers: { Cookie: cookie } });
+    assert.deepEqual(emptyGet.json.slots['1'].files, {});
+    const etag = emptyGet.json.slots['1'].etag;
+    const put = await call('PUT', '/api/local/save/1', {
+      headers: { Cookie: cookie, 'If-Match': etag, 'Content-Type': 'application/json' },
+      body: encodeSave({ 'profile.jkr': b64('alice-p1') }),
+    });
+    assert.equal(put.status, 204);
+    const anonGet = await call('GET', '/api/local/save');
+    assert.equal(JSON.stringify(anonGet.json.slots['1'].files), sharedSlot1);
+    const mineGet = await call('GET', '/api/local/save', { headers: { Cookie: cookie } });
+    assert.deepEqual(mineGet.json.slots['1'].files, { 'profile.jkr': b64('alice-p1') });
+    // Anonymous shared slot write does not affect the account slot
+    const anonEtag = anonGet.json.slots['1'].etag;
+    const anonPut = await call('PUT', '/api/local/save/1', {
+      headers: { 'If-Match': anonEtag, 'Content-Type': 'application/json' },
+      body: encodeSave({ 'profile.jkr': b64('shared-p1') }),
+    });
+    assert.equal(anonPut.status, 204);
+
+    // Scores land on the account board, displayed with the account nickname
+    await call('POST', '/api/local/leaderboard', {
+      json: { name: 'whatever', score: 1234, slot: 2 },
+      headers: { Cookie: cookie },
+    });
+    const board = await call('GET', '/api/local/leaderboard');
+    const aliceRow = board.json.top.find((row) => row.name === 'Alice');
+    assert.notEqual(aliceRow, undefined);
+    assert.equal(aliceRow.score, 1234);
+    assert.equal(board.json.top.some((row) => row.name === 'whatever'), false);
+
+    // Progress lands per (uid, slot)
+    await call('POST', '/api/local/progress', {
+      json: { name: 'whatever', progress: { discovered: { h: 5, o: 10 } } },
+      headers: { Cookie: cookie },
+    });
+    const progressBoard = await call('GET', '/api/local/progress');
+    const aliceEntry = progressBoard.json.players.find((p) => p.name === 'Alice');
+    assert.notEqual(aliceEntry, undefined);
+    assert.equal(aliceEntry.pct, 50);
+
+    // Logout invalidates the cookie
+    const out = await call('POST', '/api/local/session/logout', { headers: { Cookie: cookie } });
+    assert.equal(out.status, 200);
+    const meAfter = await call('GET', '/api/local/session', { headers: { Cookie: cookie } });
+    assert.equal(meAfter.json.account, null);
+
+    // Login with the recovery code
+    const login = await call('POST', '/api/local/session/login', {
+      json: { nickname: 'Alice', recovery_code: reg.json.recovery_code.toLowerCase() },
+    });
+    assert.equal(login.status, 200);
+    assert.equal(login.json.deletion_cancelled, false);
+    const cookie2 = login.headers.get('set-cookie').split(';')[0];
+
+    // Recovery code regeneration invalidates the old code
+    const re = await call('POST', '/api/local/session/recovery-code', {
+      json: { old_code: reg.json.recovery_code },
+      headers: { Cookie: cookie2 },
+    });
+    assert.equal(re.status, 200);
+    assert.match(re.json.recovery_code, /^BAL-/);
+    const oldLogin = await call('POST', '/api/local/session/login', {
+      json: { nickname: 'Alice', recovery_code: reg.json.recovery_code },
+    });
+    assert.equal(oldLogin.status, 401);
+    const wrongOld = await call('POST', '/api/local/session/recovery-code', {
+      json: { old_code: reg.json.recovery_code },
+      headers: { Cookie: cookie2 },
+    });
+    assert.equal(wrongOld.status, 401);
+
+    // Deletion: logout is immediate, login during the grace period cancels
+    const del = await call('POST', '/api/local/session/delete', { headers: { Cookie: cookie2 } });
+    assert.equal(del.status, 200);
+    assert.equal(del.json.purge_at !== undefined, true);
+    const meDeleted = await call('GET', '/api/local/session', { headers: { Cookie: cookie2 } });
+    assert.equal(meDeleted.json.account, null);
+    const back = await call('POST', '/api/local/session/login', {
+      json: { nickname: 'Alice', recovery_code: re.json.recovery_code },
+    });
+    assert.equal(back.status, 200);
+    assert.equal(back.json.deletion_cancelled, true);
+    const cookie3 = back.headers.get('set-cookie').split(';')[0];
+    const meBack = await call('GET', '/api/local/session', { headers: { Cookie: cookie3 } });
+    assert.equal(meBack.json.account.purge_at, null);
+
+    // Delete again and let the purge sweep remove everything (deadline moved to the past via cancel+re-request is not possible;
+    // so verify the sweep through the admin-free path: request deletion, then cancel explicitly)
+    const del2 = await call('POST', '/api/local/session/delete', { headers: { Cookie: cookie3 } });
+    assert.equal(del2.status, 200);
+    // cancel requires a session, which the deletion request just dropped -> login again
+    const back2 = await call('POST', '/api/local/session/login', {
+      json: { nickname: 'Alice', recovery_code: re.json.recovery_code },
+    });
+    assert.equal(back2.json.deletion_cancelled, true);
+    const cookie4 = back2.headers.get('set-cookie').split(';')[0];
+    const cancel = await call('POST', '/api/local/session/delete/cancel', { headers: { Cookie: cookie4 } });
+    assert.equal(cancel.status, 200);
+    const meFinal = await call('GET', '/api/local/session', { headers: { Cookie: cookie4 } });
+    assert.equal(meFinal.json.account.purge_at, null);
+
+    // Wrong-credential errors are uniform 401s; missing session on protected endpoints is 401
+    const bad = await call('POST', '/api/local/session/login', {
+      json: { nickname: 'Ghost', recovery_code: re.json.recovery_code },
+    });
+    assert.equal(bad.status, 401);
+    const noSession = await call('POST', '/api/local/session/recovery-code', {
+      json: { old_code: re.json.recovery_code },
+    });
+    assert.equal(noSession.status, 401);
   });
 });

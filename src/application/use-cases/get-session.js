@@ -1,0 +1,18 @@
+/**
+ * Use case: resolve the current session into an account summary, or null when there is no
+ * valid session (unknown/expired token, or the account was purged meanwhile).
+ */
+export async function getSession({ sessionToken, users, sessions, identity, now }) {
+  if (!sessionToken) return null;
+  const tokenHash = identity.hashToken(sessionToken);
+  const session = sessions.findByTokenHash(tokenHash);
+  if (session === null) return null;
+
+  const user = users.findByUid(session.uid);
+  if (user === null) {
+    sessions.delete(tokenHash);
+    return null;
+  }
+  sessions.touch(tokenHash, now);
+  return { uid: user.uid, nickname: user.nickname, email: user.email, purgeAt: user.purgeAt };
+}

@@ -19,19 +19,54 @@ import { HttpServer } from './infrastructure/http/http-server.js';
 import { ConsoleLogger } from './infrastructure/logging/console-logger.js';
 
 import { SqliteDatabase } from './adapters/persistence/sqlite/sqlite-database.js';
+import { SqliteInviteRepository } from './adapters/persistence/sqlite/sqlite-invite-repository.js';
 import { SqliteProgressRepository } from './adapters/persistence/sqlite/sqlite-progress-repository.js';
 import { SqliteRunRepository } from './adapters/persistence/sqlite/sqlite-run-repository.js';
 import { SqliteSaveRepository } from './adapters/persistence/sqlite/sqlite-save-repository.js';
+import { SqliteSessionRepository } from './adapters/persistence/sqlite/sqlite-session-repository.js';
+import { SqliteUserProgressRepository } from './adapters/persistence/sqlite/sqlite-user-progress-repository.js';
+import { SqliteUserRepository } from './adapters/persistence/sqlite/sqlite-user-repository.js';
+import { SqliteUserRunRepository } from './adapters/persistence/sqlite/sqlite-user-run-repository.js';
+import { SqliteUserSaveRepository } from './adapters/persistence/sqlite/sqlite-user-save-repository.js';
 
 import { createLocalApiController } from './adapters/http/controllers/local-api-controller.js';
 
+import {
+  createSessionToken,
+  createUid,
+  decryptSeed,
+  encryptSeed,
+  generateIdentity,
+  hashToken,
+  publicKeyOf,
+} from './infrastructure/crypto/identity.js';
+
+import { cancelAccountDeletion } from './application/use-cases/cancel-account-deletion.js';
+import { getSession } from './application/use-cases/get-session.js';
 import { getSave } from './application/use-cases/get-save.js';
 import { getStatus } from './application/use-cases/get-status.js';
 import { listLeaderboard } from './application/use-cases/list-leaderboard.js';
 import { listProgress } from './application/use-cases/list-progress.js';
+import { login } from './application/use-cases/login.js';
+import { logout } from './application/use-cases/logout.js';
 import { putSave } from './application/use-cases/put-save.js';
+import { regenerateRecoveryCode } from './application/use-cases/regenerate-recovery-code.js';
+import { register } from './application/use-cases/register.js';
+import { requestAccountDeletion } from './application/use-cases/request-account-deletion.js';
+import { purgeExpiredAccounts } from './application/use-cases/purge-expired-accounts.js';
 import { submitProgress } from './application/use-cases/submit-progress.js';
 import { submitRun } from './application/use-cases/submit-run.js';
+
+// Identity adapter (infrastructure/crypto), exposed as the IdentityProvider port shape
+const identity = {
+  generate: generateIdentity,
+  publicKeyOf,
+  encryptSeed,
+  decryptSeed,
+  createSessionToken,
+  createUid,
+  hashToken,
+};
 
 export function createApplication({ env = process.env } = {}) {
   const config = loadConfig(env);
@@ -46,30 +81,64 @@ export function createApplication({ env = process.env } = {}) {
     const runs = new SqliteRunRepository({ db });
     const progress = new SqliteProgressRepository({ db });
     const saves = new SqliteSaveRepository({ db });
+    const users = new SqliteUserRepository({ db });
+    const sessions = new SqliteSessionRepository({ db });
+    const invites = new SqliteInviteRepository({ db });
+    const userRuns = new SqliteUserRunRepository({ db });
+    const userProgress = new SqliteUserProgressRepository({ db });
+    const userSaves = new SqliteUserSaveRepository({ db });
 
     // Use cases (depend on ports, not concrete implementations)
     const useCases = {
-      getStatus: () => getStatus({ version: config.version }),
-      listLeaderboard: (args = {}) => listLeaderboard({ ...args, runs }),
-      submitRun: (args) => submitRun({ ...args, runs }),
-      listProgress: () => listProgress({ progress }),
-      submitProgress: (args) => submitProgress({ ...args, progress }),
-      getSave: () => getSave({ saves }),
-      putSave: (args) => putSave({ ...args, saves }),
+      getStatus: (args = {}) => getStatus({ version: config.version, regMode: config.regMode, ...args }),
+      listLeaderboard: (args = {}) => listLeaderboard({ ...args, runs, userRuns }),
+      submitRun: (args) => submitRun({ ...args, runs, userRuns }),
+      listProgress: (args = {}) => listProgress({ ...args, progress, userProgress }),
+      submitProgress: (args) => submitProgress({ ...args, progress, userProgress }),
+      getSave: (args = {}) => getSave({ ...args, saves, userSaves }),
+      putSave: (args) => putSave({ ...args, saves, userSaves }),
+      register: (args) => register({ ...args, users, sessions, invites, identity, regMode: config.regMode }),
+      login: (args) => login({ ...args, users, sessions, identity }),
+      getSession: (args) => getSession({ ...args, users, sessions, identity }),
+      logout: (args) => logout({ ...args, sessions, identity }),
+      regenerateRecoveryCode: (args) => regenerateRecoveryCode({ ...args, users, identity }),
+      requestAccountDeletion: (args) => requestAccountDeletion({ ...args, users, sessions, graceDays: config.deleteGraceDays }),
+      cancelAccountDeletion: (args) => cancelAccountDeletion({ ...args, users }),
+      purgeExpiredAccounts: (args) => purgeExpiredAccounts({ ...args, users }),
     };
 
     // Interface adapters: framework-agnostic controllers
-    const controllers = createLocalApiController({ useCases, clock, logger });
+    const controllers = createLocalApiController({
+      useCases,
+      clock,
+      logger,
+      regMode: config.regMode,
+      graceDays: config.deleteGraceDays,
+    });
 
     // Infrastructure: Express app (API + static site) and HTTP server
     const app = createExpressApp({ controllers, webDir: config.webDir, logger });
     const server = new HttpServer({ app, host: config.host, port: config.port });
 
+    // Periodic sweep: purge accounts whose deletion grace period expired (boot + every 6h)
+    const sweep = async () => {
+      try {
+        const result = await useCases.purgeExpiredAccounts({ now: clock.nowIso() });
+        if (result.purged > 0) logger.info(`purged ${result.purged} expired account(s)`);
+      } catch (error) {
+        logger.error(`account purge sweep failed: ${error.stack || error.message}`);
+      }
+    };
+    const purgeTimer = setInterval(sweep, 6 * 3600 * 1000);
+    if (typeof purgeTimer.unref === 'function') purgeTimer.unref();
+
     return {
       config,
       logger,
       server,
+      ready: sweep(),
       async close() {
+        clearInterval(purgeTimer);
         await server.stop();
         db.close();
       },

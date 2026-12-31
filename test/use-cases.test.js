@@ -14,6 +14,8 @@ import {
   InMemoryProgressRepository,
   InMemoryRunRepository,
   InMemorySaveRepository,
+  InMemoryUserProgressRepository,
+  InMemoryUserRunRepository,
 } from './helpers/fakes.js';
 
 const NOW = '2026-12-30T10:00:00Z';
@@ -24,16 +26,23 @@ describe('use cases (in-memory fake repositories, verifying dependency inversion
   let runs;
   let progress;
   let saves;
+  let userRuns;
+  let userProgress;
 
   beforeEach(() => {
     runs = new InMemoryRunRepository();
     progress = new InMemoryProgressRepository();
     saves = new InMemorySaveRepository();
+    userRuns = new InMemoryUserRunRepository();
+    userProgress = new InMemoryUserProgressRepository();
   });
 
   test('getStatus returns service identity and version', async () => {
     const result = await getStatus({ version: '1.0' });
-    assert.deepEqual(result, { ok: true, local: true, version: '1.0', save: true });
+    assert.deepEqual(result, { ok: true, local: true, version: '1.0', save: true, reg_mode: 'open', account: null });
+    const withAccount = await getStatus({ version: '1.0', regMode: 'invite', account: { uid: 'u1', nickname: 'A', email: null, purge_at: null } });
+    assert.equal(withAccount.reg_mode, 'invite');
+    assert.equal(withAccount.account.nickname, 'A');
   });
 
   test('submitRun keeps the best score and returns the rank', async () => {
@@ -70,7 +79,7 @@ describe('use cases (in-memory fake repositories, verifying dependency inversion
         runs,
       });
     }
-    const result = await listLeaderboard({ runs });
+    const result = await listLeaderboard({ runs, userRuns });
     assert.equal(result.ok, true);
     assert.equal(result.total, 25);
     assert.equal(result.top.length, 20);
@@ -79,6 +88,24 @@ describe('use cases (in-memory fake repositories, verifying dependency inversion
     assert.equal(result.top[0].profile_name, 'Profile25');
     assert.equal(result.top[19].name, 'P6');
     assert.equal(result.top[1].win, false);
+  });
+
+  test('account boards: per-uid best across slots, nickname from the account', async () => {
+    const submit = (input, uid) => submitRun({ input, now: NOW, runs, userRuns, uid });
+    userRuns.nicknames.set('u1', 'Alice');
+    userRuns.nicknames.set('u2', 'Bob');
+    await submit({ name: 'ignored', score: 1000, slot: 1 }, 'u1');
+    await submit({ name: 'ignored', score: 1500, slot: 2 }, 'u1');
+    await submit({ name: 'ignored', score: 1200, slot: 1 }, 'u2');
+    const board = await listLeaderboard({ runs, userRuns });
+    assert.equal(board.total, 2);
+    assert.deepEqual(board.top.map((row) => row.name), ['Alice', 'Bob']);
+    assert.equal(board.top[0].score, 1500);
+    // Legacy anonymous rows merge into the same board
+    await submitRun({ input: { name: 'Guest', score: 2000 }, now: NOW, runs });
+    const merged = await listLeaderboard({ runs, userRuns });
+    assert.equal(merged.top[0].name, 'Guest');
+    assert.equal(merged.total, 3);
   });
 
   test('submitProgress + listProgress sort by completion', async () => {
@@ -103,11 +130,26 @@ describe('use cases (in-memory fake repositories, verifying dependency inversion
     });
     await submit({ name: 'C', progress: {} });
 
-    const result = await listProgress({ progress });
+    const result = await listProgress({ progress, userProgress });
     assert.deepEqual(result.players.map((p) => p.name), ['B', 'A', 'C']);
     assert.equal(result.players[0].pct, 50);
     assert.ok(Math.abs(result.players[1].pct - (100 * 22) / 630) < 1e-9);
     assert.equal(result.players[2].pct, 0);
+  });
+
+  test('account progress: stored per (uid, slot) and shown under the nickname', async () => {
+    userProgress.nicknames.set('u1', 'Alice');
+    await submitProgress({
+      input: { name: 'ignored', progress: { discovered: { h: 10, o: 10 } } },
+      now: NOW,
+      progress,
+      userProgress,
+      uid: 'u1',
+    });
+    assert.equal(userProgress.records.size, 1);
+    const result = await listProgress({ progress, userProgress });
+    assert.deepEqual(result.players.map((p) => p.name), ['Alice']);
+    assert.equal(result.players[0].pct, 100);
   });
 
   test('getSave initially returns four empty slot snapshots with their ETags', async () => {

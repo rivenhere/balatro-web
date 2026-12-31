@@ -1,10 +1,20 @@
-import { ValidationError } from '../../../domain/errors.js';
-import { errorResponse, failResponse, jsonResponse } from '../responses.js';
+import { DomainError, ValidationError } from '../../../domain/errors.js';
+import { cleanText } from '../../../domain/text.js';
+import { createRateLimiter } from '../../../application/rate-limit.js';
 import { MAX_SAVE_BYTES, parseSlot } from '../../../domain/entities/save-snapshot.js';
+import { errorResponse, failResponse, jsonResponse } from '../responses.js';
 
 export const MAX_JSON_BYTES = 64 * 1024;
 
 const utf8 = new TextDecoder('utf-8', { fatal: true });
+
+const SESSION_COOKIE = 'bl_session';
+const SESSION_MAX_AGE = 30 * 86400; // seconds
+// Credential endpoints: per-IP fixed window (a wrong recovery code stays counted; success resets)
+const LOGIN_WINDOW_MS = 10 * 60_000;
+const LOGIN_MAX_ATTEMPTS = 10;
+const REGISTER_WINDOW_MS = 60 * 60_000;
+const REGISTER_MAX_ATTEMPTS = 10;
 
 /** Parse a raw request body into a JSON object; return null for non-UTF-8, invalid JSON, or non-objects. */
 function parseJsonObject(buffer) {
@@ -22,11 +32,68 @@ function isJsonContentType(value) {
   return value.split(';')[0].trim().toLowerCase() === 'application/json';
 }
 
+function accountDto(account) {
+  if (!account) return null;
+  return { uid: account.uid, nickname: account.nickname, email: account.email, purge_at: account.purgeAt ?? null };
+}
+
+function sessionCookie(token, secure) {
+  return `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Strict; `
+    + `Max-Age=${SESSION_MAX_AGE}${secure ? '; Secure' : ''}`;
+}
+
+function clearedSessionCookie(secure) {
+  return `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${secure ? '; Secure' : ''}`;
+}
+
 /**
  * Framework-agnostic async API controller for the local service (/api/local/*).
- * Takes normalized requests and returns response DTOs; Express routes and body reading live in infrastructure/http.
+ * Takes normalized requests (raw body, headers, session token, client ip) and returns response
+ * DTOs; Express routes, body reading and cookie transmission live in infrastructure/http.
  */
-export function createLocalApiController({ useCases, clock, logger }) {
+export function createLocalApiController({ useCases, clock, logger, regMode, graceDays }) {
+  const loginLimiter = createRateLimiter({ windowMs: LOGIN_WINDOW_MS, max: LOGIN_MAX_ATTEMPTS });
+  const registerLimiter = createRateLimiter({ windowMs: REGISTER_WINDOW_MS, max: REGISTER_MAX_ATTEMPTS });
+
+  async function resolveUid(sessionToken) {
+    const account = await useCases.getSession({ sessionToken, now: clock.nowIso() });
+    return account?.uid ?? null;
+  }
+
+  async function resolveAccount(sessionToken) {
+    return useCases.getSession({ sessionToken, now: clock.nowIso() });
+  }
+
+  function ipKey(ip) {
+    return cleanText(ip, 64) || 'unknown';
+  }
+
+  function retryAfter(resetAt) {
+    return String(Math.max(1, Math.ceil((resetAt - Date.parse(clock.nowIso())) / 1000)));
+  }
+
+  /** Shared POST handler: optional JSON body + optional per-IP rate limit + uniform DomainError mapping. */
+  async function guardedAction({ body, ip, limiter, limitLabel, run }) {
+    if (body !== undefined && body.length > MAX_JSON_BYTES) return failResponse(413, 'too large');
+    const input = body === undefined ? {} : parseJsonObject(body);
+    if (input === null) return failResponse(400, 'invalid json');
+
+    if (limiter !== undefined) {
+      const verdict = limiter.check(limitLabel + ':' + ipKey(ip), Date.parse(clock.nowIso()));
+      if (!verdict.allowed) {
+        return failResponse(429, 'too many requests', { 'Retry-After': retryAfter(verdict.resetAt) });
+      }
+    }
+
+    try {
+      return await run(input);
+    } catch (error) {
+      if (error instanceof DomainError) return errorResponse(error);
+      logger.error(`local api action failed: ${error.stack || error.message}`);
+      return failResponse(500, 'server error');
+    }
+  }
+
   async function submitBoard({ body, submit }) {
     if (body.length > MAX_JSON_BYTES) return failResponse(413, 'too large');
     const input = parseJsonObject(body);
@@ -34,30 +101,122 @@ export function createLocalApiController({ useCases, clock, logger }) {
     try {
       return jsonResponse(await submit({ input, now: clock.nowIso() }));
     } catch (error) {
-      if (error instanceof ValidationError) return errorResponse(error);
+      if (error instanceof DomainError) return errorResponse(error);
       logger.error(`leaderboard submit failed: ${error.stack || error.message}`);
       return failResponse(500, 'server error');
     }
   }
 
   return {
-    status: async () => jsonResponse(await useCases.getStatus()),
+    status: async ({ sessionToken }) => {
+      const account = await resolveAccount(sessionToken);
+      return jsonResponse(await useCases.getStatus({ account: accountDto(account) }));
+    },
+
+    session: {
+      get: async ({ sessionToken }) => {
+        const account = await resolveAccount(sessionToken);
+        return jsonResponse({ ok: true, account: accountDto(account) });
+      },
+
+      register: ({ body, ip, secure }) => guardedAction({
+        body,
+        ip,
+        limiter: registerLimiter,
+        limitLabel: 'register',
+        run: async (input) => {
+          const result = await useCases.register({ input, now: clock.nowIso() });
+          registerLimiter.reset('register:' + ipKey(ip));
+          return jsonResponse(
+            { ok: true, account: accountDto(result.account), recovery_code: result.recoveryCode },
+            201,
+            { 'Set-Cookie': sessionCookie(result.token, secure) },
+          );
+        },
+      }),
+
+      login: ({ body, ip, secure }) => guardedAction({
+        body,
+        ip,
+        limiter: loginLimiter,
+        limitLabel: 'login',
+        run: async (input) => {
+          const result = await useCases.login({ input, now: clock.nowIso() });
+          loginLimiter.reset('login:' + ipKey(ip));
+          return jsonResponse(
+            {
+              ok: true,
+              account: accountDto(result.account),
+              deletion_cancelled: result.deletionCancelled,
+            },
+            200,
+            { 'Set-Cookie': sessionCookie(result.token, secure) },
+          );
+        },
+      }),
+
+      logout: async ({ sessionToken, secure }) => {
+        try {
+          await useCases.logout({ sessionToken });
+        } catch (error) {
+          if (error instanceof DomainError) return errorResponse(error);
+          logger.error(`logout failed: ${error.stack || error.message}`);
+          return failResponse(500, 'server error');
+        }
+        return jsonResponse({ ok: true }, 200, { 'Set-Cookie': clearedSessionCookie(secure) });
+      },
+
+      recoveryCode: ({ body, sessionToken }) => guardedAction({
+        body,
+        run: async (input) => {
+          const uid = await resolveUid(sessionToken);
+          if (uid === null) return failResponse(401, 'unauthorized');
+          const result = await useCases.regenerateRecoveryCode({ uid, input, now: clock.nowIso() });
+          return jsonResponse({ ok: true, recovery_code: result.recoveryCode });
+        },
+      }),
+
+      requestDeletion: async ({ sessionToken, secure }) => {
+        const uid = await resolveUid(sessionToken);
+        if (uid === null) return failResponse(401, 'unauthorized');
+        const result = await useCases.requestAccountDeletion({ uid, now: clock.nowIso(), graceDays });
+        return jsonResponse(
+          { ok: true, purge_at: result.purgeAt },
+          200,
+          { 'Set-Cookie': clearedSessionCookie(secure) },
+        );
+      },
+
+      cancelDeletion: async ({ sessionToken }) => {
+        const uid = await resolveUid(sessionToken);
+        if (uid === null) return failResponse(401, 'unauthorized');
+        await useCases.cancelAccountDeletion({ uid, now: clock.nowIso() });
+        return jsonResponse({ ok: true });
+      },
+    },
 
     leaderboard: {
       get: async () => jsonResponse(await useCases.listLeaderboard()),
-      post: ({ body }) => submitBoard({ body, submit: useCases.submitRun }),
+      post: async ({ body, sessionToken }) => {
+        const uid = await resolveUid(sessionToken);
+        return submitBoard({ body, submit: (args) => useCases.submitRun({ ...args, uid }) });
+      },
     },
 
     progress: {
       get: async () => jsonResponse(await useCases.listProgress()),
-      post: ({ body }) => submitBoard({ body, submit: useCases.submitProgress }),
+      post: async ({ body, sessionToken }) => {
+        const uid = await resolveUid(sessionToken);
+        return submitBoard({ body, submit: (args) => useCases.submitProgress({ ...args, uid }) });
+      },
     },
 
     save: {
-      get: async () => {
+      get: async ({ sessionToken }) => {
+        const uid = await resolveUid(sessionToken);
         let buckets;
         try {
-          buckets = await useCases.getSave();
+          buckets = await useCases.getSave({ uid });
         } catch (error) {
           logger.error(`save read failed: ${error.stack || error.message}`);
           return failResponse(503, 'save unavailable');
@@ -69,7 +228,7 @@ export function createLocalApiController({ useCases, clock, logger }) {
         return jsonResponse({ version: 2, slots });
       },
 
-      put: async ({ slot, headers, body }) => {
+      put: async ({ slot, headers, body, sessionToken }) => {
         if (!isJsonContentType(headers['content-type'])) return failResponse(415, 'unsupported media type');
 
         const expectedRevision = headers['if-match'];
@@ -81,12 +240,14 @@ export function createLocalApiController({ useCases, clock, logger }) {
         if (body.length > MAX_SAVE_BYTES) return failResponse(413, 'too large');
         if (body.length === 0) return failResponse(400, 'invalid save data');
 
+        const uid = await resolveUid(sessionToken);
         let result;
         try {
           result = await useCases.putSave({
             slot: slotNumber,
             expectedRevision,
             payload: body,
+            uid,
             now: clock.nowIso(),
           });
         } catch (error) {

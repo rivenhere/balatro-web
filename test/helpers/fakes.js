@@ -83,3 +83,234 @@ export class InMemorySaveRepository extends SaveRepository {
     this.snapshots.set(slot, { payload: Buffer.from(payload), revision });
   }
 }
+
+// ---------- v1 account fakes ----------
+
+import { UserRunRepository } from '../../src/application/ports/user-run-repository.js';
+import { UserProgressRepository } from '../../src/application/ports/user-progress-repository.js';
+import { UserSaveRepository } from '../../src/application/ports/user-save-repository.js';
+import { UserRepository } from '../../src/application/ports/user-repository.js';
+import { SessionRepository } from '../../src/application/ports/session-repository.js';
+import { InviteRepository } from '../../src/application/ports/invite-repository.js';
+import { normalizeRecoveryCode } from '../../src/domain/recovery-code.js';
+
+export class InMemoryUserRunRepository extends UserRunRepository {
+  constructor() {
+    super();
+    this.runs = new Map(); // "uid:slot" -> run
+    this.nicknames = new Map(); // uid -> display nickname
+  }
+
+  saveBest(run) {
+    const key = `${run.uid}:${run.slot}`;
+    const previous = this.runs.get(key);
+    const improved = previous === undefined || run.score > previous.score;
+    if (improved) this.runs.set(key, run);
+    const best = this.runs.get(key).score;
+    const bests = new Map();
+    for (const item of this.runs.values()) {
+      bests.set(item.uid, Math.max(bests.get(item.uid) ?? -Infinity, item.score));
+    }
+    const better = [...bests.values()].filter((score) => score > best).length;
+    return { improved, best, rank: 1 + better };
+  }
+
+  listTop(limit) {
+    const bestByUid = new Map();
+    for (const run of this.runs.values()) {
+      const current = bestByUid.get(run.uid);
+      if (current === undefined || run.score > current.score) bestByUid.set(run.uid, run);
+    }
+    return [...bestByUid.values()]
+      .sort((a, b) => b.score - a.score || (a.updatedAt < b.updatedAt ? -1 : 1))
+      .slice(0, limit)
+      .map((run) => ({ ...run, name: this.nicknames.get(run.uid) ?? run.uid }));
+  }
+
+  count() {
+    return new Set([...this.runs.values()].map((run) => run.uid)).size;
+  }
+}
+
+export class InMemoryUserProgressRepository extends UserProgressRepository {
+  constructor() {
+    super();
+    this.records = new Map(); // "uid:slot" -> { uid, slot, payload, updatedAt }
+    this.nicknames = new Map();
+  }
+
+  put(record) {
+    this.records.set(`${record.uid}:${record.slot}`, record);
+  }
+
+  listAll() {
+    return [...this.records.values()].map((record) => ({
+      nickname: this.nicknames.get(record.uid) ?? record.uid,
+      payload: record.payload,
+    }));
+  }
+}
+
+export class InMemoryUserSaveRepository extends UserSaveRepository {
+  constructor() {
+    super();
+    this.snapshots = new Map(); // "uid:slot" -> { payload, revision }
+    this.writes = 0;
+  }
+
+  read(uid, slot) {
+    const snapshot = this.snapshots.get(`${uid}:${slot}`);
+    if (snapshot === undefined) {
+      const payload = Buffer.from(EMPTY_SAVE);
+      return { payload, revision: revisionOf(payload) };
+    }
+    return { payload: Buffer.from(snapshot.payload), revision: snapshot.revision };
+  }
+
+  write({ uid, slot, payload, revision }) {
+    this.writes += 1;
+    this.snapshots.set(`${uid}:${slot}`, { payload: Buffer.from(payload), revision });
+  }
+}
+
+export class InMemoryUserRepository extends UserRepository {
+  constructor() {
+    super();
+    this.users = new Map(); // uid -> domain user
+    this.nextId = 0;
+  }
+
+  create(user) {
+    const uid = user.uid ?? `uid-${this.nextId++}`;
+    this.users.set(uid, { ...user, uid });
+    return uid;
+  }
+
+  existsNickname(nickname) {
+    return [...this.users.values()].some((user) => user.nickname.toLowerCase() === nickname.toLowerCase());
+  }
+
+  findByNickname(nickname) {
+    return [...this.users.values()].find((user) => user.nickname.toLowerCase() === nickname.toLowerCase()) ?? null;
+  }
+
+  findByUid(uid) {
+    return this.users.get(uid) ?? null;
+  }
+
+  updateIdentity({ uid, privkeyEnc, recoveryHash, updatedAt }) {
+    const user = this.users.get(uid);
+    if (user) this.users.set(uid, { ...user, privkeyEnc, recoveryHash, updatedAt });
+  }
+
+  setPurgeAt({ uid, purgeAt, updatedAt }) {
+    const user = this.users.get(uid);
+    if (user) this.users.set(uid, { ...user, purgeAt, updatedAt });
+  }
+
+  listPurgeDue(nowIso) {
+    return [...this.users.values()].filter((user) => user.purgeAt !== null && user.purgeAt <= nowIso);
+  }
+
+  purge(uid) {
+    this.users.delete(uid);
+  }
+}
+
+export class InMemorySessionRepository extends SessionRepository {
+  constructor() {
+    super();
+    this.sessions = new Map(); // tokenHash -> session
+  }
+
+  create(session) {
+    this.sessions.set(session.tokenHash, { ...session });
+  }
+
+  findByTokenHash(tokenHash) {
+    return this.sessions.get(tokenHash) ?? null;
+  }
+
+  delete(tokenHash) {
+    this.sessions.delete(tokenHash);
+  }
+
+  deleteByUid(uid) {
+    for (const [hash, session] of [...this.sessions]) {
+      if (session.uid === uid) this.sessions.delete(hash);
+    }
+  }
+
+  touch(tokenHash, lastSeen) {
+    const session = this.sessions.get(tokenHash);
+    if (session) session.lastSeen = lastSeen;
+  }
+}
+
+export class InMemoryInviteRepository extends InviteRepository {
+  constructor() {
+    super();
+    this.invites = new Map();
+  }
+
+  findByCode(code) {
+    const invite = this.invites.get(code);
+    return invite ? { ...invite } : null;
+  }
+
+  markUsed(code, uid, nowIso) {
+    const invite = this.invites.get(code);
+    if (invite) this.invites.set(code, { ...invite, usedBy: uid, usedAt: nowIso });
+  }
+
+  create(code, nowIso) {
+    this.invites.set(code, { code, createdAt: nowIso, usedBy: null, usedAt: null });
+  }
+}
+
+/** Identity fake: deterministic Ed25519-free identity (seed bytes are just counters/hashes). */
+export class InMemoryIdentity {
+  constructor() {
+    this.counter = 0;
+  }
+
+  generate() {
+    this.counter += 1;
+    const seed = Buffer.alloc(32, this.counter);
+    return { seed, publicKey: Buffer.alloc(32, this.counter) };
+  }
+
+  publicKeyOf(seed) {
+    return Buffer.from(seed);
+  }
+
+  encryptSeed(seed, recoveryCode) {
+    const code = normalizeRecoveryCode(recoveryCode); // same canonical form the use cases submit back
+    return {
+      saltHex: 'aa',
+      nonceHex: 'bb',
+      dataHex: Buffer.concat([Buffer.from(code, 'utf8'), seed]).toString('hex'),
+    };
+  }
+
+  decryptSeed({ dataHex }, recoveryCode) {
+    const data = Buffer.from(dataHex, 'hex');
+    const code = data.subarray(0, data.length - 32).toString('utf8');
+    if (code !== String(recoveryCode)) throw new Error('identity decryption failed');
+    return Buffer.from(data.subarray(data.length - 32));
+  }
+
+  createSessionToken() {
+    this.counter += 1;
+    return `token-${this.counter}`;
+  }
+
+  createUid() {
+    this.counter += 1;
+    return `uid-${this.counter}`;
+  }
+
+  hashToken(token) {
+    return `hash(${token})`;
+  }
+}

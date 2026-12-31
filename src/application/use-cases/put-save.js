@@ -11,12 +11,15 @@ import {
  *   - Content identical to the current slot snapshot → idempotent success (retry after a lost response);
  *   - Otherwise expectedRevision must equal the slot's current revision, or it is a conflict (no write);
  *   - On success return the new revision; slots never affect each other.
+ *   - Logged-in accounts write their own (uid, slot) rows; anonymous requests write the shared slots.
  */
-export async function putSave({ slot, expectedRevision, payload, now, saves }) {
+export async function putSave({ slot, expectedRevision, payload, now, saves, userSaves, uid }) {
   if (!SAVE_SLOTS.includes(slot)) throw new ValidationError('invalid slot', 'invalid slot');
   validateSavePayload(payload);
 
-  const current = await saves.read(slot);
+  const store = uid ? userSaves : saves;
+  const key = uid ? { uid, slot } : slot;
+  const current = await store.read(key);
   const revision = revisionOf(payload);
 
   if (current.payload.equals(payload)) {
@@ -26,7 +29,8 @@ export async function putSave({ slot, expectedRevision, payload, now, saves }) {
     return { status: 'conflict' };
   }
 
-  await saves.write({
+  await store.write({
+    uid,
     slot,
     payload,
     revision,

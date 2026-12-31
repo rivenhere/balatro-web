@@ -26,4 +26,65 @@ CREATE TABLE IF NOT EXISTS saves (
   payload BLOB NOT NULL,
   updated_at TEXT NOT NULL
 );
+-- ---------- v1 accounts ----------
+-- Local account: the Ed25519 identity is generated server-side; the seed is encrypted with the
+-- recovery code (PBKDF2 -> AES-256-GCM), so the server only ever stores ciphertext + salt + nonce
+-- and SHA256(recovery code + uid). purge_at marks a pending account deletion (grace period).
+CREATE TABLE IF NOT EXISTS users (
+  uid TEXT PRIMARY KEY,
+  nickname TEXT NOT NULL UNIQUE,
+  email TEXT,
+  pubkey TEXT NOT NULL,
+  privkey_enc TEXT NOT NULL,
+  kdf_salt TEXT NOT NULL,
+  nonce TEXT NOT NULL,
+  recovery_hash TEXT NOT NULL,
+  purge_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  uid TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  last_seen TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_uid ON sessions(uid);
+-- One-time registration invite codes (used when REG_MODE=invite; issued by the admin panel)
+CREATE TABLE IF NOT EXISTS invites (
+  code TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL,
+  used_by TEXT,
+  used_at TEXT
+);
+-- Account-owned board data, keyed by (uid, slot)
+CREATE TABLE IF NOT EXISTS user_runs (
+  uid TEXT NOT NULL,
+  slot INTEGER NOT NULL CHECK (slot BETWEEN 1 AND 3),
+  score REAL NOT NULL,
+  ante INTEGER NOT NULL DEFAULT 0,
+  dollars INTEGER NOT NULL DEFAULT 0,
+  rounds INTEGER NOT NULL DEFAULT 0,
+  deck TEXT NOT NULL DEFAULT '',
+  win INTEGER NOT NULL DEFAULT 0,
+  date TEXT NOT NULL DEFAULT '',
+  profile_name TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (uid, slot)
+);
+CREATE TABLE IF NOT EXISTS user_progress (
+  uid TEXT NOT NULL,
+  slot INTEGER NOT NULL CHECK (slot BETWEEN 1 AND 3),
+  payload TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (uid, slot)
+);
+CREATE TABLE IF NOT EXISTS user_saves (
+  uid TEXT NOT NULL,
+  slot INTEGER NOT NULL CHECK (slot BETWEEN 0 AND 3),
+  etag TEXT NOT NULL,
+  payload BLOB NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (uid, slot)
+);
 `;

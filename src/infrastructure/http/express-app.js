@@ -7,9 +7,36 @@ import { SECURITY_HEADERS } from './security-headers.js';
 // only requests truly over the hard limit are rejected directly by body-parser.
 const HARD_BODY_LIMIT = 9 * 1024 * 1024;
 
+const SESSION_COOKIE_NAME = 'bl_session';
+
 // Known API paths and allowed methods: methods outside GET/HEAD/POST/PUT return 405; other unmatched requests return 404.
-const KNOWN_PATHS = new Set(['/status', '/leaderboard', '/progress', '/save']);
+const KNOWN_PATHS = new Set([
+  '/status',
+  '/leaderboard',
+  '/progress',
+  '/save',
+  '/session',
+  '/session/register',
+  '/session/login',
+  '/session/logout',
+  '/session/recovery-code',
+  '/session/delete',
+  '/session/delete/cancel',
+]);
 const KNOWN_METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT']);
+
+/** Read the session cookie (bl_session) set by the account endpoints; null when absent. */
+function sessionTokenOf(req) {
+  const cookie = req.headers.cookie;
+  if (typeof cookie !== 'string') return null;
+  const match = new RegExp(`(?:^|;\\s*)${SESSION_COOKIE_NAME}=([^;]+)`).exec(cookie);
+  if (match === null) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return match[1];
+  }
+}
 
 /** Sec-Fetch-Site same-origin check: missing (old browsers/non-browser clients) or same-origin/none are allowed. */
 function isSameOrigin(headers) {
@@ -44,6 +71,17 @@ function plain(res, status, text) {
   res.end(text);
 }
 
+/** Normalized request context handed to controllers: body/headers + session token + client info. */
+function requestContext(req) {
+  return {
+    body: rawBody(req),
+    headers: req.headers,
+    sessionToken: sessionTokenOf(req),
+    ip: req.ip || req.socket?.remoteAddress || '',
+    secure: req.secure || req.protocol === 'https',
+  };
+}
+
 /** /api/local/* sub-router: Express handles routing and body reading; controllers stay framework-agnostic. */
 function createApiRouter({ controllers, logger, bodyLimit }) {
   const api = express.Router();
@@ -55,23 +93,24 @@ function createApiRouter({ controllers, logger, bodyLimit }) {
     return next();
   });
 
-  api.get('/status', (req, res, next) => via(res, next, () => controllers.status()));
+  api.get('/status', (req, res, next) => via(res, next, () => controllers.status(requestContext(req))));
   api.get('/leaderboard', (req, res, next) => via(res, next, () => controllers.leaderboard.get()));
-  api.post('/leaderboard', (req, res, next) => via(res, next, () => controllers.leaderboard.post({
-    body: rawBody(req),
-    headers: req.headers,
-  })));
+  api.post('/leaderboard', (req, res, next) => via(res, next, () => controllers.leaderboard.post(requestContext(req))));
   api.get('/progress', (req, res, next) => via(res, next, () => controllers.progress.get()));
-  api.post('/progress', (req, res, next) => via(res, next, () => controllers.progress.post({
-    body: rawBody(req),
-    headers: req.headers,
-  })));
-  api.get('/save', (req, res, next) => via(res, next, () => controllers.save.get()));
+  api.post('/progress', (req, res, next) => via(res, next, () => controllers.progress.post(requestContext(req))));
+  api.get('/save', (req, res, next) => via(res, next, () => controllers.save.get(requestContext(req))));
   api.put('/save/:slot', (req, res, next) => via(res, next, () => controllers.save.put({
+    ...requestContext(req),
     slot: req.params.slot,
-    headers: req.headers,
-    body: rawBody(req),
   })));
+
+  api.get('/session', (req, res, next) => via(res, next, () => controllers.session.get(requestContext(req))));
+  api.post('/session/register', (req, res, next) => via(res, next, () => controllers.session.register(requestContext(req))));
+  api.post('/session/login', (req, res, next) => via(res, next, () => controllers.session.login(requestContext(req))));
+  api.post('/session/logout', (req, res, next) => via(res, next, () => controllers.session.logout(requestContext(req))));
+  api.post('/session/recovery-code', (req, res, next) => via(res, next, () => controllers.session.recoveryCode(requestContext(req))));
+  api.post('/session/delete', (req, res, next) => via(res, next, () => controllers.session.requestDeletion(requestContext(req))));
+  api.post('/session/delete/cancel', (req, res, next) => via(res, next, () => controllers.session.cancelDeletion(requestContext(req))));
 
   api.use((req, res) => {
     // The single-slot save path only supports PUT; all other methods return 405
