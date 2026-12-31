@@ -217,6 +217,17 @@ function replaceOnce(text, oldStr, newStr, label) {
   return text.replace(oldStr, () => newStr);
 }
 
+function replaceOnceOptional(files, name, oldStr, newStr, label) {
+  const s = files[name];
+  if (s === undefined) return;
+  const count = s.split(oldStr).length - 1;
+  if (count !== 1) {
+    console.warn(`[build-love] ${label}: expected 1 match in ${name}, found ${count} (skipped)`);
+    return;
+  }
+  files[name] = s.replace(oldStr, () => newStr);
+}
+
 function patchGlobals(files) {
   const oldStr = '    self.F_VIDEO_SETTINGS = true            --Let the player change their video settings';
   if (!files['globals.lua'].includes(oldStr)) return false;
@@ -227,6 +238,29 @@ function patchGlobals(files) {
     'globals.lua',
   );
   return true;
+}
+
+/**
+ * Personal-center entry: the main menu's bottom-right black icon (go_to_twitter) opens the
+ * profile popup via the page bridge instead of an external URL. The base web port hard-codes
+ * https://025060.xyz there; tolerate missing matches so foreign bases still build (the popup
+ * then simply has no in-game entry point).
+ */
+function patchProfileEntry(files) {
+  replaceOnceOptional(
+    files,
+    'button_callbacks.lua',
+    "love.system.openURL('https://025060.xyz')",
+    "love.system.openURL('web-balatro:profile:')",
+    'button_callbacks.lua (profile entry)',
+  );
+  replaceOnceOptional(
+    files,
+    'button_callbacks.lua',
+    "love.system.openURL('https://690075.xyz')",
+    "love.system.openURL('web-balatro:profile:')",
+    'button_callbacks.lua (profile entry, legacy site)',
+  );
 }
 
 function patchWebPatches(files) {
@@ -541,6 +575,9 @@ async function main() {
 
   patchUiDefinitions(files);
   applied.push('main-menu leaderboard entry');
+
+  patchProfileEntry(files);
+  applied.push('main-menu profile entry');
 
   if (hasReporting) {
     patchWebPatches(files);

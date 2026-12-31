@@ -959,3 +959,88 @@ html, body {
 }
 #server-sync .server-sync-btn[hidden] { display: none; }
 #server-sync .server-sync-btn:hover { background: #ffb238; }
+
+/* ---------- Personal center (profile popup) ---------- */
+#profile-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 20;
+  font-family: 'BalatroCJK', 'm6x11plus', sans-serif;
+}
+
+#profile-backdrop.show { display: flex; }
+
+#profile-backdrop .pf-panel { width: min(460px, 92vw); }
+
+.pf-lead { color: #fff; font-size: 14px; line-height: 1.5; margin: 2px 0 10px; }
+.pf-lead.pf-warn { color: #ffd23f; }
+.pf-err { color: #ff8a80; font-size: 13px; margin: 0 0 8px; }
+.pf-label { display: block; color: rgba(255, 255, 255, 0.75); font-size: 12px; margin: 8px 0 4px; }
+.pf-input {
+  width: 100%;
+  box-sizing: border-box;
+  background: rgba(0, 0, 0, 0.25);
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  border-radius: 8px;
+  color: #fff;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 14px;
+}
+.pf-input:focus { border-color: #009dfd; outline: none; }
+.pf-input::placeholder { color: rgba(255, 255, 255, 0.35); }
+.pf-btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+.pf-btn {
+  border: none;
+  background: rgba(0, 0, 0, 0.3);
+  color: #fff;
+  border-radius: 8px;
+  padding: 8px 14px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.3);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3);
+}
+.pf-btn:hover { background: rgba(0, 0, 0, 0.42); }
+.pf-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
+.pf-btn:disabled { opacity: 0.5; cursor: default; }
+.pf-primary { background: #009dfd; }
+.pf-primary:hover { background: #33b1ff; }
+.pf-danger { background: #fe5f55; }
+.pf-danger:hover { background: #ff756c; }
+.pf-link {
+  display: block;
+  margin: 10px auto 0;
+  border: none;
+  background: none;
+  color: rgba(255, 255, 255, 0.8);
+  font: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.pf-code {
+  font-family: 'm6x11plus', monospace;
+  font-size: 20px;
+  letter-spacing: 1px;
+  text-align: center;
+  color: #ffd23f;
+  background: rgba(0, 0, 0, 0.3);
+  border-radius: 8px;
+  padding: 12px 8px;
+  margin: 4px 0 2px;
+  user-select: all;
+  word-break: break-all;
+}
+.pf-nick { color: #fff; font-size: 22px; margin: 2px 0 8px; }
+.pf-row { display: flex; gap: 10px; font-size: 13px; margin: 3px 0; }
+.pf-key { color: rgba(255, 255, 255, 0.6); flex: none; }
+.pf-val { color: #fff; word-break: break-all; }
+.pf-mono { font-family: 'm6x11plus', monospace; }
+.pf-note { color: rgba(255, 255, 255, 0.55); font-size: 12px; margin: 8px 0 2px; }
+.pf-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }

@@ -508,12 +508,22 @@
     } catch (e) { console.warn('[server-sync] markLocalReplacement failed', e); }
   }
 
+  // Identity change (login/register/logout/delete from the profile popup): discard this page's
+  // per-slot journal so the reload re-probes against the new storage (per-uid slots vs shared slots).
+  // Unsynced writes live in the FS/IDB and get seeded into the new context on the next boot.
+  function resetIdentity() {
+    writeJournal(null);
+    journal = null;
+    log('identity changed: sync journal cleared (reload pending)');
+  }
+
   window.BalatroServerSync = {
     prepare: prepare,
     onPreRun: onPreRun,
     onRuntimeReady: onRuntimeReady,
     notifyDirty: notifyDirty,
     markLocalReplacement: markLocalReplacement,
+    resetIdentity: resetIdentity,
     isEnabled: function () { return enabled; },
     isActive: function () { return enabled && ready && !blocked; },
   };

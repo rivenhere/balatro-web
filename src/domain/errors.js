@@ -15,8 +15,8 @@ export class ValidationError extends DomainError {
 }
 
 export class UnauthorizedError extends DomainError {
-  constructor(message = 'unauthorized') {
-    super('unauthorized', message, 401);
+  constructor(message = 'unauthorized', code = 'unauthorized') {
+    super(code, message, 401);
     this.name = 'UnauthorizedError';
   }
 }
