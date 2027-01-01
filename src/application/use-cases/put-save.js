@@ -17,10 +17,13 @@ export async function putSave({ slot, expectedRevision, payload, now, saves, use
   if (!SAVE_SLOTS.includes(slot)) throw new ValidationError('invalid slot', 'invalid slot');
   validateSavePayload(payload);
 
-  const store = uid ? userSaves : saves;
-  const key = uid ? { uid, slot } : slot;
-  const current = await store.read(key);
   const revision = revisionOf(payload);
+
+  // Account slots are keyed by (uid, slot); anonymous slots by slot alone. Read with the
+  // same signature each repository exposes so the optimistic lock compares against the real row.
+  const current = uid
+    ? await userSaves.read(uid, slot)
+    : await saves.read(slot);
 
   if (current.payload.equals(payload)) {
     return { status: 'saved', revision };
@@ -29,12 +32,21 @@ export async function putSave({ slot, expectedRevision, payload, now, saves, use
     return { status: 'conflict' };
   }
 
-  await store.write({
-    uid,
-    slot,
-    payload,
-    revision,
-    updatedAt: now,
-  });
+  if (uid) {
+    await userSaves.write({
+      uid,
+      slot,
+      payload,
+      revision,
+      updatedAt: now,
+    });
+  } else {
+    await saves.write({
+      slot,
+      payload,
+      revision,
+      updatedAt: now,
+    });
+  }
   return { status: 'saved', revision };
 }

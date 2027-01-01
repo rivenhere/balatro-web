@@ -616,10 +616,16 @@ describe('/api/local/session (local accounts)', () => {
       body: encodeSave({ 'profile.jkr': b64('alice-p1') }),
     });
     assert.equal(put.status, 204);
+    // Second account write with the returned ETag must succeed against the stored (uid, slot) row
+    const put2 = await call('PUT', '/api/local/save/1', {
+      headers: { Cookie: cookie, 'If-Match': put.headers.get('etag'), 'Content-Type': 'application/json' },
+      body: encodeSave({ 'profile.jkr': b64('alice-p2') }),
+    });
+    assert.equal(put2.status, 204);
     const anonGet = await call('GET', '/api/local/save');
     assert.equal(JSON.stringify(anonGet.json.slots['1'].files), sharedSlot1);
     const mineGet = await call('GET', '/api/local/save', { headers: { Cookie: cookie } });
-    assert.deepEqual(mineGet.json.slots['1'].files, { 'profile.jkr': b64('alice-p1') });
+    assert.deepEqual(mineGet.json.slots['1'].files, { 'profile.jkr': b64('alice-p2') });
     // Anonymous shared slot write does not affect the account slot
     const anonEtag = anonGet.json.slots['1'].etag;
     const anonPut = await call('PUT', '/api/local/save/1', {

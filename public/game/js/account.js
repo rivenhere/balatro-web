@@ -223,8 +223,10 @@ function renderAccount(status) {
   var html =
     '<div class="lb-ptitle">' + esc(t('pf.title')) + '</div>' +
     '<div class="pf-nick">' + esc(acc.nickname) + '</div>' +
-    '<div class="pf-row"><span class="pf-key">' + esc(t('pf.uid')) + '</span><span class="pf-val pf-mono">' + esc(acc.uid) + '</span></div>' +
-    '<div class="pf-row"><span class="pf-key">' + esc(t('pf.emailLabel')) + '</span><span class="pf-val">' + esc(acc.email || '—') + '</span></div>' +
+    '<div class="pf-info">' +
+      '<span class="pf-key">' + esc(t('pf.uid')) + '</span><span class="pf-val pf-mono">' + esc(acc.uid) + '</span>' +
+      '<span class="pf-key">' + esc(t('pf.emailLabel')) + '</span><span class="pf-val">' + esc(acc.email || '—') + '</span>' +
+    '</div>' +
     '<div class="pf-note">' + esc(t('pf.boardNick')) + '</div>';
   if (purge) {
     html +=

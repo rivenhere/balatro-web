@@ -1038,14 +1038,15 @@ html, body {
   word-break: break-all;
 }
 .pf-nick { color: #fff; font-size: 22px; margin: 2px 0 8px; }
-.pf-row { display: flex; gap: 10px; font-size: 13px; margin: 3px 0; }
-.pf-key { color: rgba(255, 255, 255, 0.6); flex: none; }
-.pf-val { color: #fff; word-break: break-all; }
+/* Account details: labels and values share one grid so every value starts on the same vertical line */
+.pf-info { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 12px; row-gap: 3px; align-items: baseline; font-size: 13px; margin: 3px 0; }
+.pf-key { color: rgba(255, 255, 255, 0.6); white-space: nowrap; }
+.pf-val { color: #fff; word-break: break-all; min-width: 0; }
 .pf-mono { font-family: 'm6x11plus', monospace; }
 .pf-note { color: rgba(255, 255, 255, 0.55); font-size: 12px; margin: 8px 0 2px; }
 .pf-actions { display: flex; gap: 8px; margin-top: 14px; }
 /* Action row buttons share the full panel width evenly (matches the full-width popup buttons) */
-.pf-actions .pf-btn { flex: 1 1 0; min-width: 0; white-space: nowrap; }
+.pf-actions .pf-btn { flex: 1 1 0; min-width: 0; white-space: nowrap; padding-left: 6px; padding-right: 6px; }
 
 /* ---------- admin panel (standalone /admin.html page, opened from About) ---------- */
 .adm-err { color: #ff8a80; font-size: 13px; margin: 0 0 8px; }

@@ -16,6 +16,7 @@ import {
   InMemorySaveRepository,
   InMemoryUserProgressRepository,
   InMemoryUserRunRepository,
+  InMemoryUserSaveRepository,
 } from './helpers/fakes.js';
 
 const NOW = '2026-12-30T10:00:00Z';
@@ -26,6 +27,7 @@ describe('use cases (in-memory fake repositories, verifying dependency inversion
   let runs;
   let progress;
   let saves;
+  let userSaves;
   let userRuns;
   let userProgress;
 
@@ -33,6 +35,7 @@ describe('use cases (in-memory fake repositories, verifying dependency inversion
     runs = new InMemoryRunRepository();
     progress = new InMemoryProgressRepository();
     saves = new InMemorySaveRepository();
+    userSaves = new InMemoryUserSaveRepository();
     userRuns = new InMemoryUserRunRepository();
     userProgress = new InMemoryUserProgressRepository();
   });
@@ -227,5 +230,44 @@ describe('use cases (in-memory fake repositories, verifying dependency inversion
     const afterShared = await getSave({ saves });
     assert.deepEqual(afterShared[0].files, { 'settings.jkr': b64('settings') });
     assert.equal(afterShared[1].revision, revisionOf(second));
+  });
+
+  test('putSave for account slots locks against the real (uid, slot) revision on every write', async () => {
+    const uid = 'uid-1';
+    const put = (args) => putSave({ now: NOW, saves, userSaves, uid, ...args });
+    const first = encode({ 'profile.jkr': b64('run-1') });
+    const second = encode({ 'profile.jkr': b64('run-2') });
+
+    // First write against the empty slot succeeds
+    assert.deepEqual(
+      await put({ slot: 1, expectedRevision: revisionOf(EMPTY_SAVE), payload: first }),
+      { status: 'saved', revision: revisionOf(first) },
+    );
+    assert.equal(userSaves.writes, 1);
+    assert.equal(saves.writes, 0);
+
+    // The second write must compare against the stored row, not an empty snapshot:
+    // latest ETag → success (regression: reading the row with the wrong key always returned the empty ETag)
+    assert.deepEqual(
+      await put({ slot: 1, expectedRevision: revisionOf(first), payload: second }),
+      { status: 'saved', revision: revisionOf(second) },
+    );
+    assert.equal(userSaves.writes, 2);
+    assert.deepEqual((await getSave({ saves, userSaves, uid }))[1].files, { 'profile.jkr': b64('run-2') });
+
+    // Stale ETag after another device wrote → conflict, no overwrite
+    assert.deepEqual(
+      await put({ slot: 1, expectedRevision: revisionOf(first), payload: first }),
+      { status: 'conflict' },
+    );
+    assert.equal(userSaves.writes, 2);
+    assert.deepEqual((await getSave({ saves, userSaves, uid }))[1].files, { 'profile.jkr': b64('run-2') });
+
+    // Identical content is still an idempotent success
+    assert.deepEqual(
+      await put({ slot: 1, expectedRevision: '"stale"', payload: second }),
+      { status: 'saved', revision: revisionOf(second) },
+    );
+    assert.equal(userSaves.writes, 2);
   });
 });
