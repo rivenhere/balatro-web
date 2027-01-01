@@ -13,6 +13,18 @@ export class SqliteDatabase {
     this.connection.exec('PRAGMA journal_mode = WAL');
     this.connection.exec('PRAGMA busy_timeout = 5000');
     this.connection.exec(SCHEMA);
+    this.migrate();
+  }
+
+  /**
+   * Column migrations for databases created before the current schema (CREATE TABLE IF NOT EXISTS
+   * never touches existing tables). Each step is idempotent and checked via PRAGMA table_info.
+   */
+  migrate() {
+    const userColumns = this.prepare('PRAGMA table_info(users)').all().map((col) => col.name);
+    if (!userColumns.includes('is_admin')) {
+      this.connection.exec('ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0');
+    }
   }
 
   /**

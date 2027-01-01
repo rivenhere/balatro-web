@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { UserRepository } from '../../../application/ports/user-repository.js';
 
-const COLUMNS = 'uid, nickname, email, pubkey, privkey_enc, kdf_salt, nonce, recovery_hash, purge_at, created_at, updated_at';
+const COLUMNS = 'uid, nickname, email, is_admin, pubkey, privkey_enc, kdf_salt, nonce, recovery_hash, purge_at, created_at, updated_at';
 
 function toDomain(row) {
   if (!row) return null;
@@ -10,6 +10,7 @@ function toDomain(row) {
     uid: row.uid,
     nickname: row.nickname,
     email: row.email || null,
+    isAdmin: !!row.is_admin,
     pubkey: row.pubkey,
     privkeyEnc: { saltHex: row.kdf_salt, nonceHex: row.nonce, dataHex: row.privkey_enc },
     recoveryHash: row.recovery_hash,
@@ -26,8 +27,9 @@ export class SqliteUserRepository extends UserRepository {
     this.db = db;
     this.statements = {
       insert: db.prepare(
-        `INSERT INTO users(${COLUMNS}) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+        `INSERT INTO users(${COLUMNS}) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
       ),
+      countAdmins: db.prepare('SELECT COUNT(*) AS n FROM users WHERE is_admin = 1'),
       existsNickname: db.prepare('SELECT 1 FROM users WHERE nickname = ? COLLATE NOCASE'),
       byNickname: db.prepare(`SELECT ${COLUMNS} FROM users WHERE nickname = ? COLLATE NOCASE`),
       byUid: db.prepare(`SELECT ${COLUMNS} FROM users WHERE uid = ?`),
@@ -41,7 +43,7 @@ export class SqliteUserRepository extends UserRepository {
       deleteProgress: db.prepare('DELETE FROM user_progress WHERE uid = ?'),
       deleteSaves: db.prepare('DELETE FROM user_saves WHERE uid = ?'),
       deleteUser: db.prepare('DELETE FROM users WHERE uid = ?'),
-      listAll: db.prepare('SELECT uid, nickname, email, purge_at, created_at FROM users ORDER BY created_at ASC'),
+      listAll: db.prepare('SELECT uid, nickname, email, is_admin, purge_at, created_at FROM users ORDER BY created_at ASC'),
     };
   }
 
@@ -51,6 +53,7 @@ export class SqliteUserRepository extends UserRepository {
       id,
       user.nickname,
       user.email,
+      user.isAdmin ? 1 : 0,
       Buffer.from(user.pubkey).toString('hex'),
       user.privkeyEnc.dataHex,
       user.privkeyEnc.saltHex,
@@ -61,6 +64,10 @@ export class SqliteUserRepository extends UserRepository {
       user.updatedAt,
     );
     return id;
+  }
+
+  countAdmins() {
+    return Number(this.statements.countAdmins.get().n);
   }
 
   existsNickname(nickname) {
@@ -110,6 +117,7 @@ export class SqliteUserRepository extends UserRepository {
       uid: row.uid,
       nickname: row.nickname,
       email: row.email || null,
+      isAdmin: !!row.is_admin,
       purgeAt: row.purge_at || null,
       createdAt: row.created_at,
     }));

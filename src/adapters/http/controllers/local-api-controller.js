@@ -34,7 +34,7 @@ function isJsonContentType(value) {
 
 function accountDto(account) {
   if (!account) return null;
-  return { uid: account.uid, nickname: account.nickname, email: account.email, purge_at: account.purgeAt ?? null };
+  return { uid: account.uid, nickname: account.nickname, email: account.email, is_admin: !!account.isAdmin, purge_at: account.purgeAt ?? null };
 }
 
 function sessionCookie(token, secure) {

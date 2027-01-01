@@ -1045,7 +1045,7 @@ html, body {
 .pf-note { color: rgba(255, 255, 255, 0.55); font-size: 12px; margin: 8px 0 2px; }
 .pf-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
 
-/* ---------- admin panel (BALATRO_ADMIN_TOKEN deployments; opened from About) ---------- */
+/* ---------- admin panel (admin-account sessions; opened from About) ---------- */
 #admin-backdrop {
   position: fixed;
   inset: 0;

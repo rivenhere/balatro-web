@@ -88,7 +88,6 @@ const app = createApplication({
     BALATRO_DATA_DIR: dataDir,
     BALATRO_LISTEN: '127.0.0.1',
     BALATRO_PORT: '0',
-    BALATRO_ADMIN_TOKEN: 'secret-admin-token',
     BALATRO_REG_MODE: 'invite',
   },
 });
@@ -115,33 +114,33 @@ async function call(method, pathname, { json, headers = {} } = {}) {
   return { status: response.status, headers: response.headers, json: parsed };
 }
 
-describe('admin API (BALATRO_ADMIN_TOKEN deployments)', () => {
-  const ADMIN = 'secret-admin-token';
+describe('admin API (first account bootstraps as admin)', () => {
   let adminCookie = null;
+  let playerCookie = null;
 
-  test('without a cookie every admin endpoint answers 401', async () => {
-    const res = await call('GET', '/api/local/admin/invites');
-    assert.equal(res.status, 401);
-    assert.deepEqual(res.json, { ok: false, error: 'unauthorized' });
-  });
-
-  test('wrong token → 401; right token → cookie; session reports ok', async () => {
-    const wrong = await call('POST', '/api/local/admin/session', { json: { token: 'nope' } });
-    assert.equal(wrong.status, 401);
-
-    const login = await call('POST', '/api/local/admin/session', { json: { token: ADMIN } });
-    assert.equal(login.status, 200);
-    const setCookie = login.headers.get('set-cookie');
-    assert.match(setCookie, /bl_admin=/);
-    assert.match(setCookie, /HttpOnly/);
-    adminCookie = setCookie.split(';')[0];
+  test('the first registered account becomes the admin without an invite code', async () => {
+    const first = await call('POST', '/api/local/session/register', { json: { nickname: 'Owner' } });
+    assert.equal(first.status, 201);
+    assert.equal(first.json.account.is_admin, true);
+    adminCookie = first.headers.get('set-cookie').split(';')[0];
 
     const session = await call('GET', '/api/local/admin/session', { headers: { Cookie: adminCookie } });
     assert.equal(session.status, 200);
-    assert.deepEqual(session.json, { ok: true });
+    assert.deepEqual(session.json, { ok: true, admin: true });
+
+    // anonymous callers are unauthorized
+    const anon = await call('GET', '/api/local/admin/session');
+    assert.deepEqual(anon.json, { ok: false });
+    const anonInvites = await call('GET', '/api/local/admin/invites');
+    assert.equal(anonInvites.status, 401);
+    assert.deepEqual(anonInvites.json, { ok: false, error: 'unauthorized' });
   });
 
-  test('invites: issue, list, and consume at register', async () => {
+  test('invite mode: later registrations need a code; non-admin sessions are forbidden (403)', async () => {
+    // invite mode with an admin present: registration without a code fails again
+    const noInvite = await call('POST', '/api/local/session/register', { json: { nickname: 'NoCode' } });
+    assert.equal(noInvite.status, 400);
+
     const issued = await call('POST', '/api/local/admin/invites', { headers: { Cookie: adminCookie } });
     assert.equal(issued.status, 200);
     assert.match(issued.json.code, /^INV-/);
@@ -152,35 +151,42 @@ describe('admin API (BALATRO_ADMIN_TOKEN deployments)', () => {
     assert.equal(listed.json.invites[0].code, issued.json.code);
     assert.equal(listed.json.invites[0].usedBy, null);
 
-    // invite mode: registration without an invite fails, with the fresh code succeeds
-    const noInvite = await call('POST', '/api/local/session/register', { json: { nickname: 'Alice' } });
-    assert.equal(noInvite.status, 400);
     const ok = await call('POST', '/api/local/session/register', {
       json: { nickname: 'Alice', invite: issued.json.code },
     });
     assert.equal(ok.status, 201);
+    assert.equal(ok.json.account.is_admin, false);
+    playerCookie = ok.headers.get('set-cookie').split(';')[0];
 
-    const after = await call('GET', '/api/local/admin/invites', { headers: { Cookie: adminCookie } });
-    assert.equal(after.json.invites[0].usedBy !== null, true);
     // one-time: reuse fails
     const reuse = await call('POST', '/api/local/session/register', {
       json: { nickname: 'Bob', invite: issued.json.code },
     });
     assert.equal(reuse.status, 400);
+
+    const after = await call('GET', '/api/local/admin/invites', { headers: { Cookie: adminCookie } });
+    assert.equal(after.json.invites[0].usedBy !== null, true);
+
+    // a logged-in non-admin is forbidden, not unauthorized
+    const forbidden = await call('GET', '/api/local/admin/invites', { headers: { Cookie: playerCookie } });
+    assert.equal(forbidden.status, 403);
+    assert.deepEqual(forbidden.json, { ok: false, error: 'forbidden' });
+    const forbiddenSession = await call('GET', '/api/local/admin/session', { headers: { Cookie: playerCookie } });
+    assert.deepEqual(forbiddenSession.json, { ok: true, admin: false });
   });
 
   test('accounts: list, cancel a pending deletion, purge immediately', async () => {
-    // invite mode → the invite code was consumed by Alice in the previous test; issue a fresh one
+    // invite mode → issue a fresh code for the doomed account
     const invite = await call('POST', '/api/local/admin/invites', { headers: { Cookie: adminCookie } });
     const register = await call('POST', '/api/local/session/register', {
       json: { nickname: 'Doomed', invite: invite.json.code },
     });
     assert.equal(register.status, 201);
     const uid = register.json.account.uid;
-    const playerCookie = register.headers.get('set-cookie').split(';')[0];
+    const doomedCookie = register.headers.get('set-cookie').split(';')[0];
 
     // request deletion → shows up in the admin list with a purge date
-    await call('POST', '/api/local/session/delete', { headers: { Cookie: playerCookie } });
+    await call('POST', '/api/local/session/delete', { headers: { Cookie: doomedCookie } });
     const listed = await call('GET', '/api/local/admin/accounts', { headers: { Cookie: adminCookie } });
     const doomed = listed.json.accounts.find((a) => a.uid === uid);
     assert.ok(doomed && doomed.purgeAt, 'pending deletion visible to admin');
@@ -200,7 +206,7 @@ describe('admin API (BALATRO_ADMIN_TOKEN deployments)', () => {
     assert.equal(purge.status, 200);
     const final = await call('GET', '/api/local/admin/accounts', { headers: { Cookie: adminCookie } });
     assert.equal(final.json.accounts.some((a) => a.uid === uid), false);
-    const session = await call('GET', '/api/local/session', { headers: { Cookie: playerCookie } });
+    const session = await call('GET', '/api/local/session', { headers: { Cookie: doomedCookie } });
     assert.deepEqual(session.json, { ok: true, account: null });
   });
 
@@ -226,31 +232,34 @@ describe('admin API (BALATRO_ADMIN_TOKEN deployments)', () => {
     assert.equal(after.json.top.some((p) => p.name === 'CheekyGuest999'), false);
   });
 
-  test('logout clears the admin cookie (stateless server side: the presented hash stays valid, clients drop it)', async () => {
-    const logout = await call('DELETE', '/api/local/admin/session', { headers: { Cookie: adminCookie } });
-    assert.equal(logout.status, 200);
-    assert.match(logout.headers.get('set-cookie') || '', /Max-Age=0/);
-    // without the cookie the panel is locked again
-    const session = await call('GET', '/api/local/admin/session');
-    assert.deepEqual(session.json, { ok: false });
-  });
-});
-
-describe('admin API stays 404 without BALATRO_ADMIN_TOKEN', () => {
-  test('all admin endpoints answer 404 when the token is unset', async () => {
-    const dataDir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'balatro-adminoff-test-'));
-    const app2 = createApplication({
-      env: { BALATRO_DATA_DIR: dataDir2, BALATRO_LISTEN: '127.0.0.1', BALATRO_PORT: '0' },
+  test('purging the admin frees the bootstrap slot: the next registration becomes admin', async () => {
+    // the admin registers one more regular user, then purges it through the panel
+    const code = await call('POST', '/api/local/admin/invites', { headers: { Cookie: adminCookie } });
+    const next = await call('POST', '/api/local/session/register', {
+      json: { nickname: 'Plain', invite: code.json.code },
     });
-    const { port: port2 } = await app2.server.start();
-    try {
-      const res = await fetch(`http://127.0.0.1:${port2}/api/local/admin/session`);
-      assert.equal(res.status, 404);
-      const res2 = await fetch(`http://127.0.0.1:${port2}/api/local/admin/invites`);
-      assert.equal(res2.status, 404);
-    } finally {
-      await app2.close();
-      fs.rmSync(dataDir2, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-    }
+    assert.equal(next.status, 201);
+    const nextUid = next.json.account.uid;
+    const purgePlain = await call('POST', '/api/local/admin/accounts/purge', {
+      headers: { Cookie: adminCookie }, json: { uid: nextUid },
+    });
+    assert.equal(purgePlain.status, 200);
+
+    // the admin purges itself through the panel (admin uid came from the first registration)
+    const me = await call('GET', '/api/local/session', { headers: { Cookie: adminCookie } });
+    const myUid = me.json.account.uid;
+    const purgeSelf = await call('POST', '/api/local/admin/accounts/purge', {
+      headers: { Cookie: adminCookie }, json: { uid: myUid },
+    });
+    assert.equal(purgeSelf.status, 200);
+
+    // the old admin session is dead after the purge
+    const oldSession = await call('GET', '/api/local/session', { headers: { Cookie: adminCookie } });
+    assert.deepEqual(oldSession.json, { ok: true, account: null });
+
+    // now no admin exists → the next registration bootstraps as admin (no invite needed)
+    const fresh = await call('POST', '/api/local/session/register', { json: { nickname: 'NewOwner' } });
+    assert.equal(fresh.status, 201);
+    assert.equal(fresh.json.account.is_admin, true);
   });
 });

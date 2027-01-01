@@ -72,7 +72,10 @@ Production mode: `bun start`. Environment variables:
 | `BALATRO_PORT` | `3000` | listen port (`0` picks a random port) |
 | `BALATRO_REG_MODE` | `open` | registration mode: `open` / `invite` (one-time invite codes) |
 | `BALATRO_DELETE_GRACE_DAYS` | `7` | account deletion grace period in days (1–365) |
-| `BALATRO_ADMIN_TOKEN` | (unset) | admin panel access token; when unset the admin API and its About entry stay disabled (404) |
+
+There is no admin token: the **first registered account automatically becomes the admin** and gets
+the admin panel entry in the About popup. In `invite` mode that first registration is exempt from
+the invite requirement. If the admin account is deleted, the next registration becomes the admin.
 
 ## Getting game.love and the build script
 

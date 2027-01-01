@@ -211,8 +211,12 @@ export class InMemoryUserRepository extends UserRepository {
 
   create(user) {
     const uid = user.uid ?? `uid-${this.nextId++}`;
-    this.users.set(uid, { ...user, uid });
+    this.users.set(uid, { isAdmin: false, ...user, uid });
     return uid;
+  }
+
+  countAdmins() {
+    return [...this.users.values()].filter((user) => user.isAdmin).length;
   }
 
   existsNickname(nickname) {
@@ -246,8 +250,8 @@ export class InMemoryUserRepository extends UserRepository {
   }
 
   listAll() {
-    return [...this.users.values()].map(({ uid, nickname, email, purgeAt, createdAt }) => ({
-      uid, nickname, email: email ?? null, purgeAt: purgeAt ?? null, createdAt: createdAt ?? null,
+    return [...this.users.values()].map(({ uid, nickname, email, isAdmin, purgeAt, createdAt }) => ({
+      uid, nickname, email: email ?? null, isAdmin: !!isAdmin, purgeAt: purgeAt ?? null, createdAt: createdAt ?? null,
     }));
   }
 }

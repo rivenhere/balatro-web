@@ -9,16 +9,20 @@ import { cleanText, normalizeName, requireEmail } from '../../domain/text.js';
 /**
  * Use case: register a local account.
  * The server generates the Ed25519 identity and the recovery code (returned once), encrypts the
- * seed under the code, and opens a session right away. REG_MODE=invite requires a fresh invite code.
+ * seed under the code, and opens a session right away.
+ * Admin bootstrap: when no admin exists the first account becomes the admin — in invite mode it
+ * is also exempt from the invite requirement (otherwise nobody could ever issue the first code).
  */
 export async function register({ input, now, users, sessions, invites, identity, regMode }) {
   const nickname = normalizeName(input?.nickname);
   const hasEmail = input?.email !== undefined && input?.email !== null && input?.email !== '';
   const email = hasEmail ? requireEmail(input.email) : null;
 
+  const bootstrapAdmin = users.countAdmins() === 0;
+
   let invite = null;
   const inviteCode = cleanText(input?.invite, 64);
-  if (regMode === 'invite') {
+  if (regMode === 'invite' && !bootstrapAdmin) {
     if (!inviteCode) throw new ValidationError('invite required', 'invite required');
     invite = invites.findByCode(inviteCode);
     if (invite === null || invite.usedBy !== null) {
@@ -40,6 +44,7 @@ export async function register({ input, now, users, sessions, invites, identity,
     uid,
     nickname,
     email,
+    isAdmin: bootstrapAdmin,
     pubkey: publicKey,
     privkeyEnc,
     recoveryHash: recoveryCodeHash(recoveryCode, uid),
@@ -54,7 +59,7 @@ export async function register({ input, now, users, sessions, invites, identity,
 
   return {
     ok: true,
-    account: { uid, nickname, email },
+    account: { uid, nickname, email, isAdmin: bootstrapAdmin },
     recoveryCode,
     token,
   };

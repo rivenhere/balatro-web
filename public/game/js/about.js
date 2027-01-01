@@ -1,7 +1,8 @@
 /*
  * about.js — About popup (Discord icon slot) + feedback popup (goes straight to the site owner;
  * email required, channel marked src:'balatro'). "Save management" button opens the save-backup
- * popup; the admin button appears only when the server exposes the admin API (BALATRO_ADMIN_TOKEN).
+ * popup; the admin button appears only when the current session belongs to an admin account (the
+ * first registered account).
  */
 import { t, esc, uiRoot } from './core.js';
 import { deviceCid, LB_LOCAL_BASE, LB_API } from './player.js';
@@ -41,11 +42,17 @@ function ensureAboutUI() {
     hideAbout();
     openAdmin();
   });
+}
 
-  // The admin entry is only relevant when the server ships the admin API; it 404s otherwise.
-  fetch(LB_LOCAL_BASE + '/api/local/admin/session', { cache: 'no-cache' })
-    .then(function (r) {
-      if (r.ok) document.getElementById('about-admin').hidden = false;
+/** Re-probe the session on every open, so the entry follows login/logout immediately. */
+function refreshAdminEntry() {
+  fetch(LB_LOCAL_BASE + '/api/local/session', { cache: 'no-cache' })
+    .then(function (r) { return r.json(); })
+    .then(function (res) {
+      var el = document.getElementById('about-admin');
+      if (!el) return;
+      var acc = res && res.ok === true ? res.account : null;
+      el.hidden = !(acc && acc.is_admin);
     })
     .catch(function () { });
 }
@@ -139,5 +146,6 @@ export function hideAbout() {
 
 export function openAbout() {
   ensureAboutUI();
+  refreshAdminEntry();
   document.getElementById('about-backdrop').classList.add('show');
 }

@@ -1,14 +1,8 @@
 import { DomainError } from '../../../domain/errors.js';
 import { errorResponse, failResponse, jsonResponse } from '../responses.js';
-import { createRateLimiter } from '../../../application/rate-limit.js';
 import { MAX_JSON_BYTES } from './local-api-controller.js';
 
 const utf8 = new TextDecoder('utf-8', { fatal: true });
-
-const ADMIN_COOKIE = 'bl_admin';
-const ADMIN_MAX_AGE = 8 * 3600; // seconds — admin sessions are shorter-lived than player sessions
-const LOGIN_WINDOW_MS = 10 * 60_000;
-const LOGIN_MAX_ATTEMPTS = 10;
 
 function parseJsonObject(buffer) {
   try {
@@ -20,48 +14,24 @@ function parseJsonObject(buffer) {
   }
 }
 
-function adminCookie(expectedHash, secure) {
-  return `${ADMIN_COOKIE}=${encodeURIComponent(expectedHash)}; Path=/; HttpOnly; SameSite=Strict; `
-    + `Max-Age=${ADMIN_MAX_AGE}${secure ? '; Secure' : ''}`;
-}
-
-function clearedAdminCookie(secure) {
-  return `${ADMIN_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${secure ? '; Secure' : ''}`;
-}
-
-function adminTokenOf(req) {
-  const cookie = req.headers.cookie;
-  if (typeof cookie !== 'string') return null;
-  const match = new RegExp(`(?:^|;\\s*)${ADMIN_COOKIE}=([^;]+)`).exec(cookie);
-  if (match === null) return null;
-  try {
-    return decodeURIComponent(match[1]);
-  } catch {
-    return match[1];
-  }
-}
-
 /**
  * Framework-agnostic admin API controller (/api/local/admin/*).
- * Auth is a single shared token from BALATRO_ADMIN_TOKEN: logging in exchanges the token for an
- * HttpOnly cookie holding tokenHash(token); every other endpoint just compares cookies in constant
- * time. When the token is not configured the whole admin surface answers 404 (deployments without
- * an admin panel never reveal one).
+ * Auth is the regular account session (bl_session cookie): the caller must be logged in as an
+ * account whose users row has is_admin = 1 — the first registered account is the admin. Anonymous
+ * callers get 401, logged-in non-admins get 403.
  */
-export function createAdminApiController({ useCases, identity, clock, logger, adminToken }) {
-  const expectedHash = adminToken === null ? null : identity.hashToken(adminToken);
-  const loginLimiter = createRateLimiter({ windowMs: LOGIN_WINDOW_MS, max: LOGIN_MAX_ATTEMPTS });
-
-  function authorized(headers) {
-    if (expectedHash === null) return false;
-    const presented = adminTokenOf({ headers });
-    return presented !== null && identity.hexTokensEqual(presented, expectedHash);
+export function createAdminApiController({ useCases, clock, logger }) {
+  /** Resolve the session into an account, or null when there is no valid session. */
+  async function currentAccount(sessionToken) {
+    if (!sessionToken) return null;
+    return useCases.getSession({ sessionToken, now: clock.nowIso() });
   }
 
-  /** Uniform wrapper: 404 when unconfigured, 401 when unauthorized, DomainError mapping otherwise. */
-  async function guarded(headers, run) {
-    if (expectedHash === null) return failResponse(404, 'not found');
-    if (!authorized(headers)) return failResponse(401, 'unauthorized');
+  /** Uniform wrapper: 401 anonymous, 403 non-admin, DomainError mapping otherwise. */
+  async function guarded(sessionToken, run) {
+    const account = await currentAccount(sessionToken);
+    if (account === null) return failResponse(401, 'unauthorized');
+    if (!account.isAdmin) return failResponse(403, 'forbidden');
     try {
       return jsonResponse(await run());
     } catch (error) {
@@ -73,46 +43,27 @@ export function createAdminApiController({ useCases, identity, clock, logger, ad
 
   return {
     session: {
-      get: ({ headers }) => {
-        if (expectedHash === null) return failResponse(404, 'not found');
-        return jsonResponse({ ok: authorized(headers) });
-      },
-
-      login: ({ headers, body, ip, secure }) => {
-        if (expectedHash === null) return failResponse(404, 'not found');
-        if (body.length > MAX_JSON_BYTES) return failResponse(413, 'too large');
-        const input = parseJsonObject(body);
-        if (input === null) return failResponse(400, 'invalid json');
-
-        const verdict = loginLimiter.check('admin-login:' + (ip || 'unknown'), Date.parse(clock.nowIso()));
-        if (!verdict.allowed) return failResponse(429, 'too many requests');
-
-        const presented = typeof input.token === 'string' ? identity.hashToken(input.token) : '';
-        if (!identity.hexTokensEqual(presented, expectedHash)) return failResponse(401, 'unauthorized');
-
-        loginLimiter.reset('admin-login:' + (ip || 'unknown'));
-        return jsonResponse({ ok: true }, 200, { 'Set-Cookie': adminCookie(expectedHash, secure) });
-      },
-
-      logout: ({ secure }) => {
-        if (expectedHash === null) return failResponse(404, 'not found');
-        return jsonResponse({ ok: true }, 200, { 'Set-Cookie': clearedAdminCookie(secure) });
+      /** Session probe for the panel entry: reports whether the current session belongs to an admin. */
+      get: async ({ sessionToken }) => {
+        const account = await currentAccount(sessionToken);
+        if (account === null) return jsonResponse({ ok: false });
+        return jsonResponse({ ok: true, admin: !!account.isAdmin });
       },
     },
 
     invites: {
-      get: ({ headers }) => guarded(headers, () => useCases.listInvites()),
-      post: ({ headers }) => guarded(headers, () => useCases.issueInvite({ now: clock.nowIso() })),
+      get: ({ sessionToken }) => guarded(sessionToken, () => useCases.listInvites()),
+      post: ({ sessionToken }) => guarded(sessionToken, () => useCases.issueInvite({ now: clock.nowIso() })),
     },
 
     accounts: {
-      get: ({ headers }) => guarded(headers, () => useCases.listAccounts()),
-      purge: ({ headers, body }) => guarded(headers, () => {
+      get: ({ sessionToken }) => guarded(sessionToken, () => useCases.listAccounts()),
+      purge: ({ sessionToken, body }) => guarded(sessionToken, () => {
         const input = parseJsonObject(body);
         if (input === null || typeof input.uid !== 'string' || input.uid === '') return failResponse(400, 'invalid json');
         return useCases.adminPurgeAccount({ uid: input.uid });
       }),
-      cancelDeletion: ({ headers, body }) => guarded(headers, () => {
+      cancelDeletion: ({ sessionToken, body }) => guarded(sessionToken, () => {
         const input = parseJsonObject(body);
         if (input === null || typeof input.uid !== 'string' || input.uid === '') return failResponse(400, 'invalid json');
         return useCases.cancelAccountDeletion({ uid: input.uid, now: clock.nowIso() });
@@ -120,8 +71,8 @@ export function createAdminApiController({ useCases, identity, clock, logger, ad
     },
 
     scores: {
-      get: ({ headers }) => guarded(headers, () => useCases.adminListScores()),
-      delete: ({ headers, body }) => guarded(headers, () => {
+      get: ({ sessionToken }) => guarded(sessionToken, () => useCases.adminListScores()),
+      delete: ({ sessionToken, body }) => guarded(sessionToken, () => {
         const input = parseJsonObject(body);
         if (input === null) return failResponse(400, 'invalid json');
         return useCases.adminDeleteScore({ input });

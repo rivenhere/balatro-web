@@ -84,11 +84,11 @@ function requestContext(req) {
   };
 }
 
-/** Stand-in when no admin controller is wired (createAdminApiController also self-guards with 404s). */
+/** Stand-in when no admin controller is wired (createAdminApiController also self-guards with 401/403). */
 function disabledAdminControllers() {
   const notFound = () => failResponse(404, 'not found');
   return {
-    session: { get: notFound, login: notFound, logout: notFound },
+    session: { get: notFound },
     invites: { get: notFound, post: notFound },
     accounts: { get: notFound, purge: notFound, cancelDeletion: notFound },
     scores: { get: notFound, delete: notFound },
@@ -126,8 +126,6 @@ function createApiRouter({ controllers, adminControllers, logger, bodyLimit }) {
   api.post('/session/delete/cancel', (req, res, next) => via(res, next, () => controllers.session.cancelDeletion(requestContext(req))));
 
   api.get('/admin/session', (req, res, next) => via(res, next, () => adminControllers.session.get(requestContext(req))));
-  api.post('/admin/session', (req, res, next) => via(res, next, () => adminControllers.session.login(requestContext(req))));
-  api.delete('/admin/session', (req, res, next) => via(res, next, () => adminControllers.session.logout(requestContext(req))));
 
   api.get('/admin/invites', (req, res, next) => via(res, next, () => adminControllers.invites.get(requestContext(req))));
   api.post('/admin/invites', (req, res, next) => via(res, next, () => adminControllers.invites.post(requestContext(req))));

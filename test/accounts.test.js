@@ -99,7 +99,7 @@ describe('account use cases (in-memory fakes)', () => {
     const result = await doRegister({ nickname: 'Alice', email: 'a@b.co' });
     assert.equal(result.ok, true);
     assert.equal(isValidRecoveryCode(result.recoveryCode), true);
-    assert.deepEqual(result.account, { uid: result.account.uid, nickname: 'Alice', email: 'a@b.co' });
+    assert.deepEqual(result.account, { uid: result.account.uid, nickname: 'Alice', email: 'a@b.co', isAdmin: true });
     const user = users.findByUid(result.account.uid);
     assert.equal(user.pubkey.length, 32);
     assert.equal(user.recoveryHash, recoveryCodeHash(result.recoveryCode, user.uid));
@@ -117,7 +117,11 @@ describe('account use cases (in-memory fakes)', () => {
     await assert.rejects(() => doRegister({ nickname: 'Evil<nick' }), ValidationError);
   });
 
-  test('REG_MODE=invite requires a fresh one-time invite code', async () => {
+  test('REG_MODE=invite requires a fresh one-time invite code (the bootstrap admin is exempt)', async () => {
+    // no admin exists yet → the first registration becomes the admin with no invite required
+    const bootstrap = await register({ input: { nickname: 'Owner' }, now: NOW, users, sessions, invites, identity, regMode: 'invite' });
+    assert.equal(bootstrap.account.isAdmin, true);
+
     invites.create('INVITE-1', NOW);
     await assert.rejects(
       () => register({ input: { nickname: 'Alice' }, now: NOW, users, sessions, invites, identity, regMode: 'invite' }),
@@ -127,9 +131,9 @@ describe('account use cases (in-memory fakes)', () => {
       () => register({ input: { nickname: 'Alice', invite: 'NO-SUCH-CODE' }, now: NOW, users, sessions, invites, identity, regMode: 'invite' }),
       (error) => error instanceof ValidationError && error.message === 'invalid invite',
     );
-    assert.equal(users.users.size, 0);
     const ok = await register({ input: { nickname: 'Alice', invite: 'INVITE-1' }, now: NOW, users, sessions, invites, identity, regMode: 'invite' });
     assert.equal(ok.ok, true);
+    assert.equal(ok.account.isAdmin, false);
     // The code is one-time: a second registration with it fails
     await assert.rejects(
       () => register({ input: { nickname: 'Bob', invite: 'INVITE-1' }, now: NOW, users, sessions, invites, identity, regMode: 'invite' }),

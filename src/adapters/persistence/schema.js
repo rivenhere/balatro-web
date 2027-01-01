@@ -34,6 +34,8 @@ CREATE TABLE IF NOT EXISTS users (
   uid TEXT PRIMARY KEY,
   nickname TEXT NOT NULL UNIQUE,
   email TEXT,
+  -- The first registered account becomes the admin (bootstrap); 0 = regular player
+  is_admin INTEGER NOT NULL DEFAULT 0,
   pubkey TEXT NOT NULL,
   privkey_enc TEXT NOT NULL,
   kdf_salt TEXT NOT NULL,

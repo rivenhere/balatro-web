@@ -35,7 +35,7 @@ export async function login({ input, now, users, sessions, identity }) {
 
   return {
     ok: true,
-    account: { uid: user.uid, nickname: user.nickname, email: user.email },
+    account: { uid: user.uid, nickname: user.nickname, email: user.email, isAdmin: user.isAdmin },
     deletionCancelled,
     token,
   };

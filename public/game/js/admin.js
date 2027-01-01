@@ -1,14 +1,17 @@
 /*
- * admin.js — server admin panel popup (BALATRO_ADMIN_TOKEN deployments only).
- * Opened from the About popup; the entry is hidden unless GET /api/local/admin/session answers
- * (the whole admin surface 404s when the token is not configured). Views: token login → tabs
- * (invites / accounts / scores). All actions go through the admin cookie; nothing sensitive is
- * rendered — no identity material, only nicknames, uids and board rows.
+ * admin.js — server admin panel popup (admin-account deployments only).
+ * Opened from the About popup; the entry is shown when the current session belongs to an admin
+ * (the first registered account). Auth is the regular account session: anonymous → "log in with
+ * the admin account", non-admin → "not an admin". Views: notice screens → tabs (invites /
+ * accounts / scores). Nothing sensitive is rendered — no identity material, only nicknames, uids
+ * and board rows.
  */
 import { t, esc, uiRoot, record } from './core.js';
 import { LB_LOCAL_BASE } from './player.js';
+import { openProfile } from './account.js';
 
 const API = LB_LOCAL_BASE + '/api/local/admin';
+const SESSION_API = LB_LOCAL_BASE + '/api/local/session';
 
 // ---------- helpers (mirrors account.js) ----------
 
@@ -76,8 +79,8 @@ function showErr(panel, message) {
 }
 
 function errText(err) {
-  if (err && err.status === 404) return t('adm.disabled');
-  if (err && err.status === 401) return t('adm.wrongToken');
+  if (err && err.status === 403) return t('adm.notAdmin');
+  if (err && err.status === 401) return t('adm.lead');
   return t('adm.errGeneric');
 }
 
@@ -106,11 +109,6 @@ function frame(html) {
   return bd.querySelector('.adm-panel');
 }
 
-function setBusy(panel, busy) {
-  var btns = panel.querySelectorAll('button');
-  for (var i = 0; i < btns.length; i++) btns[i].disabled = !!busy;
-}
-
 // ---------- views ----------
 
 export function hideAdmin() {
@@ -120,13 +118,14 @@ export function hideAdmin() {
 
 export function openAdmin() {
   frame('<div class="pf-lead">' + esc(t('common.loading')) + '</div>');
-  // Session probe is raw: {ok:false} (logged out) → token login; 404 (token unset) → disabled note.
-  fetch(API + '/session', { cache: 'no-cache' }).then(async function (r) {
-    if (r.status === 404) return renderDisabled();
+  // Session probe against the regular account API: is_admin picks the view.
+  fetch(SESSION_API, { cache: 'no-cache' }).then(async function (r) {
     var res = null;
     try { res = await r.json(); } catch (e) { }
-    if (res && res.ok === true) renderPanel();
-    else renderLogin();
+    var acc = res && res.ok === true ? res.account : null;
+    if (acc && acc.is_admin) renderPanel();
+    else if (acc) renderNotAdmin();
+    else renderNeedLogin();
   }).catch(function () {
     renderDisabled();
   });
@@ -139,28 +138,23 @@ function renderDisabled() {
   );
 }
 
-function renderLogin() {
+function renderNeedLogin() {
   var panel = frame(
     '<div class="lb-ptitle">' + esc(t('adm.title')) + '</div>' +
     '<div class="pf-lead">' + esc(t('adm.lead')) + '</div>' +
-    '<div class="adm-err" hidden></div>' +
-    '<form id="adm-form">' +
-      '<input class="pf-input" id="adm-token" type="password" autocomplete="off" spellcheck="false" placeholder="' + esc(t('adm.tokenPh')) + '">' +
-      '<div class="pf-btns"><button class="pf-btn pf-primary" type="submit">' + esc(t('adm.enter')) + '</button></div>' +
-    '</form>'
+    '<div class="pf-btns"><button class="pf-btn pf-primary" id="adm-login">' + esc(t('adm.openProfile')) + '</button></div>'
   );
-  panel.querySelector('#adm-form').addEventListener('submit', function (e) {
-    e.preventDefault();
-    var errEl = panel.querySelector('.adm-err');
-    if (errEl) errEl.hidden = true;
-    setBusy(panel, true);
-    jsonRequest('POST', '/session', { token: (panel.querySelector('#adm-token').value || '').trim() })
-      .then(function () { renderPanel(); })
-      .catch(function (err) {
-        setBusy(panel, false);
-        showErr(panel, errText(err));
-      });
+  panel.querySelector('#adm-login').addEventListener('click', function () {
+    hideAdmin();
+    openProfile();
   });
+}
+
+function renderNotAdmin() {
+  frame(
+    '<div class="lb-ptitle">' + esc(t('adm.title')) + '</div>' +
+    '<div class="pf-lead">' + esc(t('adm.notAdmin')) + '</div>'
+  );
 }
 
 function renderPanel() {
@@ -173,7 +167,7 @@ function renderPanel() {
     '</div>' +
     '<div class="adm-err" hidden></div>' +
     '<div id="adm-body"><div class="pf-lead">' + esc(t('common.loading')) + '</div></div>' +
-    '<div class="pf-btns"><button class="pf-btn" id="adm-logout">' + esc(t('adm.logout')) + '</button></div>'
+    '<div class="pf-btns"><button class="pf-btn" id="adm-close">' + esc(t('common.back')) + '</button></div>'
   );
 
   var body = panel.querySelector('#adm-body');
@@ -197,9 +191,7 @@ function renderPanel() {
     });
   }
 
-  panel.querySelector('#adm-logout').addEventListener('click', function () {
-    jsonRequest('DELETE', '/session').catch(function () { }).then(function () { hideAdmin(); });
-  });
+  panel.querySelector('#adm-close').addEventListener('click', hideAdmin);
 
   load();
 }
@@ -263,7 +255,7 @@ function loadAccounts(body) {
     var rows = (res.accounts || []).map(function (acc) {
       var pending = acc.purgeAt !== null && acc.purgeAt !== undefined;
       return '<div class="adm-row">' +
-        '<span class="adm-nick">' + esc(acc.nickname) + '</span>' +
+        '<span class="adm-nick">' + esc(acc.nickname) + (acc.isAdmin ? ' · ' + esc(t('adm.adminTag')) : '') + '</span>' +
         '<span class="adm-meta">' + esc(acc.uid.slice(0, 8)) + (acc.email ? ' · ' + esc(acc.email) : '') + '</span>' +
         (pending
           ? '<span class="adm-meta">' + esc(t('adm.pendingDelete').replace('{d}', String(daysUntil(acc.purgeAt)))) + '</span>' +

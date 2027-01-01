@@ -134,10 +134,8 @@ export function createApplication({ env = process.env } = {}) {
     });
     const adminControllers = createAdminApiController({
       useCases,
-      identity,
       clock,
       logger,
-      adminToken: config.adminToken,
     });
 
     // Infrastructure: Express app (API + static site) and HTTP server
