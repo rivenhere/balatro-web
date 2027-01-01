@@ -8,8 +8,8 @@
  *   GET /api/name · POST /api/rename · POST /api/leave · POST /api/feedback
  * Local PK board: served by the self-hosted local server under /api/local/*; the two boards never
  * fall back to each other. The player name lives in browser localStorage and is uploaded with scores.
- * A self-hosted server can switch the public online board off (online_board_enabled in
- * /api/local/status): the page then hides the online tab and never contacts the online board.
+ * A self-hosted server can be started with --no-online-board, reported as online_board_enabled=false
+ * in /api/local/status: the page then hides the online tab and never contacts the online board.
  */
 export var LB_API = (function () {
   try { return localStorage.getItem('balatro_lb_api') || 'https://balatro.025060.xyz'; }

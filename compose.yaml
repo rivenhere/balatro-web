@@ -19,6 +19,9 @@ services:
     #   context: .
     container_name: balatro-web
     restart: unless-stopped
+    # The public online leaderboard is on by default. To disconnect this instance from it
+    # (nothing is forwarded to the official site, the game hides the online tab):
+    # command: ["bun", "src/main.js", "--data-dir", "/data", "--no-online-board"]
     ports:
       - "3000:3000"
     volumes:

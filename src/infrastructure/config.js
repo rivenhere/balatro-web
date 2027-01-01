@@ -14,6 +14,7 @@ const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
  *   --web-dir <path>    static site directory (default <project root>/public)
  *   --host <addr>       listen address (default 0.0.0.0)
  *   --port <number>     listen port (default 3000; 0 picks a random port)
+ *   --no-online-board   do not forward anything to the public online leaderboard (default: enabled)
  */
 export function parseArgs(argv = []) {
   const options = {};
@@ -25,6 +26,10 @@ export function parseArgs(argv = []) {
   };
   for (let i = 0; i < argv.length; i += 1) {
     const token = argv[i];
+    if (token === '--no-online-board') {
+      options.onlineBoard = false;
+      continue;
+    }
     const eq = token.indexOf('=');
     const flag = eq === -1 ? token : token.slice(0, eq);
     const name = flags[flag];
@@ -48,5 +53,12 @@ export function loadConfig(argv = process.argv.slice(2)) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) {
     throw new Error(`invalid --port: ${rawPort}`);
   }
-  return Object.freeze({ version: VERSION, webDir, dataDir, host, port });
+  return Object.freeze({
+    version: VERSION,
+    webDir,
+    dataDir,
+    host,
+    port,
+    onlineBoardEnabled: options.onlineBoard !== false,
+  });
 }

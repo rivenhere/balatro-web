@@ -126,7 +126,7 @@ export function createApplication({ argv = process.argv.slice(2), config: config
     const tickets = new SqliteTicketRepository({ db });
     const mailer = createSmtpMailer({ settings });
     const invites = new SqliteInviteRepository({ db });
-    const onlineBoard = onlineOverride ?? createHttpOnlineBoard({ settings });
+    const onlineBoard = onlineOverride ?? createHttpOnlineBoard({ enabled: config.onlineBoardEnabled });
     const userRuns = new SqliteUserRunRepository({ db });
     const userProgress = new SqliteUserProgressRepository({ db });
     const userSaves = new SqliteUserSaveRepository({ db });
@@ -138,7 +138,7 @@ export function createApplication({ argv = process.argv.slice(2), config: config
         regMode: settings.get('reg_mode'),
         graceDays: Number(settings.get('delete_grace_days')),
         renameCooldownDays: Number(settings.get('rename_cooldown_days')),
-        onlineBoardEnabled: String(settings.get('online_board_enabled')) !== '0',
+        onlineBoardEnabled: config.onlineBoardEnabled,
         ticketEmailEnabled: settings.get('ticket_email_enabled') === '1',
         smtpConfigured: mailer.isConfigured(),
         ...args,

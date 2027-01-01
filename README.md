@@ -13,11 +13,11 @@ A web version of Balatro powered by LÖVE wasm (love.js), bundled with a Bun + E
 - **Slot-based save sync**: the server's `saves` table stores slot `0` (root shared files such as `settings.jkr`, `metrics.jkr`) and slots `1/2/3` (profiles P1/P2/P3, each with its own ETag). Whoever plays a profile only writes that slot; `If-Match` optimistic locking returns 412 on conflict, never silently overwriting.
 - **Local PK leaderboards**: Ante Run leaderboard and progress leaderboard (`/api/local/leaderboard`, `/api/local/progress`); cheat profiles (`all_unlocked`) are excluded.
 - **Accounts: username + nickname**: every account has a login **username** (3–20 characters, starts with a letter, letters/digits/underscore, chosen at registration, unique case-insensitively) and a **nickname** (unique display name shown on boards and in tickets). Players can change their nickname in the personal center but never their username — only an admin can change a username in the admin panel. Login accepts the username or the email address plus the password; the nickname is not a login identifier.
-- **Rename in the personal center (with cooldown)**: renames are rate-limited (default 7 days, the admin can set 0 to disable) and the new name cannot collide with an existing account. Linked accounts rename on the online board first; an online cooldown, taken name or outage blocks the local rename so both names never drift apart. With the public online board switched off, renaming stays purely local.
+- **Rename in the personal center (with cooldown)**: renames are rate-limited (default 7 days, the admin can set 0 to disable) and the new name cannot collide with an existing account. Linked accounts rename on the online board first; an online cooldown, taken name or outage blocks the local rename so both names never drift apart. When the server is started with `--no-online-board`, renaming stays purely local.
 - **Self-service email change**: the personal center also lets you add, change or clear the email on your account (login email); email addresses stay unique across accounts.
 - **Roles and permissions (site owner / co-admins / players)**: every account is a `player`, a co-admin (`admin`) or the single **site owner** (`owner`). The first registered account automatically becomes the owner; only one owner exists at a time. There are six permissions — `accounts` (edit / lock / delete accounts), `invites`, `tickets` (feedback inbox), `scores` (leaderboards), `settings` and `admins` (grant / revoke co-admins) — and the owner holds all of them. The owner grants a co-admin a chosen subset in the **Permissions** dialog of the account row; the admin panel then only shows the tabs a caller has permission for, and every admin API enforces the permission server-side. Co-admins can never touch the owner: editing, locking, unlocking, deleting, changing the role of or transferring ownership from the owner are all refused (`409 cannot modify owner` / `cannot delete owner`), and nobody can change their own role. A co-admin with the `admins` permission may manage other co-admins but can only grant permissions they hold themselves (`409 cannot grant permission`). The owner can **transfer ownership** to any active account (double confirmation): the old owner becomes a player and the target becomes the protected owner. The owner's account cannot be deleted from the personal center either (`409 cannot delete owner`, the delete button is disabled with a note). If the database is ever left with no owner (e.g. an older database), on startup the earliest co-admin — or, when there is none, the earliest account — is promoted to owner so the site never loses its admin.
 - **Admin account management**: in the admin panel's Accounts tab an admin with the `accounts` permission can **edit** any account (nickname, email, reset password — resetting a password or locking an account immediately signs that account out everywhere) and **lock / unlock** it. A locked account cannot log in (a correct password gets 403 `account locked`; a wrong password still gets 401) and any existing session of it is rejected; an admin cannot lock or delete their own account (self-deletion stays in the personal center with its grace period) and can never modify the owner. Admins can rename regardless of the cooldown (the account's rename timer is left untouched).
-- **Online leaderboard integration**: on first login an account binds the browser cloud ID (`users.online_cid`; an ID already bound elsewhere is never stolen — a fresh `bal-xxxx-xxxx-xxxx` is generated instead). Every online board read/write from the browser goes through the local server proxy `/api/local/online/*` (name = account nickname, identity = bound cloud ID) on the same origin, so no CORS. Deleting an account (grace-period purge or admin delete) first calls the official `/api/leave` to remove that cloud ID's online scores and progress; on failure the account is kept for the next attempt. The online board address is a fixed constant (the official site `https://balatro.025060.xyz`) — only a **public online leaderboard** switch (`online_board_enabled`, on by default) is exposed in the admin panel. While it is off the server forwards no online request (the game hides the online tab and shows a closed notice), and renaming, deleting, local accounts and the local PK board keep working without the online service.
+- **Online leaderboard integration**: on first login an account binds the browser cloud ID (`users.online_cid`; an ID already bound elsewhere is never stolen — a fresh `bal-xxxx-xxxx-xxxx` is generated instead). Every online board read/write from the browser goes through the local server proxy `/api/local/online/*` (name = account nickname, identity = bound cloud ID) on the same origin, so no CORS. Deleting an account (grace-period purge or admin delete) first calls the official `/api/leave` to remove that cloud ID's online scores and progress; on failure the account is kept for the next attempt. The online board address is a fixed constant (the official site `https://balatro.025060.xyz`), and the board is enabled by default; start the server with `--no-online-board` to disconnect this instance from it. While disconnected the server forwards no online request (`/api/local/status` reports `online_board_enabled: false`, the game hides the online tab and shows a closed notice), and renaming, deleting, local accounts and the local PK board keep working without the online service.
 - **Automatic fallback for static-only deploys**: when only `public/` is deployed, the frontend cannot reach `/api/local/status` and silently enters `nosync` mode; saves stay in the browser's IndexedDB.
 - **Docker (multi-arch image from GitHub Actions)**: the `oven/bun:1-alpine` image is built by GitHub Actions for `linux/amd64` + `linux/arm64` and pushed to GHCR (`ghcr.io/rivenhere/balatro-web`). The image **does not ship the game package**: at startup the server checks `<web-dir>/game/love/` for `game.love` or both `game.love.part1` + `game.love.part2` and refuses to start when they are missing; `compose.yaml` pulls the image and bind-mounts `./public/game/love` read-only.
 
@@ -67,12 +67,12 @@ bun install
 bun run build:love -- <base-game.love>
 
 bun run dev      # http://127.0.0.1:3000
-bun test         # 128 test cases
+bun test         # 130 test cases
 ```
 
 Before starting, the server checks `public/game/love/` (or the `--web-dir` equivalent) for a non-empty `game.love`, or both non-empty `game.love.part1` and `game.love.part2`; if none is found it prints a hint and exits instead of serving a site without the game package.
 
-Production mode: `bun start`. **No environment variables are used** — startup paths come from CLI flags, and every application setting is stored in the SQLite `settings` table:
+Production mode: `bun start`. **No environment variables are used** — startup options (paths, listen address, public online board) come from CLI flags, and every application setting is stored in the SQLite `settings` table:
 
 | Flag | Default | Description |
 |---|---|---|
@@ -80,6 +80,7 @@ Production mode: `bun start`. **No environment variables are used** — startup 
 | `--web-dir <path>` | `<repo>/public` | static site directory |
 | `--host <addr>` | `0.0.0.0` | listen address |
 | `--port <number>` | `3000` | listen port (`0` picks a random port) |
+| `--no-online-board` | *(absent: board enabled)* | disconnect from the public online leaderboard: nothing is forwarded to the official site, the game hides the online tab |
 
 **Register or log in before playing**: on page load the server session is checked; when signed out,
 a login/register gate blocks the game until authentication succeeds. Accounts use a username (the
@@ -128,12 +129,12 @@ tab is visible to `accounts` and `admins` holders; **Settings** needs `settings`
 permission on the server. The admin panel's
 **Settings** tab edits the database directly (effective immediately): registration
 mode (`open` / `invite`), deletion grace period, rename cooldown days (`rename_cooldown_days`, 0 = no
-limit), a **public online leaderboard** switch (`online_board_enabled`, on by default; the online board
-address itself is fixed to the official site `https://balatro.025060.xyz` and cannot be edited), whether
-the admin feedback form collects an email address, and optional
-SMTP settings for email notifications on ticket replies. With the public online board switched off the
-server forwards nothing online: proxy endpoints answer 503 `online unavailable`, online rename/leave
-forwarding is skipped (renaming and deleting accounts work locally), and the game hides the online tab. In the About popup,
+limit), whether the admin feedback form collects an email address, and optional
+SMTP settings for email notifications on ticket replies. The public online leaderboard is not a
+setting: its address is the fixed official site `https://balatro.025060.xyz`, it is enabled by default,
+and `--no-online-board` disconnects the instance — the proxy endpoints then answer 503
+`online unavailable`, online rename/leave forwarding is skipped (renaming and deleting accounts work
+locally), and the game hides the online tab. In the About popup,
 the single **Feedback** button opens a recipient picker: **Message the admin** opens the local
 inbox panel backed by the `tickets` table (players leave a message for the server admin, read
 replies below, and unread replies show a red dot on the button); **Message Riven** opens the
@@ -191,7 +192,7 @@ The image is built by GitHub Actions and pushed to GHCR; `compose.yaml` uses the
 docker compose up -d
 ```
 
-- Service `balatro-web`: image `ghcr.io/rivenhere/balatro-web:latest`, ports `3000:3000`, volume `./data:/data`, the game package mounted read-only at `./public/game/love:/app/public/game/love:ro`, `restart: unless-stopped`.
+- Service `balatro-web`: image `ghcr.io/rivenhere/balatro-web:latest`, ports `3000:3000`, volume `./data:/data`, the game package mounted read-only at `./public/game/love:/app/public/game/love:ro`, `restart: unless-stopped`. The public online leaderboard is on by default; uncomment the `command:` line in `compose.yaml` to start with `--no-online-board`.
 - **Startup check**: `src/main.js` first looks in `/app/public/game/love/` for `game.love` or a matching `game.love.part1` + `game.love.part2`; when missing it logs an error and exits (the container keeps restarting) rather than serving a site without the game.
 - **Image contents**: `Dockerfile` is multi-stage — the `$BUILDPLATFORM` stage runs `bun install --frozen-lockfile --production`, then copies `node_modules` into the target-arch `oven/bun:1-alpine` (no qemu needed for arm64 cross-builds). `.dockerignore` excludes `public/game/love`, so the image never contains the game package.
 - **Workflow**: `.github/workflows/docker.yml` builds and pushes `ghcr.io/<owner>/<repo>` with buildx on pushes to `main` / `v1` / `v*` tags (or manual dispatch); tags include `latest` (default branch), the branch name, version tags and the short commit sha.

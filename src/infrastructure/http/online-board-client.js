@@ -8,16 +8,15 @@ export const ONLINE_API_BASE = 'https://balatro.025060.xyz';
 
 /**
  * HTTP adapter for the public online leaderboard service (Official site).
- * The `online_board_enabled` database setting only switches forwarding on/off: when it is off
- * every request fails as "not configured" so callers treat the board as unavailable.
+ * The deployment can be started with --no-online-board (config.onlineBoardEnabled = false)
+ * to disconnect from the public board: when disabled every request fails as "not configured"
+ * so callers treat the board as unavailable.
  * Used by the local server for account-linked rename/leave forwarding and for the
  * /api/local/online/* proxy, so browsers only ever talk to their own self-hosted origin.
  */
-export function createHttpOnlineBoard({ settings, fetchImpl = globalThis.fetch, timeoutMs = 8000 }) {
+export function createHttpOnlineBoard({ enabled = true, fetchImpl = globalThis.fetch, timeoutMs = 8000 }) {
   function baseUrl() {
-    const raw = typeof settings?.get === 'function' ? settings.get('online_board_enabled') : '1';
-    const disabled = raw === '0' || raw === 0 || raw === false || raw === 'false';
-    return disabled ? '' : ONLINE_API_BASE;
+    return enabled === false ? '' : ONLINE_API_BASE;
   }
 
   async function request(method, path, { query, body } = {}) {

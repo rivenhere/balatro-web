@@ -32,4 +32,5 @@ COPY public /app/public
 VOLUME ["/data"]
 EXPOSE 3000
 
+# The public online leaderboard is enabled by default; append --no-online-board to disconnect.
 CMD ["bun", "src/main.js", "--data-dir", "/data"]

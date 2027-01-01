@@ -8,6 +8,7 @@ import { Database } from 'bun:sqlite';
 import { createApplication } from '../src/main.js';
 import { SqliteDatabase } from '../src/adapters/persistence/sqlite/sqlite-database.js';
 import { DomainError } from '../src/domain/errors.js';
+import { loadConfig, parseArgs } from '../src/infrastructure/config.js';
 import { ONLINE_API_BASE, createHttpOnlineBoard } from '../src/infrastructure/http/online-board-client.js';
 import { register } from '../src/application/use-cases/register.js';
 import { renameAccount } from '../src/application/use-cases/rename-account.js';
@@ -18,40 +19,43 @@ import {
   InMemoryInviteRepository,
   InMemoryOnlineBoard,
   InMemorySessionRepository,
-  InMemorySettingsRepository,
   InMemoryUserRepository,
 } from './helpers/fakes.js';
 
 const NOW = '2027-01-01T10:00:00Z';
 const PASS = 'correct horse battery';
 
-describe('public online board: fixed address and on/off switch', () => {
-  test('http client always talks to the official site; the switch turns every request off', async () => {
+describe('public online board: fixed address and --no-online-board startup flag', () => {
+  test('defaults to enabled; --no-online-board switches it off and is the only online-board option', () => {
+    assert.equal(loadConfig([]).onlineBoardEnabled, true);
+    assert.equal(loadConfig(['--no-online-board']).onlineBoardEnabled, false);
+    assert.equal(loadConfig(['--no-online-board', '--port', '0']).port, 0);
+    // no value is taken for the boolean flag; unknown spellings are rejected
+    assert.equal(parseArgs(['--no-online-board']).onlineBoard, false);
+    assert.throws(() => parseArgs(['--no-online-board=true']), /unknown option/);
+    assert.throws(() => parseArgs(['--online-board', 'off']), /unknown option/);
+  });
+
+  test('http client always talks to the official site; the startup flag turns every request off', async () => {
     assert.equal(ONLINE_API_BASE, 'https://balatro.025060.xyz');
-    const settings = new InMemorySettingsRepository();
     const requested = [];
     const fetchImpl = async (url) => {
       requested.push(url);
       return { status: 200, json: async () => ({ ok: true, top: [] }) };
     };
-    const board = createHttpOnlineBoard({ settings, fetchImpl });
-    assert.equal(board.isEnabled(), true);
-    const res = await board.listLeaderboard({ n: 5 });
+
+    const on = createHttpOnlineBoard({ fetchImpl });
+    assert.equal(on.isEnabled(), true);
+    const res = await on.listLeaderboard({ n: 5 });
     assert.equal(res.status, 200);
     assert.equal(requested[0], `${ONLINE_API_BASE}/api/leaderboard?n=5`);
 
-    // switched off: the board reports itself disabled, requests fail before touching the network
-    settings.set('online_board_enabled', '0');
-    assert.equal(board.isEnabled(), false);
-    await assert.rejects(() => board.rename({ cid: 'bal-0001', name: 'Alice' }), /not configured/);
-    await assert.rejects(() => board.leave({ cid: 'bal-0001', deleteScores: true }), /not configured/);
+    const off = createHttpOnlineBoard({ enabled: false, fetchImpl });
+    assert.equal(off.isEnabled(), false);
+    await assert.rejects(() => off.rename({ cid: 'bal-0001', name: 'Alice' }), /not configured/);
+    await assert.rejects(() => off.leave({ cid: 'bal-0001', deleteScores: true }), /not configured/);
+    await assert.rejects(() => off.listLeaderboard({}), /not configured/);
     assert.equal(requested.length, 1);
-
-    // switched back on: the same fixed address is used again
-    settings.set('online_board_enabled', '1');
-    assert.equal(board.isEnabled(), true);
-    await board.listLeaderboard({});
-    assert.equal(requested[1], `${ONLINE_API_BASE}/api/leaderboard`);
   });
 
   describe('account use cases skip online forwarding while the board is off', () => {
@@ -119,7 +123,7 @@ describe('public online board: fixed address and on/off switch', () => {
     });
   });
 
-  test('legacy databases drop the old editable online_api_base row on startup', () => {
+  test('legacy databases drop obsolete online-board rows on startup', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'balatro-online-migrate-'));
     const file = path.join(dir, 'balatro.db');
     try {
@@ -127,14 +131,15 @@ describe('public online board: fixed address and on/off switch', () => {
       raw.exec(`
         CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT);
         INSERT INTO settings VALUES ('online_api_base', 'https://custom.example', '2026-01-01');
+        INSERT INTO settings VALUES ('online_board_enabled', '0', '2026-01-01');
         INSERT INTO settings VALUES ('reg_mode', 'invite', '2026-01-01');
       `);
       raw.close();
 
       const db = new SqliteDatabase(file);
       try {
-        const legacy = db.prepare("SELECT value FROM settings WHERE key = 'online_api_base'").get();
-        assert.equal(legacy, null);
+        const legacy = db.prepare("SELECT key FROM settings WHERE key IN ('online_api_base', 'online_board_enabled')").all();
+        assert.deepEqual(legacy, []);
         const kept = db.prepare("SELECT value FROM settings WHERE key = 'reg_mode'").get();
         assert.equal(kept.value, 'invite');
       } finally {
@@ -146,19 +151,30 @@ describe('public online board: fixed address and on/off switch', () => {
   });
 });
 
-const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'balatro-online-toggle-http-'));
-const app = createApplication({
-  argv: ['--data-dir', dataDir, '--host', '127.0.0.1', '--port', '0'],
-});
-const started = await app.server.start();
-const base = `http://127.0.0.1:${started.port}`;
+const dirs = [];
+function startApp(extraArgv = []) {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'balatro-online-flag-http-'));
+  dirs.push(dataDir);
+  return createApplication({
+    argv: ['--data-dir', dataDir, '--host', '127.0.0.1', '--port', '0', ...extraArgv],
+  });
+}
+
+const defaultApp = startApp();
+const defaultStarted = await defaultApp.server.start();
+const defaultBase = `http://127.0.0.1:${defaultStarted.port}`;
+
+const offApp = startApp(['--no-online-board']);
+const offStarted = await offApp.server.start();
+const offBase = `http://127.0.0.1:${offStarted.port}`;
 
 afterAll(async () => {
-  await app.close();
-  fs.rmSync(dataDir, { recursive: true, force: true });
+  await defaultApp.close();
+  await offApp.close();
+  for (const dir of dirs) fs.rmSync(dir, { recursive: true, force: true });
 });
 
-async function call(method, pathname, { json, cookie } = {}) {
+async function call(base, method, pathname, { json, cookie } = {}) {
   const headers = {};
   if (cookie) headers.Cookie = cookie;
   const init = { method, headers };
@@ -176,40 +192,58 @@ function cookieOf(res) {
   return (res.headers.get('set-cookie') || '').split(';')[0];
 }
 
-describe('HTTP: public online board switch', () => {
-  test('status exposes the switch, the owner can toggle it, the address cannot be set', async () => {
-    const before = await call('GET', '/api/local/status');
+describe('HTTP: public online board switch is a startup flag, not a setting', () => {
+  test('default server reports the board on and rejects both old settings keys', async () => {
+    const before = await call(defaultBase, 'GET', '/api/local/status');
     assert.equal(before.json.online_board_enabled, true);
 
-    const reg = await call('POST', '/api/local/session/register', {
+    const reg = await call(defaultBase, 'POST', '/api/local/session/register', {
       json: { username: 'owner', nickname: 'Owner', password: PASS },
     });
     assert.equal(reg.status, 201);
     const cookie = cookieOf(reg);
 
-    // switch the public online board off
-    const off = await call('PUT', '/api/local/admin/settings', { cookie, json: { online_board_enabled: false } });
-    assert.equal(off.status, 200);
-    assert.equal(off.json.settings.online_board_enabled, false);
-    assert.equal('online_api_base' in off.json.settings, false);
-    assert.equal((await call('GET', '/api/local/status')).json.online_board_enabled, false);
+    const settings = await call(defaultBase, 'GET', '/api/local/admin/settings', { cookie });
+    assert.equal(settings.status, 200);
+    assert.equal('online_board_enabled' in settings.json.settings, false);
+    assert.equal('online_api_base' in settings.json.settings, false);
 
-    // the old editable URL is rejected outright — no custom online address can be configured
-    const custom = await call('PUT', '/api/local/admin/settings', {
+    // no custom online address can be configured
+    const custom = await call(defaultBase, 'PUT', '/api/local/admin/settings', {
       cookie, json: { online_api_base: 'https://evil.example' },
     });
     assert.equal(custom.status, 400);
     assert.equal(custom.json.error, 'invalid setting');
 
-    // with the board off the local proxy answers "unavailable" without contacting any external host
-    const proxy = await call('GET', '/api/local/online/leaderboard', { cookie });
+    // the on/off switch cannot be flipped from the admin panel either
+    const toggle = await call(defaultBase, 'PUT', '/api/local/admin/settings', {
+      cookie, json: { online_board_enabled: false },
+    });
+    assert.equal(toggle.status, 400);
+    assert.equal(toggle.json.error, 'invalid setting');
+    assert.equal((await call(defaultBase, 'GET', '/api/local/status')).json.online_board_enabled, true);
+  });
+
+  test('server started with --no-online-board reports it off and keeps everything local', async () => {
+    const status = await call(offBase, 'GET', '/api/local/status');
+    assert.equal(status.status, 200);
+    assert.equal(status.json.online_board_enabled, false);
+
+    const reg = await call(offBase, 'POST', '/api/local/session/register', {
+      json: { username: 'owner', nickname: 'Owner', password: PASS },
+    });
+    assert.equal(reg.status, 201);
+    const cookie = cookieOf(reg);
+
+    // the local proxy refuses to contact the online board
+    const proxy = await call(offBase, 'GET', '/api/local/online/leaderboard', { cookie });
     assert.equal(proxy.status, 503);
     assert.equal(proxy.json.error, 'online unavailable');
 
-    // switched back on
-    const on = await call('PUT', '/api/local/admin/settings', { cookie, json: { online_board_enabled: true } });
-    assert.equal(on.status, 200);
-    assert.equal(on.json.settings.online_board_enabled, true);
-    assert.equal((await call('GET', '/api/local/status')).json.online_board_enabled, true);
+    // renaming stays purely local and still works
+    const renamed = await call(offBase, 'POST', '/api/local/session/nickname', { cookie, json: { nickname: 'OwnerTwo' } });
+    assert.equal(renamed.status, 200);
+    assert.equal(renamed.json.account.nickname, 'OwnerTwo');
+    assert.equal((await call(offBase, 'GET', '/api/local/status')).json.online_board_enabled, false);
   });
 });

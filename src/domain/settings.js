@@ -4,14 +4,13 @@ import { cleanText } from './text.js';
 /**
  * All tunable business settings live in the SQLite `settings` table, editable from the admin panel.
  * Values are normalized here (pure domain) before persistence.
- * The public online leaderboard address is a fixed deployment constant (see online-board-client.js);
- * only the on/off switch lives here as `online_board_enabled`.
+ * The public online leaderboard (fixed official address) is controlled at startup with the
+ * --no-online-board flag, so it is not a setting here.
  */
 export const SETTING_DEFAULTS = Object.freeze({
   reg_mode: 'open',
   delete_grace_days: 7,
   rename_cooldown_days: 7,
-  online_board_enabled: 1,
   ticket_email_enabled: 0,
   smtp_host: '',
   smtp_port: 587,
@@ -49,7 +48,6 @@ export function normalizeSetting(key, raw) {
       return asInt(raw, 1, 365);
     case 'rename_cooldown_days':
       return asInt(raw, 0, 365);
-    case 'online_board_enabled':
     case 'ticket_email_enabled':
     case 'smtp_secure':
       return asFlag(raw);
@@ -83,7 +81,6 @@ export function settingsView(rows) {
     reg_mode: get('reg_mode'),
     delete_grace_days: Number(get('delete_grace_days')),
     rename_cooldown_days: Number(get('rename_cooldown_days')),
-    online_board_enabled: String(get('online_board_enabled')) === '1',
     ticket_email_enabled: get('ticket_email_enabled') === '1',
     smtp_host: get('smtp_host'),
     smtp_port: Number(get('smtp_port')),
@@ -101,7 +98,6 @@ export function publicSettingsView(rows) {
     reg_mode: view.reg_mode,
     delete_grace_days: view.delete_grace_days,
     rename_cooldown_days: view.rename_cooldown_days,
-    online_board_enabled: view.online_board_enabled,
     ticket_email_enabled: view.ticket_email_enabled,
     smtp_configured: view.smtp_host !== '' && view.smtp_from !== '',
   };

@@ -338,7 +338,6 @@
             '<input id="adm-grace" type="number" min="1" max="365" value="' + esc(String(s.delete_grace_days)) + '">') +
           field('adm-rename-cooldown', esc(t('adm.setRenameCooldown')),
             '<input id="adm-rename-cooldown" type="number" min="0" max="365" value="' + esc(String(s.rename_cooldown_days)) + '">') +
-          '<div class="adm-field full adm-check"><label><input type="checkbox" id="adm-online-board"' + (s.online_board_enabled ? ' checked' : '') + '> ' + esc(t('adm.setOnlineBoard')) + '</label></div>' +
           '<div class="adm-field full adm-check"><label><input type="checkbox" id="adm-tk-email"' + (s.ticket_email_enabled ? ' checked' : '') + '> ' + esc(t('adm.setEmail')) + '</label></div>' +
         '</div>' +
         '<div class="adm-h3">' + esc(t('adm.setSmtp')) + '</div>' +
@@ -363,7 +362,6 @@
           reg_mode: bodyEl.querySelector('#adm-reg-mode').value,
           delete_grace_days: bodyEl.querySelector('#adm-grace').value,
           rename_cooldown_days: bodyEl.querySelector('#adm-rename-cooldown').value,
-          online_board_enabled: bodyEl.querySelector('#adm-online-board').checked,
           ticket_email_enabled: bodyEl.querySelector('#adm-tk-email').checked,
           smtp_host: (bodyEl.querySelector('#adm-smtp-host').value || '').trim(),
           smtp_port: bodyEl.querySelector('#adm-smtp-port').value,

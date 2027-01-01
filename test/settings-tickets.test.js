@@ -36,9 +36,6 @@ describe('settings domain & use cases', () => {
     assert.equal(normalizeSetting('delete_grace_days', '3'), '3');
     assert.equal(normalizeSetting('rename_cooldown_days', '0'), '0');
     assert.equal(normalizeSetting('rename_cooldown_days', '14'), '14');
-    assert.equal(normalizeSetting('online_board_enabled', true), '1');
-    assert.equal(normalizeSetting('online_board_enabled', false), '0');
-    assert.equal(normalizeSetting('online_board_enabled', '0'), '0');
     assert.equal(normalizeSetting('ticket_email_enabled', true), '1');
     assert.equal(normalizeSetting('smtp_secure', false), '0');
     assert.throws(() => normalizeSetting('reg_mode', 'bogus'), /invalid/);
@@ -46,16 +43,15 @@ describe('settings domain & use cases', () => {
     assert.throws(() => normalizeSetting('delete_grace_days', 366), /invalid/);
     assert.throws(() => normalizeSetting('rename_cooldown_days', -1), /invalid/);
     assert.throws(() => normalizeSetting('rename_cooldown_days', 366), /invalid/);
-    // the online board address is a fixed constant now: the old URL setting is rejected
+    // the online board is controlled by the --no-online-board startup flag: neither key is a setting
     assert.throws(() => normalizeSetting('online_api_base', 'https://balatro.example.com'), /unknown/);
-    assert.throws(() => normalizeSetting('online_board_enabled', 'maybe'), /invalid/);
+    assert.throws(() => normalizeSetting('online_board_enabled', true), /unknown/);
     assert.throws(() => normalizeSetting('smtp_port', 70000), /invalid/);
     assert.throws(() => normalizeSetting('unknown_key', 'x'), /unknown/);
     assert.deepEqual(settingsView(SETTING_DEFAULTS), {
       reg_mode: 'open',
       delete_grace_days: 7,
       rename_cooldown_days: 7,
-      online_board_enabled: true,
       ticket_email_enabled: false,
       smtp_host: '',
       smtp_port: 587,
