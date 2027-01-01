@@ -369,8 +369,17 @@ function renderAccount(status, notice) {
   var panel = frame(html, false);
   panel.querySelectorAll('[data-pf-edit]').forEach(function (wrap) {
     wrap.addEventListener('click', function () {
-      if (wrap.querySelector('form')) return; // already editing
-      if (wrap.getAttribute('data-pf-edit') === 'nick') startNickEdit(panel, status);
+      var kind = wrap.getAttribute('data-pf-edit');
+      if (wrap.querySelector('form')) return; // already editing this row
+      // only one inline editor at a time: opening the other row first resets the panel,
+      // then the clicked row re-opens fresh (unsaved input is discarded, like Esc)
+      if (panel.querySelector('.pf-inline')) {
+        var fresh = renderAccount(status);
+        if (kind === 'nick') startNickEdit(fresh, status);
+        else startEmailEdit(fresh, status);
+        return;
+      }
+      if (kind === 'nick') startNickEdit(panel, status);
       else startEmailEdit(panel, status);
     });
   });
@@ -415,6 +424,7 @@ function renderAccount(status, notice) {
       });
     });
   });
+  return panel;
 }
 
 /** Inline confirm step (replaces the panel content). */
