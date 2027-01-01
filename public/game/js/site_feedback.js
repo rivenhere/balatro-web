@@ -1,5 +1,5 @@
 /*
- * site_feedback.js — "Message the site owner" popup: the classic one-way feedback form that posts
+ * site_feedback.js — "Message Riven" popup: the classic one-way feedback form that posts
  * to the official site (LB_API /api/feedback) with the device cloud ID and a required email for
  * replies. Local-server messages and replies live in tickets.js (to the admin of this server).
  */

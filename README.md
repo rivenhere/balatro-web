@@ -85,11 +85,13 @@ the invite requirement. If the admin account is deleted, the next registration b
 
 The admin panel's **Settings** tab edits the database directly (effective immediately): registration
 mode (`open` / `invite`), deletion grace period, whether the admin feedback form collects an email
-address, and optional SMTP settings for email notifications on ticket replies. The About popup has
-two feedback channels: **Message the admin** opens the local inbox panel backed by the `tickets`
-table (players leave a message for the server admin, read replies below, and unread replies show a
-red dot on the button); **Message the site owner** opens the classic one-way form that posts the
-message and a required email to the official site's `/api/feedback` together with the device cloud ID.
+address, and optional SMTP settings for email notifications on ticket replies. In the About popup,
+the single **Feedback** button opens a recipient picker: **Message the admin** opens the local
+inbox panel backed by the `tickets` table (players leave a message for the server admin, read
+replies below, and unread replies show a red dot on the button); **Message Riven** opens the
+classic one-way form that posts the message and a required email to the official site's
+`/api/feedback` together with the device cloud ID. The `rivenhere` credit in About also links to
+the official site (`https://www.025060.xyz`).
 
 ## Getting game.love and the build script
 

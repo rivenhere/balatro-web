@@ -14,7 +14,7 @@ import './idb-patch.js';
 import { setupClipboardBridge, registerBridgeCommand } from './clipboard.js';
 import { LB_LOCAL_BASE, getLbName } from './player.js';
 import { openLeaderboard, submitScore, syncStats } from './leaderboard.js';
-import { openAbout } from './about.js';
+import { openAbout, openFeedbackPicker } from './about.js';
 import { openProfile, ensureAuthenticated } from './account.js';
 import { openFeedback } from './tickets.js';
 import { showSiteFeedback } from './site_feedback.js';
@@ -44,7 +44,7 @@ registerBridgeCommand('score-submit', submitScore);
 
 // Rebuild visible DOM popups on language change (the in-game language menu notifies via the web-balatro:lang bridge)
 function applyUiLanguage() {
-  var ids = ['lb-backdrop', 'about-backdrop', 'tickets-backdrop', 'fb-backdrop', 'privacy-backdrop', 'save-backdrop', 'lb-optin-backdrop', 'profile-backdrop'];
+  var ids = ['lb-backdrop', 'about-backdrop', 'fb-pick-backdrop', 'tickets-backdrop', 'fb-backdrop', 'privacy-backdrop', 'save-backdrop', 'lb-optin-backdrop', 'profile-backdrop'];
   var open = {};
   ids.forEach(function (id) {
     var el = document.getElementById(id);
@@ -55,6 +55,7 @@ function applyUiLanguage() {
   });
   if (open['lb-backdrop']) openLeaderboard();
   else if (open['about-backdrop']) openAbout();
+  else if (open['fb-pick-backdrop']) openFeedbackPicker();
   else if (open['tickets-backdrop']) openFeedback();
   else if (open['fb-backdrop']) showSiteFeedback();
   else if (open['privacy-backdrop']) showPrivacy();

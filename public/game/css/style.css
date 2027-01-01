@@ -646,7 +646,16 @@ html, body {
 
 #about-backdrop .lb-prow { margin: 7px 0; }
 
-#about-fb, #about-site, #about-save {
+#about-backdrop .lb-pval a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+#about-backdrop .lb-pval a:hover { color: #23adff; }
+
+#about-fb, #about-save {
   width: 100%;
   margin-top: 14px;
   border: none;
@@ -661,8 +670,8 @@ html, body {
   box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3);
 }
 
-#about-fb:hover, #about-site:hover, #about-save:hover { background: #23adff; }
-#about-fb:active, #about-site:active, #about-save:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
+#about-fb:hover, #about-save:hover { background: #23adff; }
+#about-fb:active, #about-save:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
 
 #about-back {
   width: 100%;
@@ -681,6 +690,42 @@ html, body {
 
 #about-back:hover { background: #ffb238; }
 #about-back:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
+
+/* ---------- Feedback recipient picker (Riven or the admin of this server) ---------- */
+#fb-pick-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 22;
+  font-family: 'BalatroCJK', 'm6x11plus', sans-serif;
+}
+
+#fb-pick-backdrop.show { display: flex; }
+
+#fb-pick-backdrop .lb-panel { width: min(420px, 90vw); }
+
+#fb-pick-backdrop button {
+  width: 100%;
+  margin-top: 14px;
+  border: none;
+  background: #009dfd;
+  color: #fff;
+  border-radius: 8px;
+  padding: 11px 0;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 15px;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3);
+}
+
+#fb-pick-backdrop button:hover { background: #23adff; }
+#fb-pick-backdrop button:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
+#fb-pick-backdrop #fbp-back { background: #fda200; font-size: 16px; }
+#fb-pick-backdrop #fbp-back:hover { background: #ffb238; }
 
 /* ---------- Feedback popup (mirrors 3D-Breakout's feedback tab: copy and behavior 1:1, container uses Balatro popup styling) ---------- */
 #fb-backdrop {
