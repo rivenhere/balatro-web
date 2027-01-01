@@ -138,6 +138,7 @@ export function createApplication({ argv = process.argv.slice(2), config: config
         regMode: settings.get('reg_mode'),
         graceDays: Number(settings.get('delete_grace_days')),
         renameCooldownDays: Number(settings.get('rename_cooldown_days')),
+        onlineBoardEnabled: String(settings.get('online_board_enabled')) !== '0',
         ticketEmailEnabled: settings.get('ticket_email_enabled') === '1',
         smtpConfigured: mailer.isConfigured(),
         ...args,

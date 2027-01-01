@@ -1,15 +1,23 @@
 import { OnlineBoard } from '../../application/ports/online-board.js';
 
 /**
+ * The public online leaderboard always lives at the official site; the address is a fixed
+ * deployment constant (not configurable from the admin panel, no environment variables).
+ */
+export const ONLINE_API_BASE = 'https://balatro.025060.xyz';
+
+/**
  * HTTP adapter for the public online leaderboard service (Official site).
- * Base URL comes from the `online_api_base` database setting (no environment variables).
+ * The `online_board_enabled` database setting only switches forwarding on/off: when it is off
+ * every request fails as "not configured" so callers treat the board as unavailable.
  * Used by the local server for account-linked rename/leave forwarding and for the
  * /api/local/online/* proxy, so browsers only ever talk to their own self-hosted origin.
  */
 export function createHttpOnlineBoard({ settings, fetchImpl = globalThis.fetch, timeoutMs = 8000 }) {
   function baseUrl() {
-    const raw = typeof settings?.get === 'function' ? settings.get('online_api_base') : '';
-    return String(raw || '').trim().replace(/\/+$/, '');
+    const raw = typeof settings?.get === 'function' ? settings.get('online_board_enabled') : '1';
+    const disabled = raw === '0' || raw === 0 || raw === false || raw === 'false';
+    return disabled ? '' : ONLINE_API_BASE;
   }
 
   async function request(method, path, { query, body } = {}) {
@@ -43,6 +51,7 @@ export function createHttpOnlineBoard({ settings, fetchImpl = globalThis.fetch, 
   }
 
   return Object.assign(new OnlineBoard(), {
+    isEnabled: () => baseUrl() !== '',
     checkName: (name) => request('GET', '/api/name', { query: { name } }),
     rename: ({ cid, name }) => request('POST', '/api/rename', { body: { cid, new: name } }),
     leave: ({ cid, deleteScores = true }) => request('POST', '/api/leave', {

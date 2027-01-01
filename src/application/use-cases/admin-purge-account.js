@@ -17,7 +17,8 @@ export async function adminPurgeAccount({ uid, actorUid = null, actor = null, us
   if (roleOf(user) === ROLE_OWNER && actor !== null && roleOf(actor) !== ROLE_OWNER) {
     throw new ConflictError('cannot delete owner', 'cannot delete owner');
   }
-  if (user.onlineCid && online) {
+  const onlineOn = !online || typeof online.isEnabled !== 'function' || online.isEnabled() !== false;
+  if (user.onlineCid && online && onlineOn) {
     try {
       await online.leave({ cid: user.onlineCid, deleteScores: true });
     } catch {

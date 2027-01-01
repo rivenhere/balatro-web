@@ -5,7 +5,7 @@
  * server; online board writes to LB_API only after the player opts in.
  */
 import { t, esc, uiRoot, fmtScore, record, showOnlineDialog } from './core.js';
-import { LB_LOCAL_BASE, getLocalBoardReady, isOnlineJoined, setOnlineJoined, deviceCid, getLbName, setLbName, isLocalAccount, onlineUrl } from './player.js';
+import { LB_LOCAL_BASE, getLocalBoardReady, isOnlineJoined, setOnlineJoined, deviceCid, getLbName, setLbName, isLocalAccount, onlineUrl, isOnlineBoardEnabled } from './player.js';
 import { showPrivacy } from './privacy.js';
 
 // Online board data source: the online leaderboard server (LB_API, default https://balatro.025060.xyz):
@@ -202,11 +202,15 @@ function ensureLeaderboardUI() {
   });
 }
 
-// Show the "Local PK" main tab only when the shared local service is detected (switch to it on first discovery)
+// Show the "Local PK" main tab only when the shared local service is detected (switch to it on first discovery).
+// The online tab is hidden when the server switched the public online board off.
 function syncLocalTab(ok) {
   var tabs = document.getElementById('lb-tabs');
   if (!tabs) return;
   var btn = tabs.querySelector('.lb-tab[data-tab="local"]');
+  var onlineBtn = tabs.querySelector('.lb-tab[data-tab="online"]');
+  var onlineOn = isOnlineBoardEnabled();
+  if (onlineBtn) onlineBtn.style.display = onlineOn ? '' : 'none';
   if (ok && !btn) {
     btn = document.createElement('button');
     btn.className = 'lb-tab';
@@ -218,8 +222,12 @@ function syncLocalTab(ok) {
     });
   } else if (!ok && btn) {
     btn.remove();
-    var online = tabs.querySelector('.lb-tab[data-tab="online"]');
-    if (online) online.classList.add('active');
+    if (onlineBtn && onlineOn) onlineBtn.classList.add('active');
+  } else if (!ok && !btn && !onlineOn) {
+    // No local board and no public online board: leave nothing selected (loadLbTab shows the notice)
+    Array.prototype.forEach.call(tabs.querySelectorAll('.lb-tab'), function (b) {
+      b.classList.remove('active');
+    });
   }
   refreshOnlineRow();
 }
@@ -239,6 +247,14 @@ function currentLbKind() {
 function loadLbTab() {
   var src = currentLbTab();
   var kind = currentLbKind();
+  if (!isOnlineBoardEnabled() && src === 'online') {
+    // Public online board switched off by this server: never contact it, show a notice instead
+    ++lbSeq;
+    var list = document.getElementById('lb-list');
+    if (list) list.innerHTML = '<div class="lb-empty">' + t('lb.onlineDisabled') + '</div>';
+    lbSetMe('', '', '');
+    return;
+  }
   if (src === 'online' && !isOnlineJoined()) {
     showOnlineGate(kind);
     return;
@@ -266,7 +282,7 @@ function refreshOnlineRow() {
   var btn = document.getElementById('lb-online-toggle');
   if (!row || !st || !btn) return;
   // The join/leave toggle belongs to the online board only and is hidden on the Local PK tab
-  row.hidden = currentLbTab() !== 'online';
+  row.hidden = currentLbTab() !== 'online' || !isOnlineBoardEnabled();
   var joined = isOnlineJoined();
   st.textContent = joined ? t('lb.joined') : t('lb.notJoined');
   btn.textContent = joined ? t('lb.leaveOnline') : t('lb.joinOnline');
@@ -499,7 +515,7 @@ function submitScore(jsonText) {
     }
 
     // Online board: write to the online server only after the player opts in (simple request without Content-Type, no CORS preflight)
-    if (isOnlineJoined()) {
+    if (isOnlineJoined() && isOnlineBoardEnabled()) {
       tasks.push(fetch(onlineUrl('/leaderboard'), {
         method: 'POST',
         body: JSON.stringify(data)
@@ -517,7 +533,7 @@ function submitScore(jsonText) {
     }
 
     return Promise.all(tasks).then(function () {
-      if (isOnlineJoined()) {
+      if (isOnlineJoined() && isOnlineBoardEnabled()) {
         if (onlineErr) showLbToast(t('score.onlineFail') + onlineErr);
         else showLbToast((localWritten ? t('score.localPlusOnline') : t('score.onlineOnly')) +
           t('score.uploaded', { ante: data.ante,
@@ -559,7 +575,7 @@ function syncStats(jsonText) {
       }));
     }
     // Online board: write to the online server only after the player opts in
-    if (isOnlineJoined()) {
+    if (isOnlineJoined() && isOnlineBoardEnabled()) {
       tasks.push(fetch(onlineUrl('/progress'), {
         method: 'POST',
         body: JSON.stringify(data)

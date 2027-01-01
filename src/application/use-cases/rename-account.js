@@ -3,6 +3,11 @@ import { normalizeName } from '../../domain/text.js';
 
 const DAY_MS = 86400000;
 
+/** True unless the online board port explicitly reports that the public board is turned off. */
+function onlineAvailable(online) {
+  return typeof online.isEnabled !== 'function' || online.isEnabled() !== false;
+}
+
 /**
  * Use case: change the account nickname, respecting the admin-configured cooldown and keeping the
  * online leaderboard name in sync. When the account is linked to the online board (it has a bound
@@ -38,7 +43,9 @@ export async function renameAccount({ uid, input, now, users, online = null, coo
   const other = users.findByNickname(nickname);
   if (other && other.uid !== uid) throw new ConflictError('nickname taken', 'nickname taken');
 
-  if (user.onlineCid && online) {
+  // When the public online board is switched off on this server the online name is left alone
+  // and the rename stays purely local instead of failing on an unreachable online service.
+  if (user.onlineCid && online && onlineAvailable(online)) {
     let res;
     try {
       res = await online.rename({ cid: user.onlineCid, name: nickname });

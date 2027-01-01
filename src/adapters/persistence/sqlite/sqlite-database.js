@@ -111,6 +111,9 @@ export class SqliteDatabase {
         this.prepare('UPDATE users SET username = ? WHERE uid = ?').run(candidate, row.uid);
       }
     }
+    // The public online leaderboard address is now a fixed deployment constant: drop the legacy
+    // editable URL row so it can never be resurrected from an old database.
+    this.prepare("DELETE FROM settings WHERE key = 'online_api_base'").run();
     this.connection.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON users(username COLLATE NOCASE)');
     this.connection.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email IS NOT NULL');
     this.connection.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_online_cid ON users(online_cid) WHERE online_cid IS NOT NULL');

@@ -4,6 +4,7 @@ export async function getStatus({
   account = null,
   graceDays = 7,
   renameCooldownDays = 7,
+  onlineBoardEnabled = true,
   ticketEmailEnabled = false,
   smtpConfigured = false,
 }) {
@@ -15,6 +16,7 @@ export async function getStatus({
     reg_mode: regMode,
     delete_grace_days: graceDays,
     rename_cooldown_days: renameCooldownDays,
+    online_board_enabled: onlineBoardEnabled,
     ticket_email_enabled: ticketEmailEnabled,
     smtp_configured: smtpConfigured,
     account,

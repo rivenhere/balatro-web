@@ -54,7 +54,7 @@ describe('GET /api/local/status', () => {
     assert.equal(res.status, 200);
     assert.deepEqual(res.json, {
       ok: true, local: true, version: '1.0', save: true, reg_mode: 'open', delete_grace_days: 7,
-      rename_cooldown_days: 7, ticket_email_enabled: false, smtp_configured: false, account: null,
+      rename_cooldown_days: 7, online_board_enabled: true, ticket_email_enabled: false, smtp_configured: false, account: null,
     });
     assert.equal(res.headers.get('cache-control'), 'no-store');
     assert.equal(res.headers.get('x-content-type-options'), 'nosniff');

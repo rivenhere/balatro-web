@@ -508,11 +508,16 @@ export class InMemoryOnlineBoard {
   constructor() {
     this.calls = [];
     this.fail = false;
+    this.enabled = true;
     this.renameReply = { status: 200, data: { ok: true } };
     this.leaveReply = { status: 200, data: { ok: true } };
     this.listReply = { status: 200, data: { ok: true, players: [] } };
     this.progressReply = { status: 200, data: { ok: true, players: [] } };
     this.submitReply = { status: 200, data: { ok: true } };
+  }
+
+  isEnabled() {
+    return this.enabled !== false;
   }
 
   checkName(name) {

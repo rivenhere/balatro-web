@@ -5,6 +5,11 @@
  * Every method resolves to { status, data } where data is the parsed JSON response.
  */
 export class OnlineBoard {
+  /** Whether the public online board is switched on for this server (admins can turn it off). */
+  isEnabled() {
+    return true;
+  }
+
   /** Check whether a nickname exists on the online board. */
   async checkName(_name) {
     throw new Error('OnlineBoard.checkName is not implemented');

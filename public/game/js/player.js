@@ -8,6 +8,8 @@
  *   GET /api/name · POST /api/rename · POST /api/leave · POST /api/feedback
  * Local PK board: served by the self-hosted local server under /api/local/*; the two boards never
  * fall back to each other. The player name lives in browser localStorage and is uploaded with scores.
+ * A self-hosted server can switch the public online board off (online_board_enabled in
+ * /api/local/status): the page then hides the online tab and never contacts the online board.
  */
 export var LB_API = (function () {
   try { return localStorage.getItem('balatro_lb_api') || 'https://balatro.025060.xyz'; }
@@ -21,6 +23,10 @@ export var LB_API = (function () {
 //   /             → /api/local/* (LAN server at the root)
 export var LB_LOCAL_BASE = (location.pathname || '').replace(/\/[^/]*$/, '').replace(/\/$/, '');
 
+// Public online board switch reported by the local server (default on; only the server can turn it off)
+var onlineBoardEnabled = true;
+export function isOnlineBoardEnabled() { return onlineBoardEnabled; }
+
 // Probe whether the local board service is really available (do not guess from the URL); cache success, retry 10s after failure
 var localBoardPromise = null;
 var localBoardFailAt = 0;
@@ -32,7 +38,9 @@ export function getLocalBoardReady() {
       if (!r.ok) return false;
       return r.json().then(function (res) {
         // Dedicated status endpoint so other services' responses are not mistaken for ours
-        return !!(res && res.ok === true && res.local === true);
+        var ok = !!(res && res.ok === true && res.local === true);
+        if (ok) onlineBoardEnabled = res.online_board_enabled !== false;
+        return ok;
       });
     })
     .catch(function () { return false; })
