@@ -235,7 +235,19 @@ describe('admin API (first account bootstraps as admin)', () => {
     assert.equal(board.json.top.some((p) => p.name === 'Alice'), false);
   });
 
-  test('purging the admin frees the bootstrap slot: the next registration becomes admin', async () => {
+  test('admin cannot purge its own account; other accounts can still be purged', async () => {
+    const me = await call('GET', '/api/local/session', { headers: { Cookie: adminCookie } });
+    const myUid = me.json.account.uid;
+
+    // self-purge is refused (same guard as self-lock) and leaves the account and session intact
+    const purgeSelf = await call('POST', '/api/local/admin/accounts/purge', {
+      headers: { Cookie: adminCookie }, json: { uid: myUid },
+    });
+    assert.equal(purgeSelf.status, 409);
+    assert.equal(purgeSelf.json.error, 'cannot delete self');
+    const stillThere = await call('GET', '/api/local/session', { headers: { Cookie: adminCookie } });
+    assert.equal(stillThere.json.account.uid, myUid);
+
     // the admin registers one more regular user, then purges it through the panel
     const code = await call('POST', '/api/local/admin/invites', { headers: { Cookie: adminCookie } });
     const next = await call('POST', '/api/local/session/register', {
@@ -248,21 +260,9 @@ describe('admin API (first account bootstraps as admin)', () => {
     });
     assert.equal(purgePlain.status, 200);
 
-    // the admin purges itself through the panel (admin uid came from the first registration)
-    const me = await call('GET', '/api/local/session', { headers: { Cookie: adminCookie } });
-    const myUid = me.json.account.uid;
-    const purgeSelf = await call('POST', '/api/local/admin/accounts/purge', {
-      headers: { Cookie: adminCookie }, json: { uid: myUid },
-    });
-    assert.equal(purgeSelf.status, 200);
-
-    // the old admin session is dead after the purge
-    const oldSession = await call('GET', '/api/local/session', { headers: { Cookie: adminCookie } });
-    assert.deepEqual(oldSession.json, { ok: true, account: null });
-
-    // now no admin exists → the next registration bootstraps as admin (no invite needed)
-    const fresh = await call('POST', '/api/local/session/register', { json: { nickname: 'NewOwner', password: 'test-password-123' } });
-    assert.equal(fresh.status, 201);
-    assert.equal(fresh.json.account.is_admin, true);
+    // the target is gone while the admin account stays
+    const listed = await call('GET', '/api/local/admin/accounts', { headers: { Cookie: adminCookie } });
+    assert.equal(listed.json.accounts.some((a) => a.uid === nextUid), false);
+    assert.equal(listed.json.accounts.some((a) => a.uid === myUid), true);
   });
 });

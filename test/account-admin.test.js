@@ -12,6 +12,7 @@ import { getSession } from '../src/application/use-cases/get-session.js';
 import { changeEmail } from '../src/application/use-cases/change-email.js';
 import { adminUpdateAccount } from '../src/application/use-cases/admin-update-account.js';
 import { adminSetAccountLocked } from '../src/application/use-cases/admin-set-account-locked.js';
+import { adminPurgeAccount } from '../src/application/use-cases/admin-purge-account.js';
 import {
   InMemoryIdentity,
   InMemoryInviteRepository,
@@ -282,6 +283,31 @@ function cookieOf(res) {
   return raw.split(';')[0];
 }
 
+describe('admin purge self guard (in-memory fakes)', () => {
+  test('an admin cannot purge its own account; other accounts are still purgeable', async () => {
+    const repos = makeRepos();
+    const root = await reg(repos, 'Root');
+    const other = await reg(repos, 'Other');
+
+    await assert.rejects(
+      () => adminPurgeAccount({ uid: root.account.uid, actorUid: root.account.uid, users: repos.users, online: repos.online }),
+      (e) => e instanceof ConflictError && e.code === 'cannot delete self' && e.status === 409,
+    );
+    assert.notEqual(repos.users.findByUid(root.account.uid), null);
+
+    // unknown target still reports 404 before the self guard
+    await assert.rejects(
+      () => adminPurgeAccount({ uid: 'ghost', actorUid: root.account.uid, users: repos.users, online: repos.online }),
+      NotFoundError,
+    );
+
+    const done = await adminPurgeAccount({ uid: other.account.uid, actorUid: root.account.uid, users: repos.users, online: repos.online });
+    assert.equal(done.ok, true);
+    assert.equal(repos.users.findByUid(other.account.uid), null);
+    assert.notEqual(repos.users.findByUid(root.account.uid), null);
+  });
+});
+
 describe('HTTP: account edit, lock and self-service email', () => {
   let adminCookie;
   let adminUid;
@@ -410,5 +436,30 @@ describe('HTTP: account edit, lock and self-service email', () => {
     const back = await call('POST', '/api/local/session/login', { json: { account: 'Carl', password: PASS } });
     assert.equal(back.status, 200);
     assert.equal(back.json.account.nickname, 'Carl');
+  });
+
+  test('admin cannot purge its own account; deleting another account still works', async () => {
+    const self = await call('POST', '/api/local/admin/accounts/purge', { cookie: adminCookie, json: { uid: adminUid } });
+    assert.equal(self.status, 409);
+    assert.equal(self.json.error, 'cannot delete self');
+    const me = await call('GET', '/api/local/session', { cookie: adminCookie });
+    assert.equal(me.json.account.uid, adminUid);
+
+    const dave = await call('POST', '/api/local/session/register', { json: { nickname: 'Dave', password: PASS } });
+    assert.equal(dave.status, 201);
+    const daveUid = dave.json.account.uid;
+    const daveCookie = cookieOf(dave);
+
+    // a non-admin cannot purge anyone
+    assert.equal((await call('POST', '/api/local/admin/accounts/purge', { cookie: daveCookie, json: { uid: adminUid } })).status, 403);
+
+    const purge = await call('POST', '/api/local/admin/accounts/purge', { cookie: adminCookie, json: { uid: daveUid } });
+    assert.equal(purge.status, 200);
+    assert.deepEqual(purge.json, { ok: true });
+
+    const listed = await call('GET', '/api/local/admin/accounts', { cookie: adminCookie });
+    assert.equal(listed.json.accounts.some((a) => a.uid === daveUid), false);
+    assert.equal(listed.json.accounts.some((a) => a.uid === adminUid), true);
+    assert.equal((await call('GET', '/api/local/session', { cookie: daveCookie })).json.account, null);
   });
 });

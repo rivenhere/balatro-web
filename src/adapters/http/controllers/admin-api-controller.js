@@ -61,10 +61,10 @@ export function createAdminApiController({ useCases, clock, logger }) {
 
     accounts: {
       get: ({ sessionToken }) => guarded(sessionToken, () => useCases.listAccounts()),
-      purge: ({ sessionToken, body }) => guarded(sessionToken, () => {
+      purge: ({ sessionToken, body }) => guarded(sessionToken, (account) => {
         const input = parseJsonObject(body);
         if (input === null || typeof input.uid !== 'string' || input.uid === '') return failResponse(400, 'invalid json');
-        return useCases.adminPurgeAccount({ uid: input.uid });
+        return useCases.adminPurgeAccount({ uid: input.uid, actorUid: account.uid });
       }),
       cancelDeletion: ({ sessionToken, body }) => guarded(sessionToken, () => {
         const input = parseJsonObject(body);

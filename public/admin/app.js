@@ -75,6 +75,7 @@
   }
 
   function errText(err) {
+    if (err && err.message === 'cannot delete self') return t('adm.cannotDeleteSelf');
     if (err && err.status === 401) return t('adm.lead');
     if (err && err.status === 403) return t('adm.notAdmin');
     return t('adm.errGeneric');
@@ -687,6 +688,10 @@
         var statuses = '';
         if (pending) statuses += '<span class="badge">' + esc(t('adm.pendingDelete').replace('{d}', String(daysUntil(acc.purgeAt)))) + '</span>';
         if (locked) statuses += (statuses ? ' ' : '') + '<span class="badge locked">' + esc(t('adm.locked')) + '</span>';
+        // Deleting your own account would drop the panel session; the guard mirrors self-lock.
+        var purgeAttr = isSelf
+          ? ' disabled title="' + esc(t('adm.cannotDeleteSelf')) + '"'
+          : '';
         return '<tr>' +
           '<td><span class="adm-nick">' + esc(acc.nickname) + '</span>' +
             (acc.isAdmin ? ' <span class="badge admin">' + esc(t('adm.adminTag')) + '</span>' : '') + '</td>' +
@@ -700,7 +705,7 @@
               (isSelf && !locked ? ' disabled title="' + esc(t('adm.cannotLockSelf')) + '"' : '') + '>' +
               esc(locked ? t('adm.unlock') : t('adm.lock')) + '</button>' +
             (pending ? '<button class="btn" data-cancel="' + esc(acc.uid) + '">' + esc(t('adm.cancelDelete')) + '</button>' : '') +
-            '<button class="btn danger" data-purge="' + esc(acc.uid) + '">' + esc(t('adm.purge')) + '</button>' +
+            '<button class="btn danger" data-purge="' + esc(acc.uid) + '"' + purgeAttr + '>' + esc(t('adm.purge')) + '</button>' +
           '</td>' +
         '</tr>';
       }).join('');

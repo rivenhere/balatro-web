@@ -14,7 +14,7 @@ A web version of Balatro powered by LÖVE wasm (love.js), bundled with a Bun + E
 - **Local PK leaderboards**: Ante Run leaderboard and progress leaderboard (`/api/local/leaderboard`, `/api/local/progress`); cheat profiles (`all_unlocked`) are excluded.
 - **Rename in the personal center (with cooldown)**: renames are rate-limited (default 7 days, the admin can set 0 to disable) and the new name cannot collide with an existing account. Linked accounts rename on the online board first; an online cooldown, taken name or outage blocks the local rename so both names never drift apart.
 - **Self-service email change**: the personal center also lets you add, change or clear the email on your account (login email); email addresses stay unique across accounts.
-- **Admin account management**: in the admin panel's Accounts tab the admin can **edit** any account (nickname, email, reset password — resetting a password or locking an account immediately signs that account out everywhere) and **lock / unlock** it. A locked account cannot log in (a correct password gets 403 `account locked`; a wrong password still gets 401) and any existing session of it is rejected; the admin cannot lock their own account. Admins can rename regardless of the cooldown (the account's rename timer is left untouched).
+- **Admin account management**: in the admin panel's Accounts tab the admin can **edit** any account (nickname, email, reset password — resetting a password or locking an account immediately signs that account out everywhere) and **lock / unlock** it. A locked account cannot log in (a correct password gets 403 `account locked`; a wrong password still gets 401) and any existing session of it is rejected; the admin cannot lock or delete their own account (self-deletion stays in the personal center with its grace period). Admins can rename regardless of the cooldown (the account's rename timer is left untouched).
 - **Online leaderboard integration**: on first login an account binds the browser cloud ID (`users.online_cid`; an ID already bound elsewhere is never stolen — a fresh `bal-xxxx-xxxx-xxxx` is generated instead). Every online board read/write from the browser goes through the local server proxy `/api/local/online/*` (name = account nickname, identity = bound cloud ID) on the same origin, so no CORS. Deleting an account (grace-period purge or admin delete) first calls the official `/api/leave` to remove that cloud ID's online scores and progress; on failure the account is kept for the next attempt.
 - **Automatic fallback for static-only deploys**: when only `public/` is deployed, the frontend cannot reach `/api/local/status` and silently enters `nosync` mode; saves stay in the browser's IndexedDB.
 - **Docker (multi-arch image from GitHub Actions)**: the `oven/bun:1-alpine` image is built by GitHub Actions for `linux/amd64` + `linux/arm64` and pushed to GHCR (`ghcr.io/rivenhere/balatro-web`). The image **does not ship the game package**: at startup the server checks `<web-dir>/game/love/` for `game.love` or both `game.love.part1` + `game.love.part2` and refuses to start when they are missing; `compose.yaml` pulls the image and bind-mounts `./public/game/love` read-only.
@@ -65,7 +65,7 @@ bun install
 bun run build:love -- <base-game.love>
 
 bun run dev      # http://127.0.0.1:3000
-bun test         # 106 test cases
+bun test         # 108 test cases
 ```
 
 Before starting, the server checks `public/game/love/` (or the `--web-dir` equivalent) for a non-empty `game.love`, or both non-empty `game.love.part1` and `game.love.part2`; if none is found it prints a hint and exits instead of serving a site without the game package.
@@ -103,7 +103,7 @@ the invite requirement. If the admin account is deleted, the next registration b
 In the **Accounts** tab each row offers **Edit** (change nickname, email or reset the password; empty
 password leaves it unchanged; every local field is validated before anything is applied), **Lock / Unlock**
 (locking requires a second click to confirm and immediately invalidates all sessions of that account) and
-**Delete**; locked accounts show a "locked" badge. The admin's own row cannot be locked. The admin panel's
+**Delete**; locked accounts show a "locked" badge. The admin's own row can be neither locked nor deleted (both buttons are disabled). The admin panel's
 **Settings** tab edits the database directly (effective immediately): registration
 mode (`open` / `invite`), deletion grace period, rename cooldown days (`rename_cooldown_days`, 0 = no
 limit), online leaderboard base URL (`online_api_base`, default `https://balatro.025060.xyz`; leave empty
@@ -190,6 +190,7 @@ Everything lives under `/api/local` with JSON requests/responses; `Cache-Control
 | `POST /api/local/session/email` | Change email (login required): `{ email }`; empty string / `null` clears it, an omitted field is a no-op; invalid 400 `invalid email`, taken 409 `email taken`; success returns `{ ok: true, email }` |
 | `POST /api/local/admin/accounts/update` | Admin: edit an account `{ uid, nickname?, email?, password? }`; only supplied fields change; 404 `account not found`, 409 `email taken` / `nickname taken` / `online name taken` / `rename cooldown`, 400 `invalid name` / `invalid email` / `invalid password` / `invalid json`; resetting the password signs the account out everywhere; returns `{ ok: true }` |
 | `POST /api/local/admin/accounts/lock` | Admin: lock or unlock an account `{ uid, locked }`; locking deletes all sessions; 409 `cannot lock self`; unknown account 404; returns `{ ok: true, locked }` |
+| `POST /api/local/admin/accounts/purge` | Admin: immediately delete an account `{ uid }` (skips the grace period, clears linked online records first); 409 `cannot delete self`; unknown account 404; returns `{ ok: true }` |
 | `POST /api/local/online/bind` | Bind a cloud ID (login required): `{ cid }` adopts a free valid browser cloud ID, otherwise generates a new one; idempotent (keeps the first binding) |
 | `GET /api/local/online/leaderboard` | Proxy the online leaderboard (passes `n`, `expand`; adds `me=<nickname>` when logged in) |
 | `POST /api/local/online/leaderboard` | Proxy an online run submission (login required; `name`/`cid` are filled in from the account) |
