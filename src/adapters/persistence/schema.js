@@ -96,6 +96,7 @@ CREATE TABLE IF NOT EXISTS user_saves (
   etag TEXT NOT NULL,
   payload BLOB NOT NULL,
   updated_at TEXT NOT NULL,
+  device_id TEXT,
   PRIMARY KEY (uid, slot)
 );
 -- ---------- v1 settings & tickets ----------

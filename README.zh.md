@@ -67,7 +67,7 @@ bun install
 bun run build:love -- <base-game.love>
 
 bun run dev      # http://127.0.0.1:3000
-bun test         # 130 个用例
+bun test         # 134 个用例
 ```
 
 启动前会检查 `public/game/love/`（或 `--web-dir` 对应目录）里是否存在 `game.love`，或同时存在非空的 `game.love.part1` 与 `game.love.part2`；找不到就打印提示并退出，不会带着缺失游戏包的站点空跑。
@@ -187,8 +187,8 @@ docker run -d --name balatro-web -p 3000:3000 \
 | `POST /api/local/leaderboard` | 提交成绩：`{ name, score, cid, ante, dollars, rounds, deck, win, date, slot, profile_name, all_unlocked }`；`all_unlocked: true` 返回 `{ ok: true, skipped: true }` |
 | `GET /api/local/progress` | 进度榜：`{ ok: true, players: [...] }`（每人最新快照，按完成度排序） |
 | `POST /api/local/progress` | 提交进度：`{ name, cid, synced_at, progress: { discovered, challenges, joker_stickers, deck_stakes } }`（白名单字段） |
-| `GET /api/local/save` | 聚合存档：`{ version: 2, slots: { "0".."3": { etag, files } } }`；`files` 为 `{ 相对路径: base64 }` |
-| `PUT /api/local/save/:slot` | 更新单个槽位（`slot` 为 `0`–`3`）。必须带 `If-Match`：缺失 428、不匹配 412 `conflict`、内容相同 204（幂等）、槽位非法 400 `invalid slot`。请求体为快照 `{ version: 1, files: { 相对路径: base64 } }` |
+| `GET /api/local/save` | 聚合存档：`{ version: 2, slots: { "0".."3": { etag, files, updated_at?, device_id? } } }`；`files` 为 `{ 相对路径: base64 }`。账号槽位写入后会附带 `updated_at` / `device_id` 元数据 |
+| `PUT /api/local/save/:slot` | 更新单个槽位（`slot` 为 `0`–`3`）。必须带 `If-Match`：缺失 428、不匹配 412 `conflict`、内容相同 204（幂等）、槽位非法 400 `invalid slot`。请求体为快照 `{ version: 1, files: { 相对路径: base64 } }`。可选的 `X-Device-Id` 请求头（≤ 64 字符）会作为该槽位的写入设备记录 |
 
 存档槽位约定：
 
@@ -205,6 +205,17 @@ docker run -d --name balatro-web -p 3000:3000 \
 3. 游戏写盘触发 `fs-dirty` 后防抖比较各槽位文件，只 `PUT` 变化的槽位；`localStorage` 里的 journal（`balatro_local_sync_journal`）记录每次尝试，刷新后未确认的上传会重试。
 4. 收到 412 时全局停止自动上传，提示冲突，并提供「载入服务器存档」按钮（清 journal 后重载）。
 5. 导入存档等本地替换操作会先标记 `markLocalReplacement`，避免被误判。
+
+### 离线进度保护
+
+最近一次「两端一致」的各槽位 ETag 会保存在 `localStorage`（`balatro_save_baseline`，按账号 uid 区分），同时记录设备标识（`balatro_device_id`）和服务器最后一次看到的本机登录身份（`balatro_sync_last_uid`）。启动时——在水合覆盖本地 FS 之前——会对每个槽位计算内容指纹（sha256，与 ETag 同一规范化形式）：
+
+- 服务器自基线以来未变 + 本地领先 → 保留本地（离线）存档，启动后立即上传；
+- 本地未变 + 服务器已变 → 照常水合服务器存档（另一台设备玩过）；
+- 两端都变过（或本地进度属于其他身份，比如忘了重新登录）→ 服务器槽位保留，本地内容完整复制进一个空存档位（P2/P3），不静默丢档——离线进度可在游戏主菜单切换到对应存档位继续玩；
+- 槽位 0（共享 meta）冲突时一律以服务器为准。
+
+存档管理弹窗会列出服务器四个槽位的 `updated_at` / 写入设备，并提供单槽导出与清空。指纹计算依赖 `crypto.subtle`（HTTPS / localhost）；不可用时回退旧行为（启动时服务器存档优先）。
 
 ## 离线游玩 / PWA（前端）
 

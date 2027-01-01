@@ -16,12 +16,20 @@
  *   4. Optimistic locking: PUT carries If-Match: <that slot's ETag>; if another page wrote the same slot first the server returns 412,
  *      and auto-save stops with a prompt to "export this page's progress first, then load the server save". Unconfirmed snapshots are
  *      recorded per slot in localStorage (journal) so uploads resume after offline/reload and unsent progress is not overwritten by an old save.
+ *   5. Offline progress (v0.3): the last agreed per-slot ETags are kept in localStorage as a baseline (keyed by account uid).
+ *      When a boot that was played offline (or logged out, e.g. the subway case) comes back online, each slot is fingerprinted before
+ *      hydration: server unchanged + local ahead → the local save is kept and uploaded; both sides changed → the local copy is preserved
+ *      into an empty profile slot (2/3) while the server slot wins, so nothing is silently lost. Requires crypto.subtle (HTTPS / secure
+ *      context); without it the legacy behavior applies (server save wins).
  */
 (function () {
   'use strict';
 
   var SAVE_DIR = '/home/web_user/love/game';
   var JOURNAL_KEY = 'balatro_local_sync_journal';
+  var DEVICE_KEY = 'balatro_device_id';
+  var BASELINE_KEY = 'balatro_save_baseline';
+  var PREV_UID_KEY = 'balatro_sync_last_uid';
   var BUCKETS = ['0', '1', '2', '3'];
   var MAX_BYTES = 8 * 1024 * 1024;
   var REQ_TIMEOUT = 15000;
@@ -36,6 +44,10 @@
   var confirmed = {};    // slot → canonical snapshot acknowledged by the server (JSON string)
   var attempt = {};      // slot → canonical snapshot in flight / pending submission
   var remoteFiles = {};  // slot → server file table
+  var baseline = {};     // slot → last agreed server ETag ("both sides had this content"), per uid; null = unknown
+  var syncUid = 'anon';  // account context for the baseline (status.account.uid, or 'anon')
+  var prevSessionUid = null; // who the server last saw playing on this device (guards offline progress ownership)
+  var decisionPromise = null; // pending offline-progress decision (hydrates once)
   var journal = null;    // Unconfirmed snapshots from last time (localStorage, per slot)
   var mode = 'idle';     // hydrate (server has saves, overwrite local) | seed (server empty, upload local)
                          // | pending (journal has slots to upload) | conflict | nosync
@@ -121,15 +133,74 @@
   }
   // Canonical snapshot of the current FS grouped by slot { "0": str, "1": str, ... }
   function snapshotBuckets() {
+    var groups = slotFileGroups();
+    var out = {};
+    BUCKETS.forEach(function (b) { out[b] = canonical(groups[b]); });
+    return out;
+  }
+  // Current FS file table grouped per slot: { "0": {key: b64}, "1": {...}, ... }
+  function slotFileGroups() {
     var files = readFilesFromFS();
     var groups = { '0': {}, '1': {}, '2': {}, '3': {} };
     Object.keys(files).forEach(function (path) {
       var b = bucketOf(path);
       groups[b.bucket][b.key] = files[path];
     });
-    var out = {};
-    BUCKETS.forEach(function (b) { out[b] = canonical(groups[b]); });
-    return out;
+    return groups;
+  }
+  // ---------- Device identity + offline-progress baseline (localStorage) ----------
+  function deviceLabel() {
+    var ua = navigator.userAgent || '';
+    if (/iPhone/.test(ua)) return 'iPhone';
+    if (/iPad/.test(ua)) return 'iPad';
+    if (/Android/.test(ua)) return 'Android';
+    if (/Windows/.test(ua)) return 'Windows';
+    if (/Mac OS/.test(ua)) return 'Mac';
+    if (/Linux/.test(ua)) return 'Linux';
+    return 'Web';
+  }
+  function deviceId() {
+    try {
+      var id = localStorage.getItem(DEVICE_KEY);
+      if (!id) {
+        var rnd = '';
+        if (window.crypto && crypto.getRandomValues) {
+          var a = new Uint8Array(2);
+          crypto.getRandomValues(a);
+          for (var i = 0; i < a.length; i++) rnd += ('0' + a[i].toString(16)).slice(-2);
+        } else rnd = String(Math.floor(Math.random() * 0xffff));
+        id = deviceLabel() + '-' + rnd;
+        localStorage.setItem(DEVICE_KEY, id);
+      }
+      return id;
+    } catch (e) { return 'unknown'; }
+  }
+  // Baseline = the server ETags from the last time local and server content were in agreement
+  // (after a confirmed upload or a completed hydration), keyed by account uid.
+  function loadBaseline() {
+    baseline = { '0': null, '1': null, '2': null, '3': null };
+    try {
+      var raw = localStorage.getItem(BASELINE_KEY);
+      if (!raw) return;
+      var entry = JSON.parse(raw);
+      if (!entry || entry.version !== 1 || entry.uid !== syncUid || !entry.slots) return;
+      BUCKETS.forEach(function (b) {
+        if (typeof entry.slots[b] === 'string' && /^"[0-9a-f]{64}"$/.test(entry.slots[b])) baseline[b] = entry.slots[b];
+      });
+    } catch (e) { }
+  }
+  function persistBaseline() {
+    try {
+      localStorage.setItem(BASELINE_KEY, JSON.stringify({ version: 1, uid: syncUid, slots: baseline }));
+    } catch (e) { }
+  }
+  function sha256hex(str) {
+    var bytes = new TextEncoder().encode(str);
+    return crypto.subtle.digest('SHA-256', bytes).then(function (buf) {
+      var arr = new Uint8Array(buf), hex = '';
+      for (var i = 0; i < arr.length; i++) hex += ('0' + arr[i].toString(16)).slice(-2);
+      return hex;
+    });
   }
   // Merge per-slot file maps into a flat file map under SAVE_DIR
   function mergeBuckets(remote) {
@@ -312,6 +383,12 @@
       .then(function (st) {
         if (!(st && st.ok === true && st.local === true)) return false;
         enabled = true;
+        syncUid = st.account && st.account.uid ? String(st.account.uid) : 'anon';
+        loadBaseline();
+        try {
+          prevSessionUid = localStorage.getItem(PREV_UID_KEY);
+          localStorage.setItem(PREV_UID_KEY, syncUid);
+        } catch (e) { prevSessionUid = null; }
         render('reading');
         return fetch(API + '/save', { cache: 'no-store', signal: timeoutSignal(REQ_TIMEOUT) })
           .then(function (res) {
@@ -354,6 +431,8 @@
       applyFiles(mergeBuckets(remoteFiles));
       hydrated = true;
       persistPending = true;
+      BUCKETS.forEach(function (b) { baseline[b] = revision[b]; });
+      persistBaseline();
       log('hydrated server save (' + BUCKETS.map(function (b) {
         return b + ':' + Object.keys(remoteFiles[b]).length;
       }).join(', ') + ')');
@@ -364,6 +443,129 @@
     }
   }
 
+  // Offline-progress-aware decision: fingerprint the local FS per slot (before overwriting) and compare
+  // against the server ETags and the last-agreed baseline:
+  //   local == server                       → nothing to do;
+  //   server slot empty                     → keep local (it uploads right after boot);
+  //   local slot empty                      → take the server save;
+  //   server unchanged since baseline       → local is ahead (offline progress): keep local, upload after boot;
+  //   local unchanged since baseline        → another device updated the server: take the server save;
+  //   both changed (profile slots)          → copy the local content into an empty profile slot (2/3) and let
+  //                                           the server slot win, so the offline progress stays playable;
+  //   both changed, no empty slot / slot 0  → server wins (logged, unavoidable without a merge UI).
+  // Keep-local and copied slots are picked up by flush() automatically (latest ≠ confirmed) and uploaded
+  // with the server's current ETag, which is safe: the server side was not changed for kept slots.
+  function fingerprintDecision() {
+    if (!window.crypto || !crypto.subtle || typeof crypto.subtle.digest !== 'function' || typeof TextEncoder === 'undefined') {
+      return Promise.reject(new Error('subtle crypto unavailable'));
+    }
+    var groups = slotFileGroups();
+    return Promise.all(BUCKETS.map(function (b) {
+      return sha256hex(canonical(groups[b])).then(function (hex) { return { slot: b, etag: '"' + hex + '"' }; });
+    })).then(function (results) {
+      if (hydrated) return true;
+      var localEtags = {};
+      results.forEach(function (r) { localEtags[r.slot] = r.etag; });
+
+      var merged = {};
+      var targetsUsed = {};
+      var kept = [], copied = [];
+      // Copy slot b's local content into an empty profile slot (2/3) so the offline progress stays playable;
+      // returns the target slot or null when none is free.
+      function copyLocalToEmpty(b) {
+        if (b === '0') return null;
+        for (var ti = 0; ti < BUCKETS.length; ti++) {
+          var tSlot = BUCKETS[ti];
+          if (tSlot === b || tSlot === '0' || targetsUsed[tSlot]) continue;
+          if (Object.keys(remoteFiles[tSlot]).length > 0) continue;
+          var map = groups[b];
+          Object.keys(map).forEach(function (k) { merged[tSlot + '/' + k] = map[k]; });
+          targetsUsed[tSlot] = true;
+          copied.push(b + '→' + tSlot);
+          return tSlot;
+        }
+        return null;
+      }
+      BUCKETS.forEach(function (b) {
+        var serverEt = revision[b];
+        var localEt = localEtags[b];
+        var baseEt = baseline[b] || null;
+        var serverHas = Object.keys(remoteFiles[b]).length > 0;
+        var localHas = Object.keys(groups[b]).length > 0;
+
+        function useServer() {
+          var map = remoteFiles[b];
+          Object.keys(map).forEach(function (k) {
+            merged[b === '0' ? k : b + '/' + k] = map[k];
+          });
+          baseline[b] = serverEt; // local content becomes the server content: agreed again
+        }
+        function useLocal() {
+          var map = groups[b];
+          Object.keys(map).forEach(function (k) {
+            merged[b === '0' ? k : b + '/' + k] = map[k];
+          });
+          kept.push(b); // baseline stays: not agreed until flush() uploads this slot
+        }
+
+        if (localEt === serverEt) { useServer(); return; }
+        if (!serverHas) { useLocal(); return; }
+        if (!localHas) { useServer(); return; }
+        if (baseEt === serverEt) {
+          // Server unchanged since the last sync and the local content is ahead. That is exactly the
+          // offline-progress case — but only when this device last played under the same account.
+          // Under a different identity (logged out, switched account) the local content is foreign:
+          // never overwrite the account save, preserve it in an empty profile slot instead.
+          if (prevSessionUid === syncUid) { useLocal(); return; }
+          if (!copyLocalToEmpty(b)) {
+            log('slot ' + b + ': foreign local progress and no empty profile slot — the server save wins');
+          }
+          useServer();
+          return;
+        }
+        if (baseEt === localEt) { useServer(); return; }
+        // both sides changed since the last sync (or no baseline): preserve the local copy in an empty profile slot
+        if (!copyLocalToEmpty(b)) {
+          log('slot ' + b + ' changed on both sides and no empty profile slot is left: the server save wins');
+        }
+        useServer();
+      });
+
+      applyFiles(merged);
+      hydrated = true;
+      persistPending = true;
+      persistBaseline();
+      if (copied.length) log('offline progress preserved into empty profile slot(s): ' + copied.join(', '));
+      if (kept.length) log('local-ahead slots kept for upload: ' + kept.join(', '));
+      log('hydrated with offline-progress check (' + BUCKETS.map(function (b) {
+        return b + ':' + Object.keys(merged).length;
+      }).join(' ') + ')');
+      return true;
+    });
+  }
+
+  // Decide + hydrate before Lua starts. The fingerprint work is async, so while it runs the engine boot
+  // is held with a run dependency (main.js preRun already uses the same mechanism).
+  function decideHydration(Module) {
+    if (hydrated || !enabled || !ready || mode !== 'hydrate') return Promise.resolve(false);
+    var dep = null;
+    try {
+      if (Module && typeof Module.addRunDependency === 'function') {
+        dep = 'fp server-sync-decide';
+        Module.addRunDependency(dep);
+      }
+    } catch (e) { dep = null; }
+    return fingerprintDecision()
+      .catch(function (err) {
+        console.error('[server-sync] offline-progress check failed; hydrating the server save', err);
+        hydrateNow();
+      })
+      .then(function () {
+        if (dep) { try { Module.removeRunDependency(dep); } catch (e) { } }
+        return true;
+      });
+  }
+
   function installFSHook(Module) {
     var FS = Module && Module.FS;
     if (!FS || typeof FS.syncfs !== 'function' || FS.__serverSyncHooked) return;
@@ -372,16 +574,18 @@
     FS.syncfs = function (populate, cb) {
       if (populate !== true) return orig.call(FS, populate, cb);
       return orig.call(FS, true, function (err) {
-        try { hydrateNow(); } catch (e) { console.error('[server-sync] hydrate failed', e); }
-        if (cb) cb(err);
+        try {
+          if (!decisionPromise) decisionPromise = decideHydration(Module);
+        } catch (e) { console.error('[server-sync] hydrate failed', e); }
+        Promise.resolve(decisionPromise).then(function () { if (cb) cb(err); }, function () { if (cb) cb(err); });
       });
     };
   }
 
-  // Called from run.js Module.preRun: install hooks and hydrate immediately (IDBFS has already read back the local save)
+  // Called from run.js Module.preRun: install hooks and decide+hydrate (IDBFS has already read back the local save)
   function onPreRun(Module) {
     installFSHook(Module);
-    hydrateNow();
+    if (!decisionPromise) decisionPromise = decideHydration(Module);
   }
 
   // Called from run.js Module.onRuntimeInitialized: the runtime is ready and Lua is about to start
@@ -405,6 +609,7 @@
     }
     if (mode === 'hydrate') {
       render('loaded');
+      changed(); // pick up slots the decision kept locally (offline progress / copies): upload them right away
     } else if (mode === 'seed') {
       render('connected');
       changed(); // no save on the server yet: upload the local save (if any) per slot
@@ -459,7 +664,7 @@
     render('saving');
     fetch(API + '/save/' + target, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'If-Match': revision[target] },
+      headers: { 'Content-Type': 'application/json', 'If-Match': revision[target], 'X-Device-Id': deviceId() },
       body: body,
       keepalive: body.length <= 64 * 1024,
       signal: timeoutSignal(REQ_TIMEOUT),
@@ -481,6 +686,8 @@
       revision[target] = next;
       confirmed[target] = body;
       attempt[target] = null;
+      baseline[target] = next; // uploaded: local and server agree again
+      persistBaseline();
       running = false;
       flush(); // Continue with other changed slots; when all are uploaded, flush clears the journal and shows saved
     }).catch(function (err) {
@@ -510,6 +717,8 @@
 
   // Identity change (login/register/logout/delete from the profile popup): discard this page's
   // per-slot journal so the reload re-probes against the new storage (per-uid slots vs shared slots).
+  // The baseline is kept: it is keyed by uid, so logging back into the same account still protects
+  // offline progress, while a different account simply finds no baseline for itself.
   // Unsynced writes live in the FS/IDB and get seeded into the new context on the next boot.
   function resetIdentity() {
     writeJournal(null);

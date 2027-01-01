@@ -172,7 +172,7 @@ export class InMemoryUserProgressRepository extends UserProgressRepository {
 export class InMemoryUserSaveRepository extends UserSaveRepository {
   constructor() {
     super();
-    this.snapshots = new Map(); // "uid:slot" -> { payload, revision }
+    this.snapshots = new Map(); // "uid:slot" -> { payload, revision, updatedAt, deviceId }
     this.writes = 0;
   }
 
@@ -182,12 +182,22 @@ export class InMemoryUserSaveRepository extends UserSaveRepository {
       const payload = Buffer.from(EMPTY_SAVE);
       return { payload, revision: revisionOf(payload) };
     }
-    return { payload: Buffer.from(snapshot.payload), revision: snapshot.revision };
+    return {
+      payload: Buffer.from(snapshot.payload),
+      revision: snapshot.revision,
+      updatedAt: snapshot.updatedAt,
+      deviceId: snapshot.deviceId,
+    };
   }
 
-  write({ uid, slot, payload, revision }) {
+  write({ uid, slot, payload, revision, updatedAt, deviceId = null }) {
     this.writes += 1;
-    this.snapshots.set(`${uid}:${slot}`, { payload: Buffer.from(payload), revision });
+    this.snapshots.set(`${uid}:${slot}`, {
+      payload: Buffer.from(payload),
+      revision,
+      updatedAt,
+      deviceId,
+    });
   }
 }
 

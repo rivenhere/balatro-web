@@ -13,7 +13,7 @@ import {
  *   - On success return the new revision; slots never affect each other.
  *   - Logged-in accounts write their own (uid, slot) rows; anonymous requests write the shared slots.
  */
-export async function putSave({ slot, expectedRevision, payload, now, saves, userSaves, uid }) {
+export async function putSave({ slot, expectedRevision, payload, now, saves, userSaves, uid, deviceId = null }) {
   if (!SAVE_SLOTS.includes(slot)) throw new ValidationError('invalid slot', 'invalid slot');
   validateSavePayload(payload);
 
@@ -39,6 +39,7 @@ export async function putSave({ slot, expectedRevision, payload, now, saves, use
       payload,
       revision,
       updatedAt: now,
+      deviceId,
     });
   } else {
     await saves.write({

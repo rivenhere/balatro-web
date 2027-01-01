@@ -63,6 +63,11 @@ export class SqliteDatabase {
         `);
       });
     }
+    // Save slot metadata: which device wrote this slot last (conflict UI display).
+    const saveColumns = this.prepare('PRAGMA table_info(user_saves)').all().map((col) => col.name);
+    if (!saveColumns.includes('device_id')) {
+      this.connection.exec('ALTER TABLE user_saves ADD COLUMN device_id TEXT');
+    }
     // Columns added for account rename cooldown and the linked online cloud ID.
     const columns = this.prepare('PRAGMA table_info(users)').all().map((col) => col.name);
     if (!columns.includes('last_rename_at')) {

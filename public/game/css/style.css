@@ -918,6 +918,40 @@ html, body {
 #save-export:hover, #save-import:hover { filter: brightness(1.1); }
 #save-export:active, #save-import:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
 
+/* Per-slot server saves (visible when a local server is connected) */
+#save-slots { margin: 4px 0 10px; }
+.save-slots-title { font-size: 13px; font-weight: bold; color: #d7e1e2; margin: 6px 0; text-align: center; }
+.save-slots-fail { color: #ff8787; font-weight: normal; }
+.save-slot-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  margin: 4px 0;
+  background: rgba(0, 0, 0, 0.25);
+  border-radius: 8px;
+}
+.save-slot-info { flex: 1; min-width: 0; }
+.save-slot-name { font-size: 13px; color: #fff; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
+.save-slot-meta { font-size: 11px; color: #9fb0b5; word-break: break-all; }
+.save-slot-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.save-slot-btn {
+  border: none;
+  border-radius: 6px;
+  padding: 6px 10px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 12px;
+  color: #fff;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.3);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
+  background: #009dfd;
+}
+.save-slot-btn.warn { background: #e8590c; }
+.save-slot-btn:hover { filter: brightness(1.1); }
+.save-slot-btn:active { transform: translateY(2px); box-shadow: none; }
+#rot-root.rot90 .save-slot-btn { padding: 4px 8px; font-size: 11px; }
+
 #save-back {
   width: 100%;
   border: none;

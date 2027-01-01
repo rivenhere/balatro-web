@@ -67,7 +67,7 @@ bun install
 bun run build:love -- <base-game.love>
 
 bun run dev      # http://127.0.0.1:3000
-bun test         # 130 test cases
+bun test         # 134 test cases
 ```
 
 Before starting, the server checks `public/game/love/` (or the `--web-dir` equivalent) for a non-empty `game.love`, or both non-empty `game.love.part1` and `game.love.part2`; if none is found it prints a hint and exits instead of serving a site without the game package.
@@ -229,8 +229,8 @@ Everything lives under `/api/local` with JSON requests/responses; `Cache-Control
 | `POST /api/local/leaderboard` | Submit a run: `{ name, score, cid, ante, dollars, rounds, deck, win, date, slot, profile_name, all_unlocked }`; `all_unlocked: true` returns `{ ok: true, skipped: true }` |
 | `GET /api/local/progress` | Progress leaderboard: `{ ok: true, players: [...] }` (latest snapshot per player, sorted by completion) |
 | `POST /api/local/progress` | Submit progress: `{ name, cid, synced_at, progress: { discovered, challenges, joker_stickers, deck_stakes } }` (whitelisted fields) |
-| `GET /api/local/save` | Aggregated saves: `{ version: 2, slots: { "0".."3": { etag, files } } }`; `files` is `{ relative path: base64 }` |
-| `PUT /api/local/save/:slot` | Update a single slot (`slot` is `0`–`3`). `If-Match` is required: missing 428, mismatch 412 `conflict`, identical content 204 (idempotent), invalid slot 400 `invalid slot`. Body is a snapshot `{ version: 1, files: { relative path: base64 } }` |
+| `GET /api/local/save` | Aggregated saves: `{ version: 2, slots: { "0".."3": { etag, files, updated_at?, device_id? } } }`; `files` is `{ relative path: base64 }`. Account slots report `updated_at` / `device_id` metadata once written |
+| `PUT /api/local/save/:slot` | Update a single slot (`slot` is `0`–`3`). `If-Match` is required: missing 428, mismatch 412 `conflict`, identical content 204 (idempotent), invalid slot 400 `invalid slot`. Body is a snapshot `{ version: 1, files: { relative path: base64 } }`. An optional `X-Device-Id` header (≤ 64 chars) is stored as the slot's writer device |
 
 Save slot conventions:
 
@@ -247,6 +247,17 @@ Save slot conventions:
 3. After the game writes to disk it fires `fs-dirty`; a debounced diff compares each slot's files and `PUT`s only the changed slots. The `localStorage` journal (`balatro_local_sync_journal`) records every attempt so unconfirmed uploads are retried after a refresh.
 4. On 412, automatic uploads stop globally, the conflict is shown, and a "Load server save" button is offered (clears the journal and reloads).
 5. Local replacement operations such as save import call `markLocalReplacement` first so they are not misjudged.
+
+### Offline progress protection
+
+The last agreed per-slot ETags are kept in `localStorage` (`balatro_save_baseline`, keyed by account uid), plus a device label (`balatro_device_id`) and the uid the server last saw playing on this device (`balatro_sync_last_uid`). At boot — before hydration overwrites the local FS — every slot is fingerprinted (sha256, same canonical form as the ETags):
+
+- server unchanged since the baseline + local ahead → the local (offline) save is kept and uploaded right after boot;
+- local unchanged + server changed → the server save hydrates as before (another device played);
+- both changed (or the local progress belongs to a foreign identity, e.g. the user forgot to log back in) → the server slot wins and the local content is copied into an empty profile slot (P2/P3), so nothing is silently lost — the offline progress is playable from the game's profile menu;
+- slot 0 (shared meta) always lets the server win on conflict.
+
+The save management dialog lists all four server slots with `updated_at` / writer device and offers per-slot export and clear. Fingerprinting needs `crypto.subtle` (HTTPS / localhost); without it the legacy behavior applies (server save wins at boot).
 
 ## Offline play / PWA (frontend)
 

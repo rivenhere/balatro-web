@@ -275,7 +275,10 @@ export function createLocalApiController({ useCases, clock, logger }) {
         }
         const slots = {};
         for (const bucket of buckets) {
-          slots[String(bucket.slot)] = { etag: bucket.revision, files: bucket.files };
+          const meta = { etag: bucket.revision, files: bucket.files };
+          if (bucket.updatedAt) meta.updated_at = bucket.updatedAt;
+          if (bucket.deviceId) meta.device_id = bucket.deviceId;
+          slots[String(bucket.slot)] = meta;
         }
         return jsonResponse({ version: 2, slots });
       },
@@ -301,6 +304,7 @@ export function createLocalApiController({ useCases, clock, logger }) {
             payload: body,
             uid,
             now: clock.nowIso(),
+            deviceId: typeof headers['x-device-id'] === 'string' ? headers['x-device-id'].slice(0, 64) || null : null,
           });
         } catch (error) {
           if (error instanceof ValidationError) return failResponse(400, 'invalid save data');

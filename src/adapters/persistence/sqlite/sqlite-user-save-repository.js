@@ -7,11 +7,11 @@ export class SqliteUserSaveRepository extends UserSaveRepository {
     super();
     this.db = db;
     this.statements = {
-      read: db.prepare('SELECT payload FROM user_saves WHERE uid = ? AND slot = ?'),
+      read: db.prepare('SELECT payload, updated_at, device_id FROM user_saves WHERE uid = ? AND slot = ?'),
       upsert: db.prepare(
-        'INSERT INTO user_saves(uid, slot, etag, payload, updated_at) VALUES(?,?,?,?,?) '
+        'INSERT INTO user_saves(uid, slot, etag, payload, updated_at, device_id) VALUES(?,?,?,?,?,?) '
         + 'ON CONFLICT(uid, slot) DO UPDATE SET etag=excluded.etag, payload=excluded.payload, '
-        + 'updated_at=excluded.updated_at',
+        + 'updated_at=excluded.updated_at, device_id=excluded.device_id',
       ),
     };
   }
@@ -23,12 +23,12 @@ export class SqliteUserSaveRepository extends UserSaveRepository {
       return { payload, revision: revisionOf(payload) };
     }
     const payload = Buffer.from(row.payload);
-    return { payload, revision: revisionOf(payload) };
+    return { payload, revision: revisionOf(payload), updatedAt: row.updated_at, deviceId: row.device_id };
   }
 
-  write({ uid, slot, payload, revision, updatedAt }) {
+  write({ uid, slot, payload, revision, updatedAt, deviceId = null }) {
     this.db.transaction(() => {
-      this.statements.upsert.run(uid, slot, revision, payload, updatedAt);
+      this.statements.upsert.run(uid, slot, revision, payload, updatedAt, deviceId);
     });
   }
 }
