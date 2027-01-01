@@ -1,28 +1,18 @@
 import { UnauthorizedError, ValidationError } from '../../domain/errors.js';
-import { recoveryCodeHash, requireRecoveryCode } from '../../domain/recovery-code.js';
-import { cleanText } from '../../domain/text.js';
+import { accountIdentifier } from '../../domain/password.js';
 
 /**
- * Use case: log in to a local account with nickname (or uid) + recovery code — the code is the
- * only credential. A pending account deletion (grace period) is cancelled by logging back in.
+ * Use case: log in to a local account with nickname (or email) + password.
+ * Logging back in cancels a pending account deletion (grace period).
  */
 export async function login({ input, now, users, sessions, identity }) {
-  const who = cleanText(input?.nickname, 64) || cleanText(input?.uid, 64);
-  const code = requireRecoveryCode(input?.recovery_code);
-  if (!who) throw new ValidationError('name required', 'name required');
+  const who = accountIdentifier(input?.account ?? input?.nickname ?? input?.email);
+  const password = typeof input?.password === 'string' ? input.password : '';
+  if (!who || !password) throw new ValidationError('name and password required', 'name and password required');
 
-  const user = users.findByNickname(who) ?? users.findByUid(who);
-  const verified = user !== null && recoveryCodeHash(code, user.uid) === user.recoveryHash;
+  const user = users.findByNickname(who) ?? users.findByEmail(who);
+  const verified = user !== null && identity.verifyPassword(password, user.passSalt, user.passHash);
   if (!verified) throw new UnauthorizedError('invalid credentials', 'invalid credentials');
-
-  // Decrypting the seed double-checks the code and that the stored identity material is intact.
-  try {
-    const seed = identity.decryptSeed(user.privkeyEnc, code);
-    const expected = Buffer.from(user.pubkey, 'hex');
-    if (!identity.publicKeyOf(seed).equals(expected)) throw new Error('pubkey mismatch');
-  } catch {
-    throw new UnauthorizedError('invalid credentials', 'invalid credentials');
-  }
 
   let deletionCancelled = false;
   if (user.purgeAt) {

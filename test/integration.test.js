@@ -581,11 +581,14 @@ describe('legacy database migration (single-row whole snapshot → per-slot)', (
 });
 
 describe('/api/local/session (local accounts)', () => {
-  test('register -> per-uid save & board -> login/logout -> recovery-code -> deletion flow', async () => {
-    // Register: one-time recovery code + session cookie
-    const reg = await call('POST', '/api/local/session/register', { json: { nickname: 'Alice' } });
+  test('register -> per-uid save & board -> login/logout -> change-password -> deletion flow', async () => {
+    // Register: nickname + password + session cookie (no recovery code)
+    const PASS = 'alice-password-123';
+    const reg = await call('POST', '/api/local/session/register', {
+      json: { nickname: 'Alice', email: 'alice@local.test', password: PASS },
+    });
     assert.equal(reg.status, 201);
-    assert.match(reg.json.recovery_code, /^BAL-[0-9A-Z]{5}-[0-9A-Z]{5}-[0-9A-Z]{5}-[0-9A-Z]{5}$/);
+    assert.equal('recovery_code' in reg.json, false);
     assert.equal(reg.json.account.nickname, 'Alice');
     assert.equal(reg.json.account.uid !== undefined, true);
     const cookie = reg.headers.get('set-cookie').split(';')[0];
@@ -652,30 +655,25 @@ describe('/api/local/session (local accounts)', () => {
     const meAfter = await call('GET', '/api/local/session', { headers: { Cookie: cookie } });
     assert.equal(meAfter.json.account, null);
 
-    // Login with the recovery code
+    // Login by email (case-insensitive) + password
     const login = await call('POST', '/api/local/session/login', {
-      json: { nickname: 'Alice', recovery_code: reg.json.recovery_code.toLowerCase() },
+      json: { account: 'ALICE@LOCAL.TEST', password: PASS },
     });
     assert.equal(login.status, 200);
     assert.equal(login.json.deletion_cancelled, false);
     const cookie2 = login.headers.get('set-cookie').split(';')[0];
 
-    // Recovery code regeneration invalidates the old code
-    const re = await call('POST', '/api/local/session/recovery-code', {
-      json: { old_code: reg.json.recovery_code },
+    // Change password: old password stops working, new one works
+    const NEW = 'alice-new-password-456';
+    const changed = await call('POST', '/api/local/session/password', {
+      json: { old_password: PASS, new_password: NEW },
       headers: { Cookie: cookie2 },
     });
-    assert.equal(re.status, 200);
-    assert.match(re.json.recovery_code, /^BAL-/);
+    assert.equal(changed.status, 200);
     const oldLogin = await call('POST', '/api/local/session/login', {
-      json: { nickname: 'Alice', recovery_code: reg.json.recovery_code },
+      json: { account: 'Alice', password: PASS },
     });
     assert.equal(oldLogin.status, 401);
-    const wrongOld = await call('POST', '/api/local/session/recovery-code', {
-      json: { old_code: reg.json.recovery_code },
-      headers: { Cookie: cookie2 },
-    });
-    assert.equal(wrongOld.status, 401);
 
     // Deletion: logout is immediate, login during the grace period cancels
     const del = await call('POST', '/api/local/session/delete', { headers: { Cookie: cookie2 } });
@@ -684,7 +682,7 @@ describe('/api/local/session (local accounts)', () => {
     const meDeleted = await call('GET', '/api/local/session', { headers: { Cookie: cookie2 } });
     assert.equal(meDeleted.json.account, null);
     const back = await call('POST', '/api/local/session/login', {
-      json: { nickname: 'Alice', recovery_code: re.json.recovery_code },
+      json: { account: 'Alice', password: NEW },
     });
     assert.equal(back.status, 200);
     assert.equal(back.json.deletion_cancelled, true);
@@ -692,13 +690,11 @@ describe('/api/local/session (local accounts)', () => {
     const meBack = await call('GET', '/api/local/session', { headers: { Cookie: cookie3 } });
     assert.equal(meBack.json.account.purge_at, null);
 
-    // Delete again and let the purge sweep remove everything (deadline moved to the past via cancel+re-request is not possible;
-    // so verify the sweep through the admin-free path: request deletion, then cancel explicitly)
+    // Delete again, log back in to cancel, then cancel explicitly
     const del2 = await call('POST', '/api/local/session/delete', { headers: { Cookie: cookie3 } });
     assert.equal(del2.status, 200);
-    // cancel requires a session, which the deletion request just dropped -> login again
     const back2 = await call('POST', '/api/local/session/login', {
-      json: { nickname: 'Alice', recovery_code: re.json.recovery_code },
+      json: { account: 'Alice', password: NEW },
     });
     assert.equal(back2.json.deletion_cancelled, true);
     const cookie4 = back2.headers.get('set-cookie').split(';')[0];
@@ -709,11 +705,11 @@ describe('/api/local/session (local accounts)', () => {
 
     // Wrong-credential errors are uniform 401s; missing session on protected endpoints is 401
     const bad = await call('POST', '/api/local/session/login', {
-      json: { nickname: 'Ghost', recovery_code: re.json.recovery_code },
+      json: { account: 'Ghost', password: NEW },
     });
     assert.equal(bad.status, 401);
-    const noSession = await call('POST', '/api/local/session/recovery-code', {
-      json: { old_code: re.json.recovery_code },
+    const noSession = await call('POST', '/api/local/session/password', {
+      json: { old_password: NEW, new_password: 'another-password' },
     });
     assert.equal(noSession.status, 401);
   });

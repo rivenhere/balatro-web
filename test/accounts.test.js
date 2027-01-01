@@ -1,19 +1,21 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { beforeEach, describe, test } from 'bun:test';
+import { Database } from 'bun:sqlite';
+
+import { SqliteDatabase } from '../src/adapters/persistence/sqlite/sqlite-database.js';
+import { SqliteUserRepository } from '../src/adapters/persistence/sqlite/sqlite-user-repository.js';
 
 import { UnauthorizedError, ValidationError, ConflictError, NotFoundError } from '../src/domain/errors.js';
-import {
-  generateRecoveryCode,
-  isValidRecoveryCode,
-  normalizeRecoveryCode,
-  recoveryCodeHash,
-} from '../src/domain/recovery-code.js';
-import { decryptSeed, encryptSeed, generateIdentity, publicKeyOf } from '../src/infrastructure/crypto/identity.js';
+import { requirePassword, accountIdentifier } from '../src/domain/password.js';
+import { hashPassword, verifyPassword, createInviteCode, createUid } from '../src/infrastructure/crypto/identity.js';
 import { register } from '../src/application/use-cases/register.js';
 import { login } from '../src/application/use-cases/login.js';
 import { getSession } from '../src/application/use-cases/get-session.js';
 import { logout } from '../src/application/use-cases/logout.js';
-import { regenerateRecoveryCode } from '../src/application/use-cases/regenerate-recovery-code.js';
+import { changePassword } from '../src/application/use-cases/change-password.js';
 import { requestAccountDeletion } from '../src/application/use-cases/request-account-deletion.js';
 import { cancelAccountDeletion } from '../src/application/use-cases/cancel-account-deletion.js';
 import { purgeExpiredAccounts } from '../src/application/use-cases/purge-expired-accounts.js';
@@ -27,56 +29,43 @@ import {
 
 const NOW = '2026-12-30T10:00:00Z';
 const DAY_MS = 86400000;
+const PASS = 'correct horse battery';
 
-describe('recovery codes (domain rules)', () => {
-  test('generated codes are 20 Crockford chars formatted BAL-XXXXX-XXXXX-XXXXX-XXXXX', () => {
-    for (let i = 0; i < 50; i += 1) {
-      const code = generateRecoveryCode();
-      assert.match(code, /^BAL-[0-9A-HJ-NP-TV-Z]{5}-[0-9A-HJ-NP-TV-Z]{5}-[0-9A-HJ-NP-TV-Z]{5}-[0-9A-HJ-NP-TV-Z]{5}$/);
-      assert.equal(isValidRecoveryCode(code), true);
-    }
+describe('password rules', () => {
+  test('requires 8-128 printable characters and rejects control characters', () => {
+    assert.equal(requirePassword('12345678'), '12345678');
+    assert.equal(requirePassword('a'.repeat(128)).length, 128);
+    assert.throws(() => requirePassword('short'), ValidationError);
+    assert.throws(() => requirePassword(''), ValidationError);
+    assert.throws(() => requirePassword('a'.repeat(129)), ValidationError);
+    assert.throws(() => requirePassword('pass\nword'), ValidationError);
   });
 
-  test('normalization maps confusable characters and strips separators', () => {
-    assert.equal(normalizeRecoveryCode('BAL-ABCDE-FGHJK-MNPQR-STVWX'), 'BALABCDEFGHJKMNPQRSTVWX');
-    // Lowercase input, dashes, and confusable characters in the body (I/L -> 1, O -> 0)
-    assert.equal(normalizeRecoveryCode('bal-abcie-fghjk-mnpqr-stvwx'), 'BALABC1EFGHJKMNPQRSTVWX');
-    assert.equal(normalizeRecoveryCode('BAL-ABCDE-FGHJK-MNP0R-STVWX'), 'BALABCDEFGHJKMNP0RSTVWX');
-    // A missing BAL prefix is restored, so pasted fragments still match the stored hash
-    assert.equal(normalizeRecoveryCode('ABCDE-FGHJK-MNPQR-STVWX'), 'BALABCDEFGHJKMNPQRSTVWX');
-    assert.equal(isValidRecoveryCode('BAL-ABCDE-FGHJK-MNPQR-STVWX'), true);
-    assert.equal(isValidRecoveryCode('BAL-ABCDE-FGHJK-MNPQR-STVW'), false);
-    assert.equal(isValidRecoveryCode('BAL-ABCDE-FGHJK-MNPQR-STVWU'), false); // U is not in the alphabet
-    assert.equal(isValidRecoveryCode('ABCDE-FGHJK-MNPQR-STVWX'), true); // prefix optional on input
-  });
-
-  test('the hash verifier depends on both the code and the uid', () => {
-    const code = 'BAL-ABCDE-FGHJK-MNPQR-STVWX';
-    assert.equal(recoveryCodeHash(code, 'u1'), recoveryCodeHash('bal-abcde-fghjk-mnpqr-stvwx', 'u1'));
-    assert.notEqual(recoveryCodeHash(code, 'u1'), recoveryCodeHash(code, 'u2'));
+  test('login identifier trims and strips control characters', () => {
+    assert.equal(accountIdentifier('  Alice\u0000  '), 'Alice');
+    assert.equal(accountIdentifier(null), '');
   });
 });
 
-describe('identity crypto (node:crypto adapter)', () => {
-  test('seed round-trips through the recovery code; wrong codes fail', () => {
-    const { seed, publicKey } = generateIdentity();
-    assert.equal(publicKey.equals(publicKeyOf(seed)), true);
-
-    const sealed = encryptSeed(seed, 'BAL-ABCDE-FGHJK-MNPQR-STVWX');
-    const restored = decryptSeed(sealed, 'BAL-ABCDE-FGHJK-MNPQR-STVWX');
-    assert.equal(seed.equals(restored), true);
-
-    assert.throws(() => decryptSeed(sealed, 'BAL-XXXXX-FGHJK-MNPQR-STVWX'), /identity decryption failed/);
-    // Tampered ciphertext fails the GCM tag check
-    const tampered = { ...sealed, dataHex: sealed.dataHex.slice(0, -2) + (sealed.dataHex.endsWith('00') ? '11' : '00') };
-    assert.throws(() => decryptSeed(tampered, 'BAL-ABCDE-FGHJK-MNPQR-STVWX'), /identity decryption failed/);
-    // The stored material never contains the plaintext seed
-    assert.equal(sealed.dataHex.includes(seed.toString('hex')), false);
+describe('password crypto (node:crypto adapter)', () => {
+  test('salted PBKDF2 hash round-trips; wrong password and tampered salt/hash fail', () => {
+    const a = hashPassword(PASS);
+    const b = hashPassword(PASS);
+    assert.match(a.saltHex, /^[0-9a-f]{32}$/);
+    assert.match(a.hashHex, /^[0-9a-f]{64}$/);
+    assert.notEqual(a.saltHex, b.saltHex);
+    assert.notEqual(a.hashHex, b.hashHex);
+    assert.equal(verifyPassword(PASS, a.saltHex, a.hashHex), true);
+    assert.equal(verifyPassword('wrong password', a.saltHex, a.hashHex), false);
+    assert.equal(verifyPassword(PASS, b.saltHex, a.hashHex), false);
+    assert.equal(verifyPassword(PASS, '', a.hashHex), false);
+    assert.equal(verifyPassword(PASS, a.saltHex, ''), false);
+    assert.equal(a.hashHex.includes(PASS), false);
   });
 
-  test('public keys derived from the same seed are identical', () => {
-    const { seed } = generateIdentity();
-    assert.equal(publicKeyOf(seed).equals(publicKeyOf(Buffer.from(seed))), true);
+  test('invite codes use the Crockford alphabet', () => {
+    for (let i = 0; i < 20; i += 1) assert.match(createInviteCode(), /^INV-[0-9A-HJ-NP-TV-Z]{5}-[0-9A-HJ-NP-TV-Z]{5}-[0-9A-HJ-NP-TV-Z]{5}$/);
+    assert.match(createUid(), /^[0-9a-f-]{36}$/);
   });
 });
 
@@ -95,116 +84,104 @@ describe('account use cases (in-memory fakes)', () => {
 
   const doRegister = (input) => register({ input, now: NOW, users, sessions, invites, identity, regMode: 'open' });
 
-  test('register creates the account, returns the code once and opens a session', async () => {
-    const result = await doRegister({ nickname: 'Alice', email: 'a@b.co' });
+  test('register creates the account with a password hash and opens a session', async () => {
+    const result = await doRegister({ nickname: 'Alice', email: 'a@b.co', password: PASS });
     assert.equal(result.ok, true);
-    assert.equal(isValidRecoveryCode(result.recoveryCode), true);
+    assert.equal('recoveryCode' in result, false);
     assert.deepEqual(result.account, { uid: result.account.uid, nickname: 'Alice', email: 'a@b.co', isAdmin: true });
     const user = users.findByUid(result.account.uid);
-    assert.equal(user.pubkey.length, 32);
-    assert.equal(user.recoveryHash, recoveryCodeHash(result.recoveryCode, user.uid));
-    assert.notEqual(user.privkeyEnc.dataHex.includes(result.recoveryCode), true);
-    // Session works
-    const me = await getSession({ sessionToken: result.token, users, sessions, identity, now: NOW });
-    assert.equal(me.nickname, 'Alice');
+    assert.equal(user.passHash, `hash(${PASS})`);
+    assert.equal(await getSession({ sessionToken: result.token, users, sessions, identity, now: NOW }).then((s) => s.nickname), 'Alice');
   });
 
-  test('register rejects duplicate nicknames (case-insensitive) and invalid emails', async () => {
-    await doRegister({ nickname: 'Alice' });
-    await assert.rejects(() => doRegister({ nickname: 'alice' }), ConflictError);
-    await assert.rejects(() => doRegister({ nickname: 'Bob', email: 'not-an-email' }), ValidationError);
-    await assert.rejects(() => doRegister({ nickname: '' }), ValidationError);
-    await assert.rejects(() => doRegister({ nickname: 'Evil<nick' }), ValidationError);
+  test('register rejects duplicate nicknames/emails, weak passwords and invalid emails', async () => {
+    await doRegister({ nickname: 'Alice', email: 'a@b.co', password: PASS });
+    await assert.rejects(() => doRegister({ nickname: 'alice', password: PASS }), ConflictError);
+    await assert.rejects(() => doRegister({ nickname: 'Bob', email: 'A@B.CO', password: PASS }), ConflictError);
+    await assert.rejects(() => doRegister({ nickname: 'Bob', email: 'not-an-email', password: PASS }), ValidationError);
+    await assert.rejects(() => doRegister({ nickname: 'Bob', password: 'short' }), ValidationError);
+    await assert.rejects(() => doRegister({ nickname: '', password: PASS }), ValidationError);
+    await assert.rejects(() => doRegister({ nickname: 'Evil<nick', password: PASS }), ValidationError);
   });
 
-  test('REG_MODE=invite requires a fresh one-time invite code (the bootstrap admin is exempt)', async () => {
-    // no admin exists yet → the first registration becomes the admin with no invite required
-    const bootstrap = await register({ input: { nickname: 'Owner' }, now: NOW, users, sessions, invites, identity, regMode: 'invite' });
+  test('invite mode requires a fresh one-time invite code (the bootstrap admin is exempt)', async () => {
+    const bootstrap = await register({ input: { nickname: 'Owner', password: PASS }, now: NOW, users, sessions, invites, identity, regMode: 'invite' });
     assert.equal(bootstrap.account.isAdmin, true);
 
     invites.create('INVITE-1', NOW);
     await assert.rejects(
-      () => register({ input: { nickname: 'Alice' }, now: NOW, users, sessions, invites, identity, regMode: 'invite' }),
+      () => register({ input: { nickname: 'Alice', password: PASS }, now: NOW, users, sessions, invites, identity, regMode: 'invite' }),
       (error) => error instanceof ValidationError && error.message === 'invite required',
     );
     await assert.rejects(
-      () => register({ input: { nickname: 'Alice', invite: 'NO-SUCH-CODE' }, now: NOW, users, sessions, invites, identity, regMode: 'invite' }),
+      () => register({ input: { nickname: 'Alice', password: PASS, invite: 'NO-SUCH-CODE' }, now: NOW, users, sessions, invites, identity, regMode: 'invite' }),
       (error) => error instanceof ValidationError && error.message === 'invalid invite',
     );
-    const ok = await register({ input: { nickname: 'Alice', invite: 'INVITE-1' }, now: NOW, users, sessions, invites, identity, regMode: 'invite' });
+    const ok = await register({ input: { nickname: 'Alice', password: PASS, invite: 'INVITE-1' }, now: NOW, users, sessions, invites, identity, regMode: 'invite' });
     assert.equal(ok.ok, true);
     assert.equal(ok.account.isAdmin, false);
-    // The code is one-time: a second registration with it fails
     await assert.rejects(
-      () => register({ input: { nickname: 'Bob', invite: 'INVITE-1' }, now: NOW, users, sessions, invites, identity, regMode: 'invite' }),
+      () => register({ input: { nickname: 'Bob', password: PASS, invite: 'INVITE-1' }, now: NOW, users, sessions, invites, identity, regMode: 'invite' }),
       (error) => error instanceof ValidationError && error.message === 'invalid invite',
     );
   });
 
-  test('login by nickname or uid; wrong codes are uniform failures', async () => {
-    const reg = await doRegister({ nickname: 'Alice' });
-    const ok = await login({ input: { nickname: 'Alice', recovery_code: reg.recoveryCode }, now: NOW, users, sessions, identity });
+  test('login by nickname or email + password; wrong passwords are uniform failures', async () => {
+    const reg = await doRegister({ nickname: 'Alice', email: 'a@b.co', password: PASS });
+    const ok = await login({ input: { account: 'Alice', password: PASS }, now: NOW, users, sessions, identity });
     assert.equal(ok.ok, true);
     assert.equal(ok.deletionCancelled, false);
-    const byUid = await login({ input: { uid: ok.account.uid, recovery_code: reg.recoveryCode }, now: NOW, users, sessions, identity });
-    assert.equal(byUid.account.uid, ok.account.uid);
-    // Confusable input normalizes: l -> 1, o -> 0
-    const sloppy = reg.recoveryCode.replace(/0/g, 'O').replace(/1/g, 'L');
-    const forgiving = await login({ input: { nickname: 'Alice', recovery_code: sloppy }, now: NOW, users, sessions, identity });
-    assert.equal(forgiving.ok, true);
+    const byEmail = await login({ input: { account: 'A@B.CO', password: PASS }, now: NOW, users, sessions, identity });
+    assert.equal(byEmail.account.uid, ok.account.uid);
     await assert.rejects(
-      () => login({ input: { nickname: 'Alice', recovery_code: 'BAL-XXXXX-XXXXX-XXXXX-XXXXX' }, now: NOW, users, sessions, identity }),
+      () => login({ input: { account: 'Alice', password: 'wrong password' }, now: NOW, users, sessions, identity }),
       UnauthorizedError,
     );
     await assert.rejects(
-      () => login({ input: { nickname: 'Ghost', recovery_code: 'BAL-ABCDE-FGHJK-MNPQR-STVWX' }, now: NOW, users, sessions, identity }),
+      () => login({ input: { account: 'Ghost', password: PASS }, now: NOW, users, sessions, identity }),
       UnauthorizedError,
     );
     await assert.rejects(
-      () => login({ input: { nickname: 'Alice', recovery_code: 'short' }, now: NOW, users, sessions, identity }),
+      () => login({ input: { account: 'Alice' }, now: NOW, users, sessions, identity }),
       ValidationError,
     );
   });
 
   test('logout removes only the caller session', async () => {
-    const reg = await doRegister({ nickname: 'Alice' });
+    const reg = await doRegister({ nickname: 'Alice', password: PASS });
     await logout({ sessionToken: reg.token, sessions, identity });
-    const me = await getSession({ sessionToken: reg.token, users, sessions, identity, now: NOW });
-    assert.equal(me, null);
+    assert.equal(await getSession({ sessionToken: reg.token, users, sessions, identity, now: NOW }), null);
     await assert.rejects(() => logout({ sessionToken: reg.token, sessions, identity }), UnauthorizedError);
     assert.deepEqual(await logout({ sessionToken: null, sessions, identity }), { ok: true });
   });
 
-  test('recovery code regeneration invalidates the old code', async () => {
-    const reg = await doRegister({ nickname: 'Alice' });
+  test('change password requires the old password and invalidates it', async () => {
+    const reg = await doRegister({ nickname: 'Alice', password: PASS });
     await assert.rejects(
-      () => regenerateRecoveryCode({ uid: reg.account.uid, input: { old_code: 'BAL-XXXXX-XXXXX-XXXXX-XXXXX' }, now: NOW, users, identity }),
+      () => changePassword({ uid: reg.account.uid, input: { old_password: 'wrong password', new_password: 'new password' }, now: NOW, users, identity }),
       UnauthorizedError,
     );
-    const next = await regenerateRecoveryCode({ uid: reg.account.uid, input: { old_code: reg.recoveryCode }, now: NOW, users, identity });
-    assert.equal(isValidRecoveryCode(next.recoveryCode), true);
-    assert.notEqual(next.recoveryCode, reg.recoveryCode);
     await assert.rejects(
-      () => login({ input: { nickname: 'Alice', recovery_code: reg.recoveryCode }, now: NOW, users, sessions, identity }),
+      () => changePassword({ uid: reg.account.uid, input: { old_password: PASS, new_password: 'short' }, now: NOW, users, identity }),
+      ValidationError,
+    );
+    await changePassword({ uid: reg.account.uid, input: { old_password: PASS, new_password: 'new password' }, now: NOW, users, identity });
+    await assert.rejects(
+      () => login({ input: { account: 'Alice', password: PASS }, now: NOW, users, sessions, identity }),
       UnauthorizedError,
     );
-    const ok = await login({ input: { nickname: 'Alice', recovery_code: next.recoveryCode }, now: NOW, users, sessions, identity });
-    assert.equal(ok.ok, true);
+    assert.equal((await login({ input: { account: 'Alice', password: 'new password' }, now: NOW, users, sessions, identity })).ok, true);
   });
 
   test('deletion grace period: schedule, cancel by login, purge when due', async () => {
-    const reg = await doRegister({ nickname: 'Alice' });
+    const reg = await doRegister({ nickname: 'Alice', password: PASS });
     const deletion = await requestAccountDeletion({ uid: reg.account.uid, now: NOW, users, sessions, graceDays: 7 });
     assert.equal(deletion.purgeAt, new Date(Date.parse(NOW) + 7 * DAY_MS).toISOString());
-    // Logging out immediately: sessions are dropped, session resolution returns null
     assert.equal(await getSession({ sessionToken: reg.token, users, sessions, identity, now: NOW }), null);
-    // Purge before the deadline does nothing
     assert.deepEqual(await purgeExpiredAccounts({ now: NOW, users }), { ok: true, purged: 0 });
-    // Login during the grace period cancels the deletion
-    const back = await login({ input: { nickname: 'Alice', recovery_code: reg.recoveryCode }, now: NOW, users, sessions, identity });
+    const back = await login({ input: { account: 'Alice', password: PASS }, now: NOW, users, sessions, identity });
     assert.equal(back.deletionCancelled, true);
     assert.equal(users.findByUid(reg.account.uid).purgeAt, null);
-    // Schedule again, log in after the deadline → purged on the next sweep
     await requestAccountDeletion({ uid: reg.account.uid, now: NOW, users, sessions, graceDays: 7 });
     const after = new Date(Date.parse(NOW) + 8 * DAY_MS).toISOString();
     assert.deepEqual(await purgeExpiredAccounts({ now: after, users }), { ok: true, purged: 1 });
@@ -213,7 +190,7 @@ describe('account use cases (in-memory fakes)', () => {
   });
 
   test('cancelAccountDeletion clears the deadline directly', async () => {
-    const reg = await doRegister({ nickname: 'Alice' });
+    const reg = await doRegister({ nickname: 'Alice', password: PASS });
     await requestAccountDeletion({ uid: reg.account.uid, now: NOW, users, sessions, graceDays: 7 });
     await assert.deepEqual(await cancelAccountDeletion({ uid: reg.account.uid, now: NOW, users }), { ok: true });
     assert.equal(users.findByUid(reg.account.uid).purgeAt, null);
@@ -221,6 +198,57 @@ describe('account use cases (in-memory fakes)', () => {
       () => cancelAccountDeletion({ uid: 'ghost', now: NOW, users }),
       NotFoundError,
     );
+  });
+});
+
+describe('legacy recovery-code database migration', () => {
+  test('drops old Ed25519/recovery-code accounts and their data, leaving password columns ready', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'balatro-migrate-'));
+    const file = path.join(dir, 'balatro.db');
+    try {
+      const raw = new Database(file);
+      raw.exec(`
+        CREATE TABLE users (
+          uid TEXT PRIMARY KEY, nickname TEXT NOT NULL UNIQUE, email TEXT, is_admin INTEGER NOT NULL DEFAULT 0,
+          pubkey TEXT NOT NULL, privkey_enc TEXT NOT NULL, kdf_salt TEXT NOT NULL, nonce TEXT NOT NULL,
+          recovery_hash TEXT NOT NULL, purge_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+        );
+        CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, uid TEXT NOT NULL, created_at TEXT NOT NULL, last_seen TEXT NOT NULL);
+        CREATE TABLE user_runs (uid TEXT NOT NULL, slot INTEGER NOT NULL, score REAL NOT NULL, ante INTEGER NOT NULL DEFAULT 0,
+          dollars INTEGER NOT NULL DEFAULT 0, rounds INTEGER NOT NULL DEFAULT 0, deck TEXT NOT NULL DEFAULT '', win INTEGER NOT NULL DEFAULT 0,
+          date TEXT NOT NULL DEFAULT '', profile_name TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL, PRIMARY KEY (uid, slot));
+        CREATE TABLE user_progress (uid TEXT NOT NULL, slot INTEGER NOT NULL, payload TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (uid, slot));
+        CREATE TABLE user_saves (uid TEXT NOT NULL, slot INTEGER NOT NULL, etag TEXT NOT NULL, payload BLOB NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (uid, slot));
+        INSERT INTO users VALUES ('old-1', 'LegacyOwner', NULL, 1, 'aa', 'bb', 'cc', 'dd', 'ee', NULL, '2026-01-01', '2026-01-01');
+        INSERT INTO sessions VALUES ('s1', 'old-1', '2026-01-01', '2026-01-01');
+        INSERT INTO user_runs VALUES ('old-1', 1, 999, 1, 0, 0, '', 0, '', '', '2026-01-01');
+        INSERT INTO user_saves VALUES ('old-1', 1, 'etag', X'00', '2026-01-01');
+      `);
+      raw.close();
+
+      const db = new SqliteDatabase(file);
+      try {
+        const users = new SqliteUserRepository({ db });
+        const sessions = new InMemorySessionRepository();
+        const invites = new InMemoryInviteRepository();
+        const identity = new InMemoryIdentity();
+        assert.equal(users.findByUid('old-1'), null);
+        assert.equal(users.countAdmins(), 0);
+        assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sessions').get().n, 0);
+        assert.equal(db.prepare('SELECT COUNT(*) AS n FROM user_runs').get().n, 0);
+        assert.equal(db.prepare('SELECT COUNT(*) AS n FROM user_saves').get().n, 0);
+        // First password registration now bootstraps as admin with the freed nickname
+        const reg = await register({
+          input: { nickname: 'LegacyOwner', password: PASS },
+          now: NOW, users, sessions, invites, identity, regMode: 'open',
+        });
+        assert.equal(reg.account.isAdmin, true);
+      } finally {
+        db.close();
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

@@ -59,7 +59,7 @@ bun install
 bun run build:love -- <base-game.love>
 
 bun run dev      # http://127.0.0.1:3000
-bun test         # 72 个用例
+bun test         # 77 个用例
 ```
 
 生产模式：`bun start`。**不使用任何环境变量**——启动路径由命令行参数给出，所有应用设置都保存在 SQLite 的 `settings` 表中：
@@ -70,6 +70,11 @@ bun test         # 72 个用例
 | `--web-dir <path>` | `<repo>/public` | 静态站点目录 |
 | `--host <addr>` | `0.0.0.0` | 监听地址 |
 | `--port <number>` | `3000` | 监听端口（`0` 为随机端口） |
+
+**玩游戏前先注册/登录**：打开页面时先检查本地会话，未登录则显示注册/登录门禁，登录成功后再载入游戏。
+账号为「昵称（选填邮箱）+ 密码」（PBKDF2-SHA256 加盐入库），登录态用 HttpOnly `bl_session` cookie；
+存档与本地 PK 榜成绩按账号 `(uid, slot)` 归属，换设备登录同一账号即可恢复。恢复码只用于在线榜
+（`balatro.025060.xyz` / 站长侧）加密浏览器私钥，不属于本地服务器账号。
 
 没有管理员令牌：**第一个注册的账号自动成为管理员**，「关于」弹窗里会出现管理员面板入口。
 `invite` 模式下首个注册同样豁免邀请码要求（否则没人能发出第一枚邀请码）。管理员账号被删除后，
@@ -85,16 +90,17 @@ bun test         # 72 个用例
 
 **获取移植版**：前往 [`W0W53R/web-balatro`](https://github.com/W0W53R/web-balatro)，按它的 README 提供 `Balatro.exe` 在浏览器里 Build 得到移植版 `game.love`（该项目是否提供现成 `.love` 下载以其说明为准）。正版玩家这样构建出的包自带原版全部功能（15 语、官方 CJK 字体、P1/P2/P3 档案标签页、昵称输入、解锁全部等）；拿到后必须先运行下面的 `build:love` 打补丁生成 `public/game/love/game.love` 才能运行。
 
-**打补丁（运行前必须执行）**：本项目需要几处必要的 web 补丁才能完整接入网页外壳（排行榜/进度上报、存档落盘通知、语言桥、主菜单排行榜入口、隐藏视频页签），执行：
+**打补丁（运行前必须执行）**：脚本会自动补齐网页外壳所需的补丁与个人中心入口（排行榜/进度上报、存档落盘通知、语言桥、主菜单排行榜入口与个人中心入口、隐藏视频页签、15 语与主菜单语言切换、P1/P2/P3 默认名与三档档案标签、昵称输入、解锁全部），执行：
 
 ```bash
-bun run build:love -- <base-game.love>
+bun run build:love -- <base-game.love> [--assets <full-game.love>]
 ```
 
-脚本只打必要的补丁，不改动 base 的其它内容；base 是否带有原版全部功能不影响构建。
+若 base 只带 `en-us` / `zh_CN` 两种语言，用 `--assets` 指向一份完整官方语言包，脚本会补入其余 13 个语言文件和 TC/JP/KR 字体。
 
 选项：
 
+- `--assets <path>`：补充语言/字体条目的参考 `game.love`
 - `--out <path>`：输出路径，默认 `public/game/love/game.love`
 - `--no-split`：不生成 `game.love.part1` / `game.love.part2`
 - `-h, --help`：帮助

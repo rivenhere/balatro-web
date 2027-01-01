@@ -40,15 +40,14 @@ import {
   createSessionToken,
   createUid,
   createTicketId,
-  decryptSeed,
-  encryptSeed,
-  generateIdentity,
+  hashPassword,
   hashToken,
   hexTokensEqual,
-  publicKeyOf,
+  verifyPassword,
 } from './infrastructure/crypto/identity.js';
 
 import { cancelAccountDeletion } from './application/use-cases/cancel-account-deletion.js';
+import { changePassword } from './application/use-cases/change-password.js';
 import { adminDeleteScore } from './application/use-cases/admin-delete-score.js';
 import { adminDeleteTicket } from './application/use-cases/admin-delete-ticket.js';
 import { adminListScores } from './application/use-cases/admin-list-scores.js';
@@ -70,7 +69,6 @@ import { login } from './application/use-cases/login.js';
 import { logout } from './application/use-cases/logout.js';
 import { markTicketRead } from './application/use-cases/mark-ticket-read.js';
 import { putSave } from './application/use-cases/put-save.js';
-import { regenerateRecoveryCode } from './application/use-cases/regenerate-recovery-code.js';
 import { register } from './application/use-cases/register.js';
 import { requestAccountDeletion } from './application/use-cases/request-account-deletion.js';
 import { purgeExpiredAccounts } from './application/use-cases/purge-expired-accounts.js';
@@ -81,10 +79,8 @@ import { updateSettings } from './application/use-cases/update-settings.js';
 
 // Identity adapter (infrastructure/crypto), exposed as the IdentityProvider port shape
 const identity = {
-  generate: generateIdentity,
-  publicKeyOf,
-  encryptSeed,
-  decryptSeed,
+  hashPassword,
+  verifyPassword,
   createSessionToken,
   createUid,
   createInviteCode,
@@ -136,7 +132,7 @@ export function createApplication({ argv = process.argv.slice(2), config: config
       login: (args) => login({ ...args, users, sessions, identity }),
       getSession: (args) => getSession({ ...args, users, sessions, identity }),
       logout: (args) => logout({ ...args, sessions, identity }),
-      regenerateRecoveryCode: (args) => regenerateRecoveryCode({ ...args, users, identity }),
+      changePassword: (args) => changePassword({ ...args, users, identity }),
       requestAccountDeletion: (args) => requestAccountDeletion({ ...args, users, sessions, graceDays: Number(settings.get('delete_grace_days')) }),
       cancelAccountDeletion: (args) => cancelAccountDeletion({ ...args, users }),
       purgeExpiredAccounts: (args) => purgeExpiredAccounts({ ...args, users }),

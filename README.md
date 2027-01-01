@@ -59,7 +59,7 @@ bun install
 bun run build:love -- <base-game.love>
 
 bun run dev      # http://127.0.0.1:3000
-bun test         # 72 test cases
+bun test         # 77 test cases
 ```
 
 Production mode: `bun start`. **No environment variables are used** — startup paths come from CLI flags, and every application setting is stored in the SQLite `settings` table:
@@ -70,6 +70,13 @@ Production mode: `bun start`. **No environment variables are used** — startup 
 | `--web-dir <path>` | `<repo>/public` | static site directory |
 | `--host <addr>` | `0.0.0.0` | listen address |
 | `--port <number>` | `3000` | listen port (`0` picks a random port) |
+
+**Register or log in before playing**: on page load the server session is checked; when signed out,
+a login/register gate blocks the game until authentication succeeds. Accounts use nickname
+(optional email) + password (salted PBKDF2-SHA256 hash in SQLite), with an HttpOnly `bl_session`
+cookie. Saves and local PK board scores are stored per account `(uid, slot)` and restore when you
+log in on another device. Recovery codes belong to the online leaderboard
+(`balatro.025060.xyz` / operator side) for encrypting browser private keys, not to local accounts.
 
 There is no admin token: the **first registered account automatically becomes the admin** and gets
 the admin panel entry in the About popup. In `invite` mode that first registration is exempt from
@@ -86,16 +93,17 @@ This project's `game.love` is based on the web port package from [`W0W53R/web-ba
 
 **Get the port**: go to [`W0W53R/web-balatro`](https://github.com/W0W53R/web-balatro) and follow its README to provide a `Balatro.exe` and Build in the browser to obtain the ported `game.love` (whether that project offers a ready-made `.love` download is subject to its documentation). Built this way from a legitimate copy, the package already carries all original features (15 languages, official CJK fonts, P1/P2/P3 profile tabs, nickname input, unlock all, etc.); you must then run `build:love` below to patch it into `public/game/love/game.love` before running.
 
-**Apply patches (required before running)**: this project needs a few necessary web patches to fully integrate with the web shell (leaderboard/progress reporting, save flush notification, language bridge, main-menu leaderboard entry, hiding the video tab). Run:
+**Apply patches (required before running)**: the script adds the web-shell patches and the personal-center entry (leaderboard/progress reporting, save flush notification, language bridge, main-menu leaderboard and profile entries, hiding the video tab, 15 languages with main-menu switcher, P1/P2/P3 defaults and profile tabs, nickname input, unlock all). Run:
 
 ```bash
-bun run build:love -- <base-game.love>
+bun run build:love -- <base-game.love> [--assets <full-game.love>]
 ```
 
-The script only applies the necessary patches and leaves the rest of the base untouched; whether the base carries every original feature does not affect the build.
+If the base only ships `en-us` / `zh_CN`, pass `--assets` pointing to a complete official language package so the other 13 localization files and TC/JP/KR fonts are appended.
 
 Options:
 
+- `--assets <path>`: reference `game.love` supplying extra localization/font entries
 - `--out <path>`: output path, defaults to `public/game/love/game.love`
 - `--no-split`: do not generate `game.love.part1` / `game.love.part2`
 - `-h, --help`: help

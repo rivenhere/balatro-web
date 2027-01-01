@@ -3,14 +3,19 @@
  * Build this project's public/game/love/game.love from a "web port" Balatro game.love.
  *
  * Usage:
- *   bun run build:love -- <base-game.love> [--out <path>] [--no-split]
+ *   bun run build:love -- <base-game.love> [--assets <reference-game.love>] [--out <path>] [--no-split]
  *
  * This repository does not include the game itself. base must be a ported game.love carrying the
- * web_patches.lua web bridge (e.g. built from a legitimate copy with W0W53R/web-balatro). The script applies only
- * the web patches this project needs and changes nothing else; whether base carries all original features does not affect the build.
+ * web_patches.lua web bridge (e.g. built from a legitimate copy with W0W53R/web-balatro).
  *
- * Necessary patches: leaderboard/progress reporting fields (slot/profile_name/all_unlocked), save flush notification (fs-dirty),
- * language bridge (lang), main-menu leaderboard entry, hiding the "Video" settings tab. No external links are rewritten.
+ * Patches applied:
+ *   - leaderboard/progress reporting fields (slot/profile_name/all_unlocked), save flush notification (fs-dirty),
+ *     language bridge (lang), main-menu leaderboard entry, hiding the "Video" settings tab
+ *   - main-menu profile entry -> web-balatro:profile: (personal center)
+ *   - 15-language support, main-menu language switcher, TC/JP/KR fonts, P1/P2/P3 default names,
+ *     three profile tabs, nickname input and "unlock all" button (v0.1 web port features)
+ *   - --assets <path> copies the 13 extra localization lua files and 3 CJK fonts from a full
+ *     reference game.love when base only ships en-us/zh_CN
  *
  * After building it:
  *   - writes game.love and splits it into game.love.part1 / game.love.part2 (matching main.js's part fallback)
@@ -41,13 +46,15 @@ const LEADERBOARD_LABEL = {
 // Arguments
 // ---------------------------------------------------------------------------
 function parseArgs(argv) {
-  const args = { base: null, out: DEFAULT_OUT, split: true, help: false };
+  const args = { base: null, assets: null, out: DEFAULT_OUT, split: true, help: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--help' || a === '-h') args.help = true;
     else if (a === '--no-split') args.split = false;
     else if (a === '--out') args.out = path.resolve(argv[++i] ?? '');
     else if (a.startsWith('--out=')) args.out = path.resolve(a.slice(6));
+    else if (a === '--assets') args.assets = path.resolve(argv[++i] ?? '');
+    else if (a.startsWith('--assets=')) args.assets = path.resolve(a.slice(9));
     else if (a.startsWith('-')) throw new Error(`unknown option: ${a}`);
     else if (!args.base) args.base = path.resolve(a);
     else throw new Error(`unexpected argument: ${a}`);
@@ -58,9 +65,9 @@ function parseArgs(argv) {
 const USAGE = `Usage: bun run build:love -- <base-game.love> [options]
 
 base is a ported game.love carrying the web_patches.lua web bridge (e.g. built with W0W53R/web-balatro).
-The script applies only the web patches this project needs and changes nothing else.
 
 Options:
+  --assets <path>    reference game.love supplying extra localization/font entries
   --out <path>       output path (default: public/game/love/game.love)
   --no-split         do not generate game.love.part1 / game.love.part2
   -h, --help         show this help`;
@@ -258,6 +265,176 @@ function patchProfileEntry(files) {
     return;
   }
   files[name] = s.replace(re, "love.system.openURL('web-balatro:profile:')");
+}
+
+/** Restore the full 15-language list and unlock switching in the main menu (v0.1 web port). */
+function patchGameLanguages(files) {
+  const name = 'game.lua';
+  let s = files[name];
+  if (s === undefined) return;
+  const enLine = `            ['en-us'] = {font = 1, label = "English", key = 'en-us', button = "Language Feedback", warning = {'This language is still in Beta. To help us','improve it, please click on the feedback button.', 'Click again to confirm'}},\n`;
+  const extraLangs = [
+    `            ['de'] = {font = 6, label = "Deutsch", key = 'de', beta = nil, button = "Feedback zur Übersetzung", warning = {'Diese Übersetzung ist noch im Beta-Stadium. Willst du uns helfen,','sie zu verbessern? Dann klicke bitte auf die Feedback-Taste.', "Zum Bestätigen erneut klicken"}},`,
+    `            ['es_419'] = {font = 6, label = "Español (México)", key = 'es_419', beta = nil, button = "Sugerencias de idioma", warning = {'Este idioma todavía está en Beta. Pulsa el botón','de sugerencias para ayudarnos a mejorarlo.', "Haz clic de nuevo para confirmar"}},`,
+    `            ['es_ES'] = {font = 6, label = "Español (España)", key = 'es_ES', beta = nil, button = "Sugerencias de idioma", warning = {'Este idioma todavía está en Beta. Pulsa el botón','de sugerencias para ayudarnos a mejorarlo.', "Haz clic de nuevo para confirmar"}},`,
+    `            ['fr'] = {font = 6, label = "Français", key = 'fr', beta = nil, button = "Partager votre avis", warning = {'La traduction française est encore en version bêta. ','Veuillez cliquer sur le bouton pour nous donner votre avis.', "Cliquez à nouveau pour confirmer"}},`,
+    `            ['id'] = {font = 6, label = "Bahasa Indonesia", key = 'id', beta = true, button = "Umpan Balik Bahasa", warning = {'Bahasa ini masih dalam tahap Beta. Untuk membantu','kami meningkatkannya, silakan klik tombol umpan balik.', "Klik lagi untuk mengonfirmasi"}},`,
+    `            ['it'] = {font = 6, label = "Italiano", key = 'it', beta = nil, button = "Feedback traduzione", warning = {'Questa traduzione è ancora in Beta. Per','aiutarci a migliorarla, clicca il tasto feedback', "Fai clic di nuovo per confermare"}},`,
+    `            ['ja'] = {font = 5, label = "日本語", key = 'ja', beta = nil, button = "提案する", warning = {'この翻訳は現在ベータ版です。提案があった場合、','ボタンをクリックしてください。', "もう一度クリックして確認"}},`,
+    `            ['ko'] = {font = 4, label = "한국어", key = 'ko', beta = nil, button = "번역 피드백", warning = {'이 언어는 아직 베타 단계에 있습니다. ','번역을 도와주시려면 피드백 버튼을 눌러주세요.', "다시 클릭해서 확인하세요"}},`,
+    `            ['nl'] = {font = 6, label = "Nederlands", key = 'nl', beta = nil, button = "Taal suggesties", warning = {'Deze taal is nog in de Beta fase. Help ons het te ','verbeteren door op de suggestie knop te klikken.', "Klik opnieuw om te bevestigen"}},`,
+    `            ['pl'] = {font = 6, label = "Polski", key = 'pl', beta = nil, button = "Wyślij uwagi do tłumaczenia", warning = {'Polska wersja językowa jest w fazie Beta. By pomóc nam poprawić',' jakość tłumaczenia, kliknij przycisk i podziel się swoją opinią i uwagami.', "Kliknij ponownie, aby potwierdzić"}},`,
+    `            ['pt_BR'] = {font = 6, label = "Português", key = 'pt_BR', beta = nil, button = "Feedback de Tradução", warning = {'Esta tradução ainda está em Beta. Se quiser nos ajudar','a melhorá-la, clique no botão de feedback por favor', "Clique novamente para confirmar"}},`,
+    `            ['ru'] = {font = 6, label = "Русский", key = 'ru', beta = true, button = "Отзыв о языке", warning = {'Этот язык все еще находится в Бета-версии. Чтобы помочь','нам его улучшить, пожалуйста, нажмите на кнопку обратной связи.', "Щелкните снова, чтобы подтвердить"}},`,
+  ];
+  const zhCnLine = `            ['zh_CN'] = {font = 2, label = "简体中文", key = 'zh_CN', beta = nil, button = "意见反馈", warning = {'这个语言目前尚为Beta版本。 请帮助我们改善翻译品质，','点击”意见反馈” 来提供你的意见。', "再次点击确认"}},\n`;
+  const zhTwLine = `            ['zh_TW'] = {font = 3, label = "繁體中文", key = 'zh_TW', beta = nil, button = "意見回饋", warning = {'這個語言目前尚為Beta版本。請幫助我們改善翻譯品質，','點擊”意見回饋” 來提供你的意見。', "再按一下即可確認"}},\n`;
+
+  if (!s.includes(enLine) || !s.includes(zhCnLine)) {
+    console.warn('[build-love] game.lua: 15-language block not found (skipped)');
+    return;
+  }
+  s = replaceOnce(s,
+    'function Game:set_language()\n    if not self.LANGUAGES then ',
+    "function Game:set_language()\n    -- web: legacy 'es' key -> official 'es_ES'\n    if G.SETTINGS.language == 'es' then G.SETTINGS.language = 'es_ES' end\n    if not self.LANGUAGES then ",
+    'game.lua (es -> es_ES)',
+  );
+  s = replaceOnce(s, enLine, enLine + extraLangs.join('\n') + '\n', 'game.lua (extra languages)');
+  s = replaceOnce(s, zhCnLine, zhCnLine + zhTwLine, 'game.lua (zh_TW)');
+  const forcedZh = "    self.SETTINGS.language = 'zh_CN'  -- web 移植：仅简体中文";
+  if (s.includes(forcedZh)) {
+    s = replaceOnce(s, forcedZh,
+      '    -- web 移植：允许主菜单切换简体中文 / English（默认 zh_CN 见上方）',
+      'game.lua (allow language switch)');
+  }
+  files[name] = s;
+}
+
+/** Restore the v0.1 profile screens: P1/P2/P3 defaults, tabs, nickname input, unlock-all and language button. */
+function patchProfileUi(files) {
+  const name = 'functions/UI_definitions.lua';
+  let ui = files[name];
+  if (ui === undefined) return;
+
+  const replace = (oldStr, newStr, label) => {
+    try { ui = replaceOnce(ui, oldStr, newStr, `UI_definitions.lua (${label})`); }
+    catch { console.warn(`[build-love] UI_definitions.lua (${label}): pattern not found (skipped)`); }
+  };
+
+  replace(
+    'end\n\nfunction G.UIDEF.profile_select()\n  G.focused_profile = G.focused_profile or G.SETTINGS.profile or 1\n\n  local t =   create_UIBox_generic_options({padding = 0,contents ={\n      {n=G.UIT.R, config={align = "cm", padding = 0, draw_layer = 1, minw = 4}, nodes={\n        {n=G.UIT.R, config={align = "cm", padding = 0.1, no_fill = true}, nodes={\n      {n=G.UIT.O, config={id = \'tab_contents\', object = UIBox{definition = G.UIDEF.profile_option(1), config = {offset = {x=0,y=0}}}}}\n    }},\n      }},\n  }})\n',
+    `end
+
+-- web 移植：多存档标签页已开放（原版 1/2/3 档案位），切档/建档/删档后端逻辑本来就在。
+G.WEB_SHOW_PROFILE_TABS = true
+
+function G.UIDEF.profile_select()
+  G.focused_profile = G.focused_profile or G.SETTINGS.profile or 1
+
+  local tabs = {
+      {
+          label = 1,
+          chosen = G.focused_profile == 1,
+          tab_definition_function = G.UIDEF.profile_option,
+          tab_definition_function_args = 1
+      },
+      {
+          label = 2,
+          chosen = G.focused_profile == 2,
+          tab_definition_function = G.UIDEF.profile_option,
+          tab_definition_function_args = 2
+      },
+      {
+          label = 3,
+          chosen = G.focused_profile == 3,
+          tab_definition_function = G.UIDEF.profile_option,
+          tab_definition_function_args = 3
+      }
+  }
+
+  local tab_row = nil
+  if G.WEB_SHOW_PROFILE_TABS then
+    tab_row = create_tabs({tabs = tabs, snap_to_nav = true})
+  else
+    -- 前端隐藏多存档：只渲染当前档案位的配置页
+    G.focused_profile = G.SETTINGS.profile or 1
+    tab_row = {n=G.UIT.R, config={align = "cm", padding = 0.1, no_fill = true}, nodes={
+      {n=G.UIT.O, config={id = 'tab_contents', object = UIBox{definition = G.UIDEF.profile_option(G.focused_profile), config = {offset = {x=0,y=0}}}}}
+    }}
+  end
+
+  local t =   create_UIBox_generic_options({padding = 0,contents ={
+      {n=G.UIT.R, config={align = "cm", padding = 0, draw_layer = 1, minw = 4}, nodes={
+        tab_row
+      }},
+  }})
+`,
+    'profile tabs',
+  );
+
+  replace('      profile_data.name = profile_data.name or "彩奈"\n',
+    '      profile_data.name = profile_data.name or ("P".._profile)\n', 'P1 default');
+
+  replace('  G.PROFILES[_profile].name = profile_data and profile_data.name or \'\'\n\n  local lwidth, rwidth, scale = 1, 1, 1\n  G.CHECK_PROFILE_DATA = nil\n  local t = {n=G.UIT.ROOT, config={align = \'cm\', colour = G.C.CLEAR}, nodes={\n',
+    `  G.PROFILES[_profile].name = profile_data and profile_data.name or ''
+
+  local lwidth, rwidth, scale = 1, 1, 1
+  G.CHECK_PROFILE_DATA = nil
+  local t = {n=G.UIT.ROOT, config={align = 'cm', colour = G.C.CLEAR}, nodes={
+    {n=G.UIT.R, config={align = 'cm',padding = 0.1, minh = 0.8}, nodes={
+        ((_profile == G.SETTINGS.profile) or not profile_data) and {n=G.UIT.R, config={align = "cm"}, nodes={
+        create_text_input({
+          w = 4, max_length = 16, prompt_text = localize('k_enter_name'),
+          ref_table = G.PROFILES[_profile], ref_value = 'name',extended_corpus = true, keyboard_offset = 1,
+          callback = function() 
+            G:save_settings()
+            G.FILE_HANDLER.force = true
+          end
+        }),
+      }} or {n=G.UIT.R, config={align = 'cm',padding = 0.1, minw = 4, r = 0.1, colour = G.C.BLACK, minh = 0.6}, nodes={
+        {n=G.UIT.T, config={text = G.PROFILES[_profile].name, scale = 0.45, colour = G.C.WHITE}},
+      }},
+    }},
+`,
+    'nickname input',
+  );
+
+  replace(`              {n=G.UIT.T, config={text = _profile == G.SETTINGS.profile and localize('b_reset_profile') or localize('b_delete_profile'), scale = 0.3, colour = G.C.UI.TEXT_LIGHT}}
+            }}
+          }},
+          nil,
+        }},`,
+    `              {n=G.UIT.T, config={text = _profile == G.SETTINGS.profile and localize('b_reset_profile') or localize('b_delete_profile'), scale = 0.3, colour = G.C.UI.TEXT_LIGHT}}
+            }}
+          }},
+          (_profile == G.SETTINGS.profile and not G.PROFILES[G.SETTINGS.profile].all_unlocked) and {n=G.UIT.R, config={align = "cm", padding = 0, minh = 0.7}, nodes={
+            {n=G.UIT.R, config={align = "cm", minw = 3, maxw = 4, minh = 0.6, padding = 0.2, r = 0.1, hover = true, colour = G.C.ORANGE,func = 'can_unlock_all', button = "unlock_all", shadow = true, focus_args = {nav = 'wide'}}, nodes={
+              {n=G.UIT.T, config={text = localize('b_unlock_all'), scale = 0.3, colour = G.C.UI.TEXT_LIGHT}}
+            }}
+          }} or {n=G.UIT.R, config={align = "cm", minw = 3, maxw = 4, minh = 0.7}, nodes={
+            G.PROFILES[_profile].all_unlocked and ((not G.F_NO_ACHIEVEMENTS) and {n=G.UIT.T, config={text = localize(G.F_TROPHIES and 'k_trophies_disabled' or 'k_achievements_disabled'), scale = 0.3, colour = G.C.UI.TEXT_LIGHT}} or 
+              nil) or nil
+          }},
+        }},`,
+    'unlock all button',
+  );
+
+  replace('  if (not G.PROFILES[G.SETTINGS.profile].name) or G.PROFILES[G.SETTINGS.profile].name == ("P"..G.SETTINGS.profile) then\n    G.PROFILES[G.SETTINGS.profile].name = "彩奈"\n  end\n',
+    '  if not G.PROFILES[G.SETTINGS.profile].name then \n    G.PROFILES[G.SETTINGS.profile].name = "P"..G.SETTINGS.profile\n  end\n',
+    'main menu P1 default',
+  );
+
+  replace("{n=G.UIT.T, config={ref_table = G.PROFILES[G.SETTINGS.profile], ref_value = 'name', scale = 0.4, colour = G.C.UI.TEXT_LIGHT, shadow = true}}",
+    "{n=G.UIT.T, config={ref_table = G.PROFILES[G.SETTINGS.profile], ref_value = 'name', lang = G.LANGUAGES['zh_CN'], scale = 0.4, colour = G.C.UI.TEXT_LIGHT, shadow = true}}",
+    'main menu name font',
+  );
+
+  replace('        false and {n=G.UIT.R, config = {align = "cm", padding = 0.2, r = 0.1, emboss = 0.1, colour = G.C.L_BLACK}, nodes={\n          {n=G.UIT.R, config={align = "cm", padding = 0.15, minw = 1, r = 0.1, hover = true, colour = mix_colours(G.C.WHITE, G.C.GREY, 0.2), button = \'language_selection\', shadow = true}, nodes={\n            {n=G.UIT.O, config={object = language}},\n            {n=G.UIT.T, config={text = G.LANG.label, scale = 0.4, colour = G.C.UI.TEXT_LIGHT, shadow = true}}\n          }}\n        }} or nil,',
+    '        {n=G.UIT.R, config = {align = "cm", padding = 0.2, r = 0.1, emboss = 0.1, colour = G.C.L_BLACK}, nodes={\n          {n=G.UIT.R, config={align = "cm", padding = 0.15, minw = 1, r = 0.1, hover = true, colour = mix_colours(G.C.WHITE, G.C.GREY, 0.2), button = \'language_selection\', shadow = true}, nodes={\n            {n=G.UIT.O, config={object = language}},\n            {n=G.UIT.T, config={text = G.LANG.label, scale = 0.4, colour = G.C.UI.TEXT_LIGHT, shadow = true}}\n          }}\n        }},',
+    'language switch button',
+  );
+
+  files[name] = ui;
 }
 
 function patchWebPatches(files) {
@@ -557,7 +734,7 @@ async function main() {
   const hasReporting = baseWebPatches.includes('web_submit_score');
 
   // 1) Read the Lua text to patch
-  const PATCHED_TEXT = ['web_patches.lua', 'globals.lua', 'functions/UI_definitions.lua', 'functions/button_callbacks.lua'];
+  const PATCHED_TEXT = ['web_patches.lua', 'globals.lua', 'game.lua', 'functions/UI_definitions.lua', 'functions/button_callbacks.lua'];
   if (!hasReporting) PATCHED_TEXT.push('functions/state_events.lua');
   const files = {};
   for (const name of PATCHED_TEXT) {
@@ -575,6 +752,12 @@ async function main() {
 
   patchProfileEntry(files);
   applied.push('main-menu profile entry');
+
+  patchGameLanguages(files);
+  applied.push('15 languages + main-menu language switch');
+
+  patchProfileUi(files);
+  applied.push('P1/P2/P3 defaults, profile tabs, nickname input, unlock all');
 
   if (hasReporting) {
     patchWebPatches(files);
@@ -605,10 +788,24 @@ async function main() {
     }
   }
 
-  // Verify: entry set matches base (no entries added or removed)
+  // Optional extra language/font entries from a full reference game.love (appended in reference order)
+  if (args.assets) {
+    if (!existsSync(args.assets)) throw new Error(`assets file not found: ${args.assets}`);
+    const assetEntries = readZip(readFileSync(args.assets));
+    let added = 0;
+    for (const e of assetEntries) {
+      if (baseNames.has(e.name)) continue;
+      if (!/^localization\/[^/]+\.lua$/.test(e.name) && !/^resources\/fonts\/NotoSans(TC|KR|JP)-Bold\.ttf$/.test(e.name)) continue;
+      if (outEntries.some((o) => o.name === e.name)) continue;
+      outEntries.push(e);
+      added++;
+    }
+    applied.push(`${added} extra localization/font entries`);
+  }
+
+  // Verify: no base entries were lost
   const outNames = new Set(outEntries.map((e) => e.name));
   for (const n of baseNames) if (!outNames.has(n)) throw new Error(`output is missing entry: ${n}`);
-  for (const n of outNames) if (!baseNames.has(n)) throw new Error(`output has extra entry: ${n}`);
 
   // 4) Write output
   const zipBuf = writeZip(outEntries);

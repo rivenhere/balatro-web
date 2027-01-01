@@ -168,7 +168,7 @@ describe('settings and tickets over HTTP', () => {
   let adminCookie = null;
 
   test('first account is admin and settings are stored in the database', async () => {
-    const reg = await call('POST', '/api/local/session/register', { json: { nickname: 'CfgOwner' } });
+    const reg = await call('POST', '/api/local/session/register', { json: { nickname: 'CfgOwner', password: 'cfg-password-123' } });
     assert.equal(reg.status, 201);
     adminCookie = reg.headers.get('set-cookie').split(';')[0];
 

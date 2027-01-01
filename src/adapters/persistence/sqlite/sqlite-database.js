@@ -25,6 +25,43 @@ export class SqliteDatabase {
     if (!userColumns.includes('is_admin')) {
       this.connection.exec('ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0');
     }
+    // Recovery-code accounts from early v1 have no password and cannot be retained:
+    // add password columns, drop those legacy accounts and their owned data, then rebuild the
+    // table without the old NOT NULL crypto columns so new password registrations work.
+    if (userColumns.includes('recovery_hash')) {
+      if (!userColumns.includes('pass_salt')) {
+        this.connection.exec("ALTER TABLE users ADD COLUMN pass_salt TEXT NOT NULL DEFAULT ''");
+        this.connection.exec("ALTER TABLE users ADD COLUMN pass_hash TEXT NOT NULL DEFAULT ''");
+      }
+      this.transaction(() => {
+        const legacy = this.prepare("SELECT uid FROM users WHERE pass_hash = ''").all();
+        for (const row of legacy) {
+          this.prepare('DELETE FROM sessions WHERE uid = ?').run(row.uid);
+          this.prepare('DELETE FROM user_runs WHERE uid = ?').run(row.uid);
+          this.prepare('DELETE FROM user_progress WHERE uid = ?').run(row.uid);
+          this.prepare('DELETE FROM user_saves WHERE uid = ?').run(row.uid);
+          this.prepare('DELETE FROM users WHERE uid = ?').run(row.uid);
+        }
+        this.connection.exec(`
+          CREATE TABLE users_pw (
+            uid TEXT PRIMARY KEY,
+            nickname TEXT NOT NULL UNIQUE,
+            email TEXT UNIQUE,
+            is_admin INTEGER NOT NULL DEFAULT 0,
+            pass_salt TEXT NOT NULL,
+            pass_hash TEXT NOT NULL,
+            purge_at TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+          );
+          INSERT INTO users_pw(uid, nickname, email, is_admin, pass_salt, pass_hash, purge_at, created_at, updated_at)
+            SELECT uid, nickname, email, is_admin, pass_salt, pass_hash, purge_at, created_at, updated_at FROM users;
+          DROP TABLE users;
+          ALTER TABLE users_pw RENAME TO users;
+        `);
+      });
+    }
+    this.connection.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email IS NOT NULL');
   }
 
   /**

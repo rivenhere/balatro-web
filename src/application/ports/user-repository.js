@@ -1,6 +1,6 @@
-/** Port: account storage (users table). The identity columns hold ciphertext only. */
+/** Port: account storage (users table). Only password salt + hash are stored, never plaintext. */
 export class UserRepository {
-  /** Create an account { uid, nickname, email, isAdmin, pubkey, privkeyEnc, recoveryHash, createdAt, updatedAt }. */
+  /** Create an account { uid, nickname, email, isAdmin, passSalt, passHash, purgeAt, createdAt, updatedAt }. */
   create(_user) {
     throw new Error('UserRepository.create is not implemented');
   }
@@ -15,17 +15,26 @@ export class UserRepository {
     throw new Error('UserRepository.existsNickname is not implemented');
   }
 
+  /** True when the email is already bound to an account (case-insensitive). */
+  existsEmail(_email) {
+    throw new Error('UserRepository.existsEmail is not implemented');
+  }
+
   findByNickname(_nickname) {
     throw new Error('UserRepository.findByNickname is not implemented');
+  }
+
+  findByEmail(_email) {
+    throw new Error('UserRepository.findByEmail is not implemented');
   }
 
   findByUid(_uid) {
     throw new Error('UserRepository.findByUid is not implemented');
   }
 
-  /** Replace identity material after a recovery-code regeneration: { uid, privkeyEnc, recoveryHash, updatedAt }. */
-  updateIdentity(_change) {
-    throw new Error('UserRepository.updateIdentity is not implemented');
+  /** Replace password verifier after a password change: { uid, passSalt, passHash, updatedAt }. */
+  updatePassword(_change) {
+    throw new Error('UserRepository.updatePassword is not implemented');
   }
 
   /** Schedule or reschedule deletion: { uid, purgeAt, updatedAt }; purgeAt null cancels. */

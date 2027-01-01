@@ -112,7 +112,6 @@ import { UserSaveRepository } from '../../src/application/ports/user-save-reposi
 import { UserRepository } from '../../src/application/ports/user-repository.js';
 import { SessionRepository } from '../../src/application/ports/session-repository.js';
 import { InviteRepository } from '../../src/application/ports/invite-repository.js';
-import { normalizeRecoveryCode } from '../../src/domain/recovery-code.js';
 
 export class InMemoryUserRunRepository extends UserRunRepository {
   constructor() {
@@ -227,17 +226,27 @@ export class InMemoryUserRepository extends UserRepository {
     return [...this.users.values()].some((user) => user.nickname.toLowerCase() === nickname.toLowerCase());
   }
 
+  existsEmail(email) {
+    if (!email) return false;
+    return [...this.users.values()].some((user) => user.email && user.email.toLowerCase() === email.toLowerCase());
+  }
+
   findByNickname(nickname) {
     return [...this.users.values()].find((user) => user.nickname.toLowerCase() === nickname.toLowerCase()) ?? null;
+  }
+
+  findByEmail(email) {
+    if (!email) return null;
+    return [...this.users.values()].find((user) => user.email && user.email.toLowerCase() === email.toLowerCase()) ?? null;
   }
 
   findByUid(uid) {
     return this.users.get(uid) ?? null;
   }
 
-  updateIdentity({ uid, privkeyEnc, recoveryHash, updatedAt }) {
+  updatePassword({ uid, passSalt, passHash, updatedAt }) {
     const user = this.users.get(uid);
-    if (user) this.users.set(uid, { ...user, privkeyEnc, recoveryHash, updatedAt });
+    if (user) this.users.set(uid, { ...user, passSalt, passHash, updatedAt });
   }
 
   setPurgeAt({ uid, purgeAt, updatedAt }) {
@@ -315,36 +324,22 @@ export class InMemoryInviteRepository extends InviteRepository {
   }
 }
 
-/** Identity fake: deterministic Ed25519-free identity (seed bytes are just counters/hashes). */
+/** Identity fake: deterministic password hashing and token generation (no real KDF in unit tests). */
 export class InMemoryIdentity {
   constructor() {
     this.counter = 0;
   }
 
-  generate() {
+  hashPassword(password) {
     this.counter += 1;
-    const seed = Buffer.alloc(32, this.counter);
-    return { seed, publicKey: Buffer.alloc(32, this.counter) };
-  }
-
-  publicKeyOf(seed) {
-    return Buffer.from(seed);
-  }
-
-  encryptSeed(seed, recoveryCode) {
-    const code = normalizeRecoveryCode(recoveryCode); // same canonical form the use cases submit back
     return {
-      saltHex: 'aa',
-      nonceHex: 'bb',
-      dataHex: Buffer.concat([Buffer.from(code, 'utf8'), seed]).toString('hex'),
+      saltHex: `salt-${this.counter}`,
+      hashHex: `hash(${String(password)})`,
     };
   }
 
-  decryptSeed({ dataHex }, recoveryCode) {
-    const data = Buffer.from(dataHex, 'hex');
-    const code = data.subarray(0, data.length - 32).toString('utf8');
-    if (code !== String(recoveryCode)) throw new Error('identity decryption failed');
-    return Buffer.from(data.subarray(data.length - 32));
+  verifyPassword(password, _saltHex, hashHex) {
+    return hashHex === `hash(${String(password)})`;
   }
 
   createSessionToken() {

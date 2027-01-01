@@ -306,7 +306,7 @@ html, body {
   border-top: 9px solid #FE5F55;
 }
 
-/* Board tabs: ante runs / progress — same red plate + triangle pointer as the standalone pages */
+/* Board tabs: ante runs / progress — blue plates matching the action buttons */
 #lb-subtabs {
   display: flex;
   justify-content: center;
@@ -318,7 +318,7 @@ html, body {
 .lb-subtab {
   position: relative;
   border: none;
-  background: #FE5F55;
+  background: #009dfd;
   color: #fff;
   border-radius: 8px;
   padding: 6px 16px;
@@ -329,10 +329,10 @@ html, body {
   box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3);
 }
 
-.lb-subtab:hover { background: #ff756c; }
+.lb-subtab:hover { background: #23adff; }
 .lb-subtab:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
 
-/* Selected tab: red triangle pointer above (same as the standalone pages) */
+/* Selected tab: blue triangle pointer above */
 .lb-subtab.active::before {
   content: '';
   position: absolute;
@@ -341,7 +341,7 @@ html, body {
   transform: translateX(-50%);
   border-left: 7px solid transparent;
   border-right: 7px solid transparent;
-  border-top: 9px solid #FE5F55;
+  border-top: 9px solid #009dfd;
 }
 
 #lb-name-row {
@@ -646,7 +646,7 @@ html, body {
 
 #about-backdrop .lb-prow { margin: 7px 0; }
 
-#about-fb, #about-site, #about-save {
+#about-fb, #about-site, #about-save, #about-tickets, #about-admin {
   width: 100%;
   margin-top: 14px;
   border: none;
@@ -661,8 +661,8 @@ html, body {
   box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3);
 }
 
-#about-fb:hover, #about-site:hover { background: #23adff; }
-#about-fb:active, #about-site:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
+#about-fb:hover, #about-site:hover, #about-save:hover, #about-tickets:hover, #about-admin:hover { background: #23adff; }
+#about-fb:active, #about-site:active, #about-save:active, #about-tickets:active, #about-admin:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
 
 #about-back {
   width: 100%;
@@ -1105,6 +1105,7 @@ html, body {
 .tk-err { color: #ff8a80; font-size: 13px; margin: 0 0 8px; }
 .tk-badge, .tk-tk-badge {
   display: inline-block;
+  margin-left: 6px;
   min-width: 16px;
   padding: 0 4px;
   border-radius: 8px;
@@ -1115,6 +1116,7 @@ html, body {
   text-align: center;
   vertical-align: middle;
 }
+.tk-badge[hidden], .tk-tk-badge[hidden] { display: none; }
 .tk-textarea {
   width: 100%;
   box-sizing: border-box;

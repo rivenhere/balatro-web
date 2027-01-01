@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { UserRepository } from '../../../application/ports/user-repository.js';
 
-const COLUMNS = 'uid, nickname, email, is_admin, pubkey, privkey_enc, kdf_salt, nonce, recovery_hash, purge_at, created_at, updated_at';
+const COLUMNS = 'uid, nickname, email, is_admin, pass_salt, pass_hash, purge_at, created_at, updated_at';
 
 function toDomain(row) {
   if (!row) return null;
@@ -11,9 +11,8 @@ function toDomain(row) {
     nickname: row.nickname,
     email: row.email || null,
     isAdmin: !!row.is_admin,
-    pubkey: row.pubkey,
-    privkeyEnc: { saltHex: row.kdf_salt, nonceHex: row.nonce, dataHex: row.privkey_enc },
-    recoveryHash: row.recovery_hash,
+    passSalt: row.pass_salt,
+    passHash: row.pass_hash,
     purgeAt: row.purge_at || null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -26,15 +25,15 @@ export class SqliteUserRepository extends UserRepository {
     super();
     this.db = db;
     this.statements = {
-      insert: db.prepare(
-        `INSERT INTO users(${COLUMNS}) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
-      ),
+      insert: db.prepare(`INSERT INTO users(${COLUMNS}) VALUES(?,?,?,?,?,?,?,?,?)`),
       countAdmins: db.prepare('SELECT COUNT(*) AS n FROM users WHERE is_admin = 1'),
       existsNickname: db.prepare('SELECT 1 FROM users WHERE nickname = ? COLLATE NOCASE'),
+      existsEmail: db.prepare('SELECT 1 FROM users WHERE email = ? COLLATE NOCASE'),
       byNickname: db.prepare(`SELECT ${COLUMNS} FROM users WHERE nickname = ? COLLATE NOCASE`),
+      byEmail: db.prepare(`SELECT ${COLUMNS} FROM users WHERE email = ? COLLATE NOCASE`),
       byUid: db.prepare(`SELECT ${COLUMNS} FROM users WHERE uid = ?`),
-      updateIdentity: db.prepare(
-        'UPDATE users SET privkey_enc = ?, kdf_salt = ?, nonce = ?, recovery_hash = ?, updated_at = ? WHERE uid = ?',
+      updatePassword: db.prepare(
+        'UPDATE users SET pass_salt = ?, pass_hash = ?, updated_at = ? WHERE uid = ?',
       ),
       setPurge: db.prepare('UPDATE users SET purge_at = ?, updated_at = ? WHERE uid = ?'),
       purgeDue: db.prepare(`SELECT ${COLUMNS} FROM users WHERE purge_at IS NOT NULL AND purge_at <= ?`),
@@ -54,11 +53,8 @@ export class SqliteUserRepository extends UserRepository {
       user.nickname,
       user.email,
       user.isAdmin ? 1 : 0,
-      Buffer.from(user.pubkey).toString('hex'),
-      user.privkeyEnc.dataHex,
-      user.privkeyEnc.saltHex,
-      user.privkeyEnc.nonceHex,
-      user.recoveryHash,
+      user.passSalt,
+      user.passHash,
       null,
       user.createdAt,
       user.updatedAt,
@@ -75,23 +71,27 @@ export class SqliteUserRepository extends UserRepository {
     return row !== null && row !== undefined;
   }
 
+  existsEmail(email) {
+    if (!email) return false;
+    const row = this.statements.existsEmail.get(email);
+    return row !== null && row !== undefined;
+  }
+
   findByNickname(nickname) {
     return toDomain(this.statements.byNickname.get(nickname));
+  }
+
+  findByEmail(email) {
+    if (!email) return null;
+    return toDomain(this.statements.byEmail.get(email));
   }
 
   findByUid(uid) {
     return toDomain(this.statements.byUid.get(uid));
   }
 
-  updateIdentity({ uid, privkeyEnc, recoveryHash, updatedAt }) {
-    this.statements.updateIdentity.run(
-      privkeyEnc.dataHex,
-      privkeyEnc.saltHex,
-      privkeyEnc.nonceHex,
-      recoveryHash,
-      updatedAt,
-      uid,
-    );
+  updatePassword({ uid, passSalt, passHash, updatedAt }) {
+    this.statements.updatePassword.run(passSalt, passHash, updatedAt, uid);
   }
 
   setPurgeAt({ uid, purgeAt, updatedAt }) {

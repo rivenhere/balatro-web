@@ -10,7 +10,7 @@ const utf8 = new TextDecoder('utf-8', { fatal: true });
 
 const SESSION_COOKIE = 'bl_session';
 const SESSION_MAX_AGE = 30 * 86400; // seconds
-// Credential endpoints: per-IP fixed window (a wrong recovery code stays counted; success resets)
+// Credential endpoints: per-IP fixed window (a wrong password stays counted; success resets)
 const LOGIN_WINDOW_MS = 10 * 60_000;
 const LOGIN_MAX_ATTEMPTS = 10;
 const REGISTER_WINDOW_MS = 60 * 60_000;
@@ -131,7 +131,7 @@ export function createLocalApiController({ useCases, clock, logger }) {
           const result = await useCases.register({ input, now: clock.nowIso() });
           registerLimiter.reset('register:' + ipKey(ip));
           return jsonResponse(
-            { ok: true, account: accountDto(result.account), recovery_code: result.recoveryCode },
+            { ok: true, account: accountDto(result.account) },
             201,
             { 'Set-Cookie': sessionCookie(result.token, secure) },
           );
@@ -169,13 +169,12 @@ export function createLocalApiController({ useCases, clock, logger }) {
         return jsonResponse({ ok: true }, 200, { 'Set-Cookie': clearedSessionCookie(secure) });
       },
 
-      recoveryCode: ({ body, sessionToken }) => guardedAction({
+      changePassword: ({ body, sessionToken }) => guardedAction({
         body,
         run: async (input) => {
           const uid = await resolveUid(sessionToken);
           if (uid === null) return failResponse(401, 'unauthorized');
-          const result = await useCases.regenerateRecoveryCode({ uid, input, now: clock.nowIso() });
-          return jsonResponse({ ok: true, recovery_code: result.recoveryCode });
+          return jsonResponse(await useCases.changePassword({ uid, input, now: clock.nowIso() }));
         },
       }),
 

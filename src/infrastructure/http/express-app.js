@@ -19,7 +19,7 @@ const KNOWN_PATHS = new Set([
   '/session/register',
   '/session/login',
   '/session/logout',
-  '/session/recovery-code',
+  '/session/password',
   '/session/delete',
   '/session/delete/cancel',
   '/tickets',
@@ -127,7 +127,7 @@ function createApiRouter({ controllers, adminControllers, logger, bodyLimit }) {
   api.post('/session/register', (req, res, next) => via(res, next, () => controllers.session.register(requestContext(req))));
   api.post('/session/login', (req, res, next) => via(res, next, () => controllers.session.login(requestContext(req))));
   api.post('/session/logout', (req, res, next) => via(res, next, () => controllers.session.logout(requestContext(req))));
-  api.post('/session/recovery-code', (req, res, next) => via(res, next, () => controllers.session.recoveryCode(requestContext(req))));
+  api.post('/session/password', (req, res, next) => via(res, next, () => controllers.session.changePassword(requestContext(req))));
   api.post('/session/delete', (req, res, next) => via(res, next, () => controllers.session.requestDeletion(requestContext(req))));
   api.post('/session/delete/cancel', (req, res, next) => via(res, next, () => controllers.session.cancelDeletion(requestContext(req))));
 

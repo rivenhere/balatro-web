@@ -24,7 +24,7 @@ function ensureAboutUI() {
         '<div class="lb-prow"><span class="lb-plabel">' + t('about.port') + '</span>' +
           '<span class="lb-pval">rivenhere</span></div>' +
         '<button id="about-fb">' + t('tk.aboutFb') + '</button>' +
-        '<button id="about-tickets">' + t('tk.aboutInbox') + ' <span class="tk-badge" data-ticket-badge hidden></span></button>' +
+        '<button id="about-tickets">' + t('tk.aboutInbox') + '<span class="tk-badge" data-ticket-badge hidden></span></button>' +
         '<button id="about-save">' + t('about.save') + '</button>' +
         '<button id="about-admin" hidden>' + esc(t('adm.title')) + '</button>' +
         '<button id="about-back">' + t('common.back') + '</button>' +

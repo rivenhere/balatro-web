@@ -15,7 +15,7 @@ import { setupClipboardBridge, registerBridgeCommand } from './clipboard.js';
 import { getLbName } from './player.js';
 import { openLeaderboard, submitScore, syncStats } from './leaderboard.js';
 import { openAbout } from './about.js';
-import { openProfile } from './account.js';
+import { openProfile, ensureAuthenticated } from './account.js';
 import { openAdmin } from './admin.js';
 import { openTicketForm, openTickets } from './tickets.js';
 import { showPrivacy } from './privacy.js';
@@ -99,7 +99,7 @@ window.addEventListener('keydown', function (e) {
 
 // Single-file package version stamp: must match the first 10 chars of the sha256 of game.love
 // (also split into two parts so static hosts with a per-file size cap can serve them).
-var GAME_VER = 'b605bea663';
+var GAME_VER = '284de5fbe1';
 
 function start() {
   spinner.className = 'loading';
@@ -265,4 +265,8 @@ function start() {
   });
 }
 
-start();
+// Local server present → register/login before loading the game; no local server → play directly
+// (browser IndexedDB saves with manual export/import).
+ensureAuthenticated().then(function (ok) {
+  if (ok) start();
+});

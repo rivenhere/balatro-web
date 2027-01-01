@@ -1,6 +1,6 @@
 /**
  * Fixed-window in-memory rate limiter (single process, LAN scope).
- * Used for credential endpoints (login / register / recovery attempts); storage survives per key.
+ * Used for credential endpoints (login / register / password attempts); storage survives per key.
  */
 export function createRateLimiter({ windowMs, max }) {
   const buckets = new Map();

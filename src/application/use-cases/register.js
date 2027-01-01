@@ -1,15 +1,9 @@
 import { ConflictError, ValidationError } from '../../domain/errors.js';
-import {
-  generateRecoveryCode,
-  normalizeRecoveryCode,
-  recoveryCodeHash,
-} from '../../domain/recovery-code.js';
+import { requirePassword } from '../../domain/password.js';
 import { cleanText, normalizeName, requireEmail } from '../../domain/text.js';
 
 /**
- * Use case: register a local account.
- * The server generates the Ed25519 identity and the recovery code (returned once), encrypts the
- * seed under the code, and opens a session right away.
+ * Use case: register a local account with nickname + optional email + password.
  * Admin bootstrap: when no admin exists the first account becomes the admin — in invite mode it
  * is also exempt from the invite requirement (otherwise nobody could ever issue the first code).
  */
@@ -17,6 +11,7 @@ export async function register({ input, now, users, sessions, invites, identity,
   const nickname = normalizeName(input?.nickname);
   const hasEmail = input?.email !== undefined && input?.email !== null && input?.email !== '';
   const email = hasEmail ? requireEmail(input.email) : null;
+  const password = requirePassword(input?.password);
 
   const bootstrapAdmin = users.countAdmins() === 0;
 
@@ -31,23 +26,18 @@ export async function register({ input, now, users, sessions, invites, identity,
   }
 
   if (users.existsNickname(nickname)) throw new ConflictError('nickname taken', 'nickname taken');
+  if (email && users.existsEmail(email)) throw new ConflictError('email taken', 'email taken');
 
   const uid = identity.createUid();
-  const recoveryCode = generateRecoveryCode();
-  // PBKDF2 runs on the canonical (normalized) code, so login input like "bal-ab01l-…"
-  // derives the same key as long as the characters normalize identically
-  const canonicalCode = normalizeRecoveryCode(recoveryCode);
-  const { seed, publicKey } = identity.generate();
-  const privkeyEnc = identity.encryptSeed(seed, canonicalCode);
+  const { saltHex, hashHex } = identity.hashPassword(password);
 
   users.create({
     uid,
     nickname,
     email,
     isAdmin: bootstrapAdmin,
-    pubkey: publicKey,
-    privkeyEnc,
-    recoveryHash: recoveryCodeHash(recoveryCode, uid),
+    passSalt: saltHex,
+    passHash: hashHex,
     purgeAt: null,
     createdAt: now,
     updatedAt: now,
@@ -60,7 +50,6 @@ export async function register({ input, now, users, sessions, invites, identity,
   return {
     ok: true,
     account: { uid, nickname, email, isAdmin: bootstrapAdmin },
-    recoveryCode,
     token,
   };
 }

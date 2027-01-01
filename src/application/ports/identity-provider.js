@@ -1,27 +1,17 @@
 /**
- * Port: identity key material and session tokens.
- * The adapter (infrastructure/crypto) implements Ed25519 generation, recovery-code encryption
- * (PBKDF2 -> AES-256-GCM) and token hashing; the application layer only sees these operations.
+ * Port: password hashing and session/identifier tokens.
+ * The adapter (infrastructure/crypto) implements PBKDF2 password hashing and token hashing;
+ * the application layer never touches node:crypto.
  */
 export class IdentityProvider {
-  /** { seed: Buffer(32), publicKey: Buffer(32) }. */
-  generate() {
-    throw new Error('IdentityProvider.generate is not implemented');
+  /** Hash a password -> { saltHex, hashHex }. */
+  hashPassword(_password) {
+    throw new Error('IdentityProvider.hashPassword is not implemented');
   }
 
-  /** Derive the raw public key from a seed (verifies a decrypted seed matches the stored pubkey). */
-  publicKeyOf(_seed) {
-    throw new Error('IdentityProvider.publicKeyOf is not implemented');
-  }
-
-  /** Encrypt a seed under a recovery code -> { saltHex, nonceHex, dataHex }. */
-  encryptSeed(_seed, _recoveryCode) {
-    throw new Error('IdentityProvider.encryptSeed is not implemented');
-  }
-
-  /** Decrypt a sealed seed; throws when the code is wrong. */
-  decryptSeed(_sealed, _recoveryCode) {
-    throw new Error('IdentityProvider.decryptSeed is not implemented');
+  /** Constant-time password verification against stored salt + hash. */
+  verifyPassword(_password, _saltHex, _hashHex) {
+    throw new Error('IdentityProvider.verifyPassword is not implemented');
   }
 
   /** Random session token string (client-side credential). */
@@ -49,7 +39,7 @@ export class IdentityProvider {
     throw new Error('IdentityProvider.createTicketId is not implemented');
   }
 
-  /** Constant-time comparison of two token hashes (admin cookie check). */
+  /** Constant-time comparison of two token hashes. */
   hexTokensEqual(_a, _b) {
     throw new Error('IdentityProvider.hexTokensEqual is not implemented');
   }

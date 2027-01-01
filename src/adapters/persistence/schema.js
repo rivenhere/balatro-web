@@ -27,20 +27,17 @@ CREATE TABLE IF NOT EXISTS saves (
   updated_at TEXT NOT NULL
 );
 -- ---------- v1 accounts ----------
--- Local account: the Ed25519 identity is generated server-side; the seed is encrypted with the
--- recovery code (PBKDF2 -> AES-256-GCM), so the server only ever stores ciphertext + salt + nonce
--- and SHA256(recovery code + uid). purge_at marks a pending account deletion (grace period).
+-- Local account: nickname/email + password (PBKDF2-SHA256 salt + hash); login opens a session.
+-- Recovery codes belong to the online leaderboard, never to this local server.
+-- purge_at marks a pending account deletion (grace period).
 CREATE TABLE IF NOT EXISTS users (
   uid TEXT PRIMARY KEY,
   nickname TEXT NOT NULL UNIQUE,
-  email TEXT,
+  email TEXT UNIQUE,
   -- The first registered account becomes the admin (bootstrap); 0 = regular player
   is_admin INTEGER NOT NULL DEFAULT 0,
-  pubkey TEXT NOT NULL,
-  privkey_enc TEXT NOT NULL,
-  kdf_salt TEXT NOT NULL,
-  nonce TEXT NOT NULL,
-  recovery_hash TEXT NOT NULL,
+  pass_salt TEXT NOT NULL,
+  pass_hash TEXT NOT NULL,
   purge_at TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
