@@ -37,6 +37,21 @@ export class UserRepository {
     throw new Error('UserRepository.updatePassword is not implemented');
   }
 
+  /** Change the display nickname: { uid, nickname, renamedAt, updatedAt }. */
+  updateNickname(_change) {
+    throw new Error('UserRepository.updateNickname is not implemented');
+  }
+
+  /** Account bound to a cloud ID on the online leaderboard, or null. */
+  findByOnlineCid(_onlineCid) {
+    throw new Error('UserRepository.findByOnlineCid is not implemented');
+  }
+
+  /** Bind (or replace) the online cloud ID: { uid, onlineCid, updatedAt }. */
+  setOnlineCid(_change) {
+    throw new Error('UserRepository.setOnlineCid is not implemented');
+  }
+
   /** Schedule or reschedule deletion: { uid, purgeAt, updatedAt }; purgeAt null cancels. */
   setPurgeAt(_change) {
     throw new Error('UserRepository.setPurgeAt is not implemented');

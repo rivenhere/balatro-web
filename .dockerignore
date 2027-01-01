@@ -8,3 +8,5 @@ data
 test
 tools
 node_modules
+# Game package is never baked into the image; mount it at runtime instead
+public/game/love

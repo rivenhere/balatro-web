@@ -1089,10 +1089,10 @@ html, body {
 .pf-val { color: #fff; word-break: break-all; min-width: 0; }
 .pf-mono { font-family: 'm6x11plus', monospace; }
 .pf-note { color: rgba(255, 255, 255, 0.55); font-size: 12px; margin: 8px 0 2px; }
-.pf-actions { display: flex; gap: 8px; margin-top: 14px; }
+.pf-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
 .pf-admin-open { display: block; width: 100%; margin-top: 12px; box-sizing: border-box; }
-/* Action row buttons share the full panel width evenly (matches the full-width popup buttons) */
-.pf-actions .pf-btn { flex: 1 1 0; min-width: 0; white-space: nowrap; padding-left: 6px; padding-right: 6px; }
+/* Action buttons share two equal columns so four buttons wrap into a tidy 2x2 block */
+.pf-actions .pf-btn { min-width: 0; white-space: nowrap; padding-left: 6px; padding-right: 6px; }
 
 /* ---------- tickets / inbox + database settings ---------- */
 #tickets-backdrop {

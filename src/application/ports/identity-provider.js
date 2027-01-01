@@ -24,6 +24,11 @@ export class IdentityProvider {
     throw new Error('IdentityProvider.createUid is not implemented');
   }
 
+  /** Random cloud ID bound to an account on the online leaderboard (bal-xxxx-xxxx-xxxx). */
+  createOnlineCid() {
+    throw new Error('IdentityProvider.createOnlineCid is not implemented');
+  }
+
   /** SHA256(token) hex — the stored session key. */
   hashToken(_token) {
     throw new Error('IdentityProvider.hashToken is not implemented');

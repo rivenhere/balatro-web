@@ -14,5 +14,13 @@ export async function getSession({ sessionToken, users, sessions, identity, now 
     return null;
   }
   sessions.touch(tokenHash, now);
-  return { uid: user.uid, nickname: user.nickname, email: user.email, isAdmin: user.isAdmin, purgeAt: user.purgeAt };
+  return {
+    uid: user.uid,
+    nickname: user.nickname,
+    email: user.email,
+    isAdmin: user.isAdmin,
+    purgeAt: user.purgeAt,
+    lastRenameAt: user.lastRenameAt ?? null,
+    onlineCid: user.onlineCid ?? null,
+  };
 }

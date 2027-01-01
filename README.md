@@ -12,8 +12,10 @@ A web version of Balatro powered by LÖVE wasm (love.js), bundled with a Bun + E
 - **15 official languages**: `en-us`, `de`, `es_419`, `es_ES`, `fr`, `id`, `it`, `ja`, `ko`, `nl`, `pl`, `pt_BR`, `ru`, `zh_CN`, `zh_TW`, switchable from the main menu; Chinese/Japanese/Korean use Noto Sans CJK fonts.
 - **Slot-based save sync**: the server's `saves` table stores slot `0` (root shared files such as `settings.jkr`, `metrics.jkr`) and slots `1/2/3` (profiles P1/P2/P3, each with its own ETag). Whoever plays a profile only writes that slot; `If-Match` optimistic locking returns 412 on conflict, never silently overwriting.
 - **Local PK leaderboards**: Ante Run leaderboard and progress leaderboard (`/api/local/leaderboard`, `/api/local/progress`); cheat profiles (`all_unlocked`) are excluded.
+- **Rename in the personal center (with cooldown)**: renames are rate-limited (default 7 days, the admin can set 0 to disable) and the new name cannot collide with an existing account. Linked accounts rename on the online board first; an online cooldown, taken name or outage blocks the local rename so both names never drift apart.
+- **Online leaderboard integration**: on first login an account binds the browser cloud ID (`users.online_cid`; an ID already bound elsewhere is never stolen — a fresh `bal-xxxx-xxxx-xxxx` is generated instead). Every online board read/write from the browser goes through the local server proxy `/api/local/online/*` (name = account nickname, identity = bound cloud ID) on the same origin, so no CORS. Deleting an account (grace-period purge or admin delete) first calls the official `/api/leave` to remove that cloud ID's online scores and progress; on failure the account is kept for the next attempt.
 - **Automatic fallback for static-only deploys**: when only `public/` is deployed, the frontend cannot reach `/api/local/status` and silently enters `nosync` mode; saves stay in the browser's IndexedDB.
-- **Docker**: multi-stage `oven/bun:1-alpine` image listening on port 3000; `compose.yaml` builds locally.
+- **Docker (multi-arch image from GitHub Actions)**: the `oven/bun:1-alpine` image is built by GitHub Actions for `linux/amd64` + `linux/arm64` and pushed to GHCR (`ghcr.io/rivenhere/balatro-web`). The image **does not ship the game package**: at startup the server checks `<web-dir>/game/love/` for `game.love` or both `game.love.part1` + `game.love.part2` and refuses to start when they are missing; `compose.yaml` pulls the image and bind-mounts `./public/game/love` read-only.
 
 ## Directory structure
 
@@ -43,6 +45,8 @@ A web version of Balatro powered by LÖVE wasm (love.js), bundled with a Bun + E
 ├── test/                   bun:test suites (domain / use-cases / integration / architecture)
 ├── tools/                  build scripts
 │   └── build-love.mjs      generates public/game/love/game.love + parts from a base game.love
+├── .github/workflows/
+│   └── docker.yml          builds the multi-arch image and pushes it to GHCR
 ├── Dockerfile
 └── compose.yaml
 ```
@@ -59,8 +63,10 @@ bun install
 bun run build:love -- <base-game.love>
 
 bun run dev      # http://127.0.0.1:3000
-bun test         # 82 test cases
+bun test         # 95 test cases
 ```
+
+Before starting, the server checks `public/game/love/` (or the `--web-dir` equivalent) for a non-empty `game.love`, or both non-empty `game.love.part1` and `game.love.part2`; if none is found it prints a hint and exits instead of serving a site without the game package.
 
 Production mode: `bun start`. **No environment variables are used** — startup paths come from CLI flags, and every application setting is stored in the SQLite `settings` table:
 
@@ -78,14 +84,24 @@ cookie. Saves and local PK board scores are stored per account `(uid, slot)` and
 log in on another device. Recovery codes belong to the online leaderboard
 (`balatro.025060.xyz` / operator side) for encrypting browser private keys, not to local accounts.
 
+The personal center lets you change your password, **change your nickname**, log out or request account
+deletion. Renames have a cooldown (default 7 days, admin-configurable, 0 disables it) and a rename during
+the cooldown reports the remaining days. Unlinked accounts rename locally; linked accounts rename on the
+online board first and then locally, and an online rejection (cooldown / name taken / outage) leaves the
+local name unchanged. Local boards and tickets join accounts by `uid`, so they show the new nickname
+automatically. See "Features" above for cloud-ID binding and the online proxy; `/api/local/online/*`
+writes and binding require login, public board reads do not.
+
 There is no admin token: the **first registered account automatically becomes the admin** and gets
 an admin panel button in the personal center, which opens the full-page admin panel at `/admin/` in
 a new tab. In `invite` mode that first registration is exempt from
 the invite requirement. If the admin account is deleted, the next registration becomes the admin.
 
 The admin panel's **Settings** tab edits the database directly (effective immediately): registration
-mode (`open` / `invite`), deletion grace period, whether the admin feedback form collects an email
-address, and optional SMTP settings for email notifications on ticket replies. In the About popup,
+mode (`open` / `invite`), deletion grace period, rename cooldown days (`rename_cooldown_days`, 0 = no
+limit), online leaderboard base URL (`online_api_base`, default `https://balatro.025060.xyz`; leave empty
+to disable online forwarding), whether the admin feedback form collects an email address, and optional
+SMTP settings for email notifications on ticket replies. In the About popup,
 the single **Feedback** button opens a recipient picker: **Message the admin** opens the local
 inbox panel backed by the `tickets` table (players leave a message for the server admin, read
 replies below, and unread replies show a red dot on the button); **Message Riven** opens the
@@ -130,18 +146,24 @@ Build output:
 
 ## Docker / Compose
 
+The image is built by GitHub Actions and pushed to GHCR; `compose.yaml` uses the prebuilt multi-arch image (`linux/amd64` + `linux/arm64`):
+
 ```bash
-# Generate public/game/love/game.love with build:love first (required before running)
-docker compose up -d --build
+# Generate public/game/love/game.love with build:love first (required before running; the image does not ship it)
+docker compose up -d
 ```
 
-- Service `balatro-web`: image `balatro-web:v1.0`, ports `3000:3000`, volume `./data:/data`, `restart: unless-stopped`.
-- `Dockerfile` is multi-stage: the `$BUILDPLATFORM` stage runs `bun install --frozen-lockfile --production`, then copies `node_modules` into the target-arch `oven/bun:1-alpine` (no qemu needed for arm64 cross-builds).
-- Or build and run manually:
+- Service `balatro-web`: image `ghcr.io/rivenhere/balatro-web:latest`, ports `3000:3000`, volume `./data:/data`, the game package mounted read-only at `./public/game/love:/app/public/game/love:ro`, `restart: unless-stopped`.
+- **Startup check**: `src/main.js` first looks in `/app/public/game/love/` for `game.love` or a matching `game.love.part1` + `game.love.part2`; when missing it logs an error and exits (the container keeps restarting) rather than serving a site without the game.
+- **Image contents**: `Dockerfile` is multi-stage — the `$BUILDPLATFORM` stage runs `bun install --frozen-lockfile --production`, then copies `node_modules` into the target-arch `oven/bun:1-alpine` (no qemu needed for arm64 cross-builds). `.dockerignore` excludes `public/game/love`, so the image never contains the game package.
+- **Workflow**: `.github/workflows/docker.yml` builds and pushes `ghcr.io/<owner>/<repo>` with buildx on pushes to `main` / `v1` / `v*` tags (or manual dispatch); tags include `latest` (default branch), the branch name, version tags and the short commit sha.
+- To build locally instead (swap `image:` in `compose.yaml` for `build: { context: . }`, or use `docker build` directly):
 
 ```bash
 docker build -t balatro-web:v1.0 .
-docker run -d --name balatro-web -p 3000:3000 -v "$PWD/data:/data" balatro-web:v1.0
+docker run -d --name balatro-web -p 3000:3000 \
+  -v "$PWD/data:/data" -v "$PWD/public/game/love:/app/public/game/love:ro" \
+  balatro-web:v1.0
 ```
 
 ## Local server API
@@ -150,7 +172,14 @@ Everything lives under `/api/local` with JSON requests/responses; `Cache-Control
 
 | Method & path | Description |
 |---|---|
-| `GET /api/local/status` | `{ ok: true, local: true, version, save: true }`; the frontend uses it to decide whether to enable sync/local leaderboards |
+| `GET /api/local/status` | `{ ok: true, local: true, version, save: true, rename_cooldown_days }`; the frontend uses it to decide whether to enable sync/local leaderboards |
+| `POST /api/local/session/nickname` | Rename (login required): `{ nickname }`; during cooldown 409 `{ error: "rename cooldown", remain_days }`, taken 409 `nickname taken`, taken online 409 `online name taken`, online outage 503 `online unavailable`; success returns `{ ok: true, account }` |
+| `POST /api/local/online/bind` | Bind a cloud ID (login required): `{ cid }` adopts a free valid browser cloud ID, otherwise generates a new one; idempotent (keeps the first binding) |
+| `GET /api/local/online/leaderboard` | Proxy the online leaderboard (passes `n`, `expand`; adds `me=<nickname>` when logged in) |
+| `POST /api/local/online/leaderboard` | Proxy an online run submission (login required; `name`/`cid` are filled in from the account) |
+| `GET /api/local/online/progress` | Proxy the online progress board |
+| `POST /api/local/online/progress` | Proxy an online progress submission (login required; `name`/`cid` are filled in from the account) |
+| `POST /api/local/online/leave` | Proxy leaving the online board (login required; `deleteScores` defaults to `true`) |
 | `GET /api/local/leaderboard` | Ante Run leaderboard: `{ ok: true, top: [...top 20], total }` |
 | `POST /api/local/leaderboard` | Submit a run: `{ name, score, cid, ante, dollars, rounds, deck, win, date, slot, profile_name, all_unlocked }`; `all_unlocked: true` returns `{ ok: true, skipped: true }` |
 | `GET /api/local/progress` | Progress leaderboard: `{ ok: true, players: [...] }` (latest snapshot per player, sorted by completion) |

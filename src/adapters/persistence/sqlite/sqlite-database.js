@@ -61,7 +61,16 @@ export class SqliteDatabase {
         `);
       });
     }
+    // Columns added for account rename cooldown and the linked online cloud ID.
+    const columns = this.prepare('PRAGMA table_info(users)').all().map((col) => col.name);
+    if (!columns.includes('last_rename_at')) {
+      this.connection.exec('ALTER TABLE users ADD COLUMN last_rename_at TEXT');
+    }
+    if (!columns.includes('online_cid')) {
+      this.connection.exec('ALTER TABLE users ADD COLUMN online_cid TEXT');
+    }
     this.connection.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email IS NOT NULL');
+    this.connection.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_online_cid ON users(online_cid) WHERE online_cid IS NOT NULL');
   }
 
   /**

@@ -39,6 +39,10 @@ CREATE TABLE IF NOT EXISTS users (
   pass_salt TEXT NOT NULL,
   pass_hash TEXT NOT NULL,
   purge_at TEXT,
+  -- Last self-service nickname change (ISO time) for the rename cooldown
+  last_rename_at TEXT,
+  -- Cloud ID bound to this account on the official online leaderboard (nullable; unique when set)
+  online_cid TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );

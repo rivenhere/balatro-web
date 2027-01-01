@@ -8,6 +8,8 @@ import { cleanText } from './text.js';
 export const SETTING_DEFAULTS = Object.freeze({
   reg_mode: 'open',
   delete_grace_days: 7,
+  rename_cooldown_days: 7,
+  online_api_base: 'https://balatro.025060.xyz',
   ticket_email_enabled: 0,
   smtp_host: '',
   smtp_port: 587,
@@ -43,6 +45,23 @@ export function normalizeSetting(key, raw) {
     }
     case 'delete_grace_days':
       return asInt(raw, 1, 365);
+    case 'rename_cooldown_days':
+      return asInt(raw, 0, 365);
+    case 'online_api_base': {
+      const text = cleanText(raw, 200).replace(/\/+$/, '');
+      if (text === '') return '';
+      let parsed;
+      try {
+        parsed = new URL(text);
+      } catch {
+        throw new ValidationError('invalid online api base', 'invalid setting');
+      }
+      if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:') || parsed.username || parsed.password) {
+        throw new ValidationError('invalid online api base', 'invalid setting');
+      }
+      if (parsed.search || parsed.hash) throw new ValidationError('invalid online api base', 'invalid setting');
+      return text;
+    }
     case 'ticket_email_enabled':
     case 'smtp_secure':
       return asFlag(raw);
@@ -75,6 +94,8 @@ export function settingsView(rows) {
   return {
     reg_mode: get('reg_mode'),
     delete_grace_days: Number(get('delete_grace_days')),
+    rename_cooldown_days: Number(get('rename_cooldown_days')),
+    online_api_base: get('online_api_base'),
     ticket_email_enabled: get('ticket_email_enabled') === '1',
     smtp_host: get('smtp_host'),
     smtp_port: Number(get('smtp_port')),
@@ -91,6 +112,7 @@ export function publicSettingsView(rows) {
   return {
     reg_mode: view.reg_mode,
     delete_grace_days: view.delete_grace_days,
+    rename_cooldown_days: view.rename_cooldown_days,
     ticket_email_enabled: view.ticket_email_enabled,
     smtp_configured: view.smtp_host !== '' && view.smtp_from !== '',
   };

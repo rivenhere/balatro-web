@@ -1,21 +1,26 @@
 # Balatro web v1.0 local server (Docker Compose)
 #
-# Run from the repository root:
-#   docker compose up -d --build
+# Uses the image built by GitHub Actions (multi-arch linux/amd64 + linux/arm64):
+#   docker compose up -d
 #
-# The image depends on the local public/game/love/ (with your own game.love), so use build here instead of image;
-# after changing source or public/, re-run with --build. Saves and leaderboard data land in ./data/balatro.db.
+# The image does NOT include the game package. Before the server starts it looks for
+# game.love (or the split game.love.part1 + game.love.part2) in /app/public/game/love and
+# exits with an error when they are missing. Build your own patched package first
+# (bun run build:love -- <base-game.love>), then it is mounted read-only from
+# ./public/game/love. Saves, boards, tickets and settings land in ./data/balatro.db.
 name: balatro-web
 
 services:
   balatro-web:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    image: balatro-web:v1.0
+    image: ghcr.io/rivenhere/balatro-web:latest
+    # Prefer the prebuilt multi-arch image; to build locally instead comment out `image`
+    # and uncomment the two lines below:
+    # build:
+    #   context: .
     container_name: balatro-web
     restart: unless-stopped
     ports:
       - "3000:3000"
     volumes:
       - ./data:/data
+      - ./public/game/love:/app/public/game/love:ro

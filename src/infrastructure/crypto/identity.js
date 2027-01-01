@@ -38,6 +38,12 @@ export function createUid() {
   return randomUUID();
 }
 
+/** Random cloud ID for the official online leaderboard (same shape as the browser's device ID). */
+export function createOnlineCid() {
+  const hex = randomBytes(6).toString('hex');
+  return `bal-${hex.slice(0, 4)}-${hex.slice(4, 8)}-${hex.slice(8, 12)}`;
+}
+
 /** Stored session key: SHA256(token), hex — the raw token is only ever held by the client cookie. */
 export function hashToken(token) {
   return createHash('sha256').update(String(token)).digest('hex');

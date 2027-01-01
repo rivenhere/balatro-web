@@ -9,7 +9,7 @@
  * logout and deletion with grace period. Recovery codes belong to the online leaderboard only.
  */
 import { t, esc, uiRoot, record, spinner, loadInfoHide } from './core.js';
-import { LB_LOCAL_BASE, getLbName } from './player.js';
+import { LB_LOCAL_BASE, getLbName, setLbName, deviceCid, setLocalAccount } from './player.js';
 
 const API = LB_LOCAL_BASE + '/api/local';
 
@@ -23,10 +23,26 @@ async function fetchStatus(force) {
     var res = await r.json();
     if (!res || res.ok !== true || res.local !== true) return null;
     statusCache = { at: Date.now(), data: res };
+    syncAccountState(res);
     return res;
   } catch (e) {
     return null;
   }
+}
+
+var onlineBindDone = false;
+
+/** Keep the page-side board name in sync with the account and bind this browser's cloud ID once. */
+function syncAccountState(status) {
+  var account = status && status.account ? status.account : null;
+  setLocalAccount(account);
+  if (!account) return;
+  setLbName(account.nickname);
+  if (onlineBindDone) return;
+  onlineBindDone = true;
+  post('/online/bind', { cid: deviceCid() }).catch(function () {
+    onlineBindDone = false; // retry on the next status probe; online calls also bind lazily
+  });
 }
 
 /** POST JSON; resolves with the parsed body or rejects Error with the server error code. */
@@ -41,15 +57,21 @@ function post(path, body) {
     if (!r.ok || !res || res.ok !== true) {
       var err = new Error(res && res.error ? res.error : 'HTTP ' + r.status);
       err.code = res && res.error ? res.error : String(r.status);
+      err.data = res;
       throw err;
     }
     return res;
   });
 }
 
-function errText(code) {
+function errText(code, data) {
+  if (code === 'rename cooldown') {
+    return t('pf.renameCooldown', { d: (data && data.remain_days) || 1 });
+  }
   var map = {
     'nickname taken': 'pf.errTaken',
+    'online name taken': 'pf.errOnlineTaken',
+    'online unavailable': 'pf.errOnlineDown',
     'email taken': 'pf.errEmailTaken',
     'invalid invite': 'pf.errInvite',
     'invite required': 'pf.errInviteRequired',
@@ -239,6 +261,7 @@ function renderAccount(status) {
   html +=
     '<div class="pf-err" hidden></div>' +
     '<div class="pf-actions">' +
+    '<button class="pf-btn" id="pf-rename" type="button">' + esc(t('pf.changeNickname')) + '</button>' +
     '<button class="pf-btn" id="pf-password" type="button">' + esc(t('pf.changePassword')) + '</button>' +
     '<button class="pf-btn" id="pf-logout" type="button">' + esc(t('pf.logout')) + '</button>' +
     '<button class="pf-btn pf-danger" id="pf-delete" type="button">' + esc(t('pf.delete')) + '</button>' +
@@ -260,6 +283,9 @@ function renderAccount(status) {
       });
     });
   }
+  panel.querySelector('#pf-rename').addEventListener('click', function () {
+    renderRename(status);
+  });
   panel.querySelector('#pf-password').addEventListener('click', function () {
     renderChangePassword(status);
   });
@@ -308,6 +334,50 @@ function renderConfirm(message, onYes) {
   panel.querySelector('#pf-yes').addEventListener('click', function () {
     setBusy(panel, true);
     onYes();
+  });
+}
+
+/** Days left on the rename cooldown, or 0 when a rename is currently allowed. */
+function renameCooldownDaysLeft(status) {
+  var acc = status && status.account;
+  var days = Number(status && status.rename_cooldown_days) || 0;
+  if (!acc || !acc.last_rename_at || days <= 0) return 0;
+  var until = Date.parse(acc.last_rename_at) + days * 86400000;
+  return Math.max(0, Math.ceil((until - Date.now()) / 86400000));
+}
+
+function renderRename(status) {
+  var acc = status.account;
+  var left = renameCooldownDaysLeft(status);
+  var panel = frame(
+    '<div class="lb-ptitle">' + esc(t('pf.changeNickname')) + '</div>' +
+    '<div class="pf-lead">' + esc(t('pf.renameLead')) + '</div>' +
+    (left > 0 ? '<div class="pf-lead pf-warn">' + esc(t('pf.renameCooldown', { d: left })) + '</div>' : '') +
+    '<div class="pf-err" hidden></div>' +
+    '<form id="pf-nick-form">' +
+    '<label class="pf-label">' + esc(t('pf.newNickname')) + '</label>' +
+    '<input class="pf-input" id="pf-new-nick" type="text" maxlength="20" autocomplete="off" value="' + esc(acc.nickname) + '">' +
+    '<div class="pf-btns">' +
+    '<button class="pf-btn" id="pf-back" type="button">' + esc(t('common.cancel')) + '</button>' +
+    '<button class="pf-btn pf-primary" type="submit">' + esc(t('pf.changeNickname')) + '</button>' +
+    '</div>' +
+    '</form>',
+    false,
+  );
+  panel.querySelector('#pf-back').addEventListener('click', function () { renderAccount(status); });
+  panel.querySelector('#pf-nick-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    setBusy(panel, true);
+    post('/session/nickname', {
+      nickname: (panel.querySelector('#pf-new-nick').value || '').trim(),
+    }).then(function (res) {
+      statusCache = null;
+      if (res && res.account) setLbName(res.account.nickname);
+      renderDone(t('pf.renameDone'));
+    }).catch(function (err) {
+      setBusy(panel, false);
+      showErr(panel, errText(err.code, err.data));
+    });
   });
 }
 

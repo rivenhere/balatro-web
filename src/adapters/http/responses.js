@@ -1,3 +1,5 @@
+import { DomainError } from '../../domain/errors.js';
+
 /**
  * Response DTO of the HTTP adapter layer: framework-agnostic, written out by infrastructure/http.
  * Shape: { status, headers, body: string|null }.
@@ -17,8 +19,11 @@ export function jsonResponse(data, status = 200, extraHeaders = {}) {
 
 export function errorResponse(error) {
   const status = error?.status >= 400 && error.status < 600 ? error.status : 500;
-  const code = status >= 500 ? 'server error' : (error?.code || 'bad request');
-  return jsonResponse({ ok: false, error: code }, status);
+  const code = status >= 500
+    ? (error instanceof DomainError ? error.code : 'server error')
+    : (error?.code || 'bad request');
+  const extra = error?.details && typeof error.details === 'object' ? error.details : {};
+  return jsonResponse({ ok: false, error: code, ...extra }, status);
 }
 
 export function failResponse(status, code, extraHeaders = {}) {

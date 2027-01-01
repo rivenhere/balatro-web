@@ -91,3 +91,20 @@ export function getLbName() {
 export function setLbName(name) {
   try { localStorage.setItem(LB_NAME_KEY, name); } catch (e) { }
 }
+
+// Logged-in local account (null when no local server / not logged in). Set by account.js when the
+// session status is fetched. When present, the account nickname is the board name and all online
+// board requests go through the local server proxy (/api/local/online/*) with the bound cloud ID.
+var localAccount = null;
+export function setLocalAccount(account) {
+  localAccount = account || null;
+}
+export function isLocalAccount() {
+  return !!localAccount;
+}
+
+// URL prefix for online leaderboard API calls: same-origin local proxy in account mode, direct online server otherwise.
+export function onlineUrl(path) {
+  if (isLocalAccount()) return LB_LOCAL_BASE + '/api/local/online' + path;
+  return LB_API + '/api' + path;
+}

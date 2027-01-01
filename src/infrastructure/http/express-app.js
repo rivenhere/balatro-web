@@ -20,8 +20,13 @@ const KNOWN_PATHS = new Set([
   '/session/login',
   '/session/logout',
   '/session/password',
+  '/session/nickname',
   '/session/delete',
   '/session/delete/cancel',
+  '/online/bind',
+  '/online/leaderboard',
+  '/online/progress',
+  '/online/leave',
   '/tickets',
   '/tickets/unread',
   '/tickets/read',
@@ -128,8 +133,16 @@ function createApiRouter({ controllers, adminControllers, logger, bodyLimit }) {
   api.post('/session/login', (req, res, next) => via(res, next, () => controllers.session.login(requestContext(req))));
   api.post('/session/logout', (req, res, next) => via(res, next, () => controllers.session.logout(requestContext(req))));
   api.post('/session/password', (req, res, next) => via(res, next, () => controllers.session.changePassword(requestContext(req))));
+  api.post('/session/nickname', (req, res, next) => via(res, next, () => controllers.session.rename(requestContext(req))));
   api.post('/session/delete', (req, res, next) => via(res, next, () => controllers.session.requestDeletion(requestContext(req))));
   api.post('/session/delete/cancel', (req, res, next) => via(res, next, () => controllers.session.cancelDeletion(requestContext(req))));
+
+  api.post('/online/bind', (req, res, next) => via(res, next, () => controllers.online.bind(requestContext(req))));
+  api.get('/online/leaderboard', (req, res, next) => via(res, next, () => controllers.online.leaderboard.get(requestContext(req))));
+  api.post('/online/leaderboard', (req, res, next) => via(res, next, () => controllers.online.leaderboard.post(requestContext(req))));
+  api.get('/online/progress', (req, res, next) => via(res, next, () => controllers.online.progress.get(requestContext(req))));
+  api.post('/online/progress', (req, res, next) => via(res, next, () => controllers.online.progress.post(requestContext(req))));
+  api.post('/online/leave', (req, res, next) => via(res, next, () => controllers.online.leave.post(requestContext(req))));
 
   api.get('/tickets', (req, res, next) => via(res, next, () => controllers.tickets.list(requestContext(req))));
   api.get('/tickets/unread', (req, res, next) => via(res, next, () => controllers.tickets.unread(requestContext(req))));

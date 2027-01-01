@@ -36,7 +36,15 @@ function isJsonContentType(value) {
 
 function accountDto(account) {
   if (!account) return null;
-  return { uid: account.uid, nickname: account.nickname, email: account.email, is_admin: !!account.isAdmin, purge_at: account.purgeAt ?? null };
+  return {
+    uid: account.uid,
+    nickname: account.nickname,
+    email: account.email,
+    is_admin: !!account.isAdmin,
+    purge_at: account.purgeAt ?? null,
+    last_rename_at: account.lastRenameAt ?? null,
+    online_linked: !!account.onlineCid,
+  };
 }
 
 function sessionCookie(token, secure) {
@@ -94,6 +102,23 @@ export function createLocalApiController({ useCases, clock, logger }) {
       if (error instanceof DomainError) return errorResponse(error);
       logger.error(`local api action failed: ${error.stack || error.message}`);
       return failResponse(500, 'server error');
+    }
+  }
+
+  function onlineResponse(res) {
+    if (!res || typeof res.status !== 'number' || res.data === null || res.data === undefined) {
+      return failResponse(502, 'online unavailable');
+    }
+    return jsonResponse(res.data, res.status);
+  }
+
+  async function onlineCall(run) {
+    try {
+      return onlineResponse(await run());
+    } catch (error) {
+      if (error instanceof DomainError) return errorResponse(error);
+      logger.error(`online proxy failed: ${error.stack || error.message}`);
+      return failResponse(502, 'online unavailable');
     }
   }
 
@@ -175,6 +200,17 @@ export function createLocalApiController({ useCases, clock, logger }) {
           const uid = await resolveUid(sessionToken);
           if (uid === null) return failResponse(401, 'unauthorized');
           return jsonResponse(await useCases.changePassword({ uid, input, now: clock.nowIso() }));
+        },
+      }),
+
+      rename: ({ body, sessionToken }) => guardedAction({
+        body,
+        run: async (input) => {
+          const uid = await resolveUid(sessionToken);
+          if (uid === null) return failResponse(401, 'unauthorized');
+          await useCases.renameAccount({ uid, input, now: clock.nowIso() });
+          const account = await resolveAccount(sessionToken);
+          return jsonResponse({ ok: true, account: accountDto(account) });
         },
       }),
 
@@ -264,6 +300,57 @@ export function createLocalApiController({ useCases, clock, logger }) {
           headers: { ETag: result.revision, 'Cache-Control': 'no-store' },
           body: null,
         };
+      },
+    },
+
+    // Online leaderboard proxy: the browser only talks to this server; requests are forwarded to the
+    // official service with the account's bound cloud ID and nickname (account-linked online identity).
+    online: {
+      bind: ({ body, sessionToken }) => guardedAction({
+        body,
+        run: async (input) => {
+          const uid = await resolveUid(sessionToken);
+          if (uid === null) return failResponse(401, 'unauthorized');
+          return jsonResponse(await useCases.bindOnlineCid({ uid, input, now: clock.nowIso() }));
+        },
+      }),
+
+      leaderboard: {
+        get: ({ sessionToken, query }) => onlineCall(async () => {
+          const account = await resolveAccount(sessionToken);
+          return useCases.onlineListLeaderboard({ account, query });
+        }),
+        post: ({ body, sessionToken }) => guardedAction({
+          body,
+          run: async (input) => {
+            const uid = await resolveUid(sessionToken);
+            if (uid === null) return failResponse(401, 'unauthorized');
+            return onlineResponse(await useCases.onlineSubmitBoard({ kind: 'runs', uid, input, now: clock.nowIso() }));
+          },
+        }),
+      },
+
+      progress: {
+        get: () => onlineCall(() => useCases.onlineListProgress()),
+        post: ({ body, sessionToken }) => guardedAction({
+          body,
+          run: async (input) => {
+            const uid = await resolveUid(sessionToken);
+            if (uid === null) return failResponse(401, 'unauthorized');
+            return onlineResponse(await useCases.onlineSubmitBoard({ kind: 'progress', uid, input, now: clock.nowIso() }));
+          },
+        }),
+      },
+
+      leave: {
+        post: ({ body, sessionToken }) => guardedAction({
+          body,
+          run: async (input) => {
+            const uid = await resolveUid(sessionToken);
+            if (uid === null) return failResponse(401, 'unauthorized');
+            return onlineResponse(await useCases.onlineLeave({ uid, input, now: clock.nowIso() }));
+          },
+        }),
       },
     },
 

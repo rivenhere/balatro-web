@@ -253,6 +253,10 @@
             '</select>') +
           field('adm-grace', esc(t('adm.setGrace')),
             '<input id="adm-grace" type="number" min="1" max="365" value="' + esc(String(s.delete_grace_days)) + '">') +
+          field('adm-rename-cooldown', esc(t('adm.setRenameCooldown')),
+            '<input id="adm-rename-cooldown" type="number" min="0" max="365" value="' + esc(String(s.rename_cooldown_days)) + '">') +
+          field('adm-online-api', esc(t('adm.setOnlineApi')),
+            '<input id="adm-online-api" type="text" maxlength="200" value="' + esc(s.online_api_base || '') + '">') +
           '<div class="adm-field full adm-check"><label><input type="checkbox" id="adm-tk-email"' + (s.ticket_email_enabled ? ' checked' : '') + '> ' + esc(t('adm.setEmail')) + '</label></div>' +
         '</div>' +
         '<div class="adm-h3">' + esc(t('adm.setSmtp')) + '</div>' +
@@ -276,6 +280,8 @@
         var payload = {
           reg_mode: bodyEl.querySelector('#adm-reg-mode').value,
           delete_grace_days: bodyEl.querySelector('#adm-grace').value,
+          rename_cooldown_days: bodyEl.querySelector('#adm-rename-cooldown').value,
+          online_api_base: (bodyEl.querySelector('#adm-online-api').value || '').trim(),
           ticket_email_enabled: bodyEl.querySelector('#adm-tk-email').checked,
           smtp_host: (bodyEl.querySelector('#adm-smtp-host').value || '').trim(),
           smtp_port: bodyEl.querySelector('#adm-smtp-port').value,

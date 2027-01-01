@@ -20,7 +20,10 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY package.json bun.lock ./
 COPY src ./src
 
-# Static site (the repo's public/ directory is the site root)
+# Static site (the repo's public/ directory is the site root).
+# public/game/love is excluded via .dockerignore: the image ships WITHOUT game.love and the
+# server checks for it at startup (game.love or game.love.part1 + game.love.part2 in
+# /app/public/game/love), refusing to start when missing. Mount it there at runtime.
 COPY public /app/public
 
 # Saves, leaderboard, tickets and all settings (single SQLite file balatro.db) live in /data,

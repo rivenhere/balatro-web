@@ -15,8 +15,10 @@ import { fileURLToPath } from 'node:url';
 import { SystemClock } from './infrastructure/clock/system-clock.js';
 import { loadConfig } from './infrastructure/config.js';
 import { createExpressApp } from './infrastructure/http/express-app.js';
+import { createHttpOnlineBoard } from './infrastructure/http/online-board-client.js';
 import { HttpServer } from './infrastructure/http/http-server.js';
 import { ConsoleLogger } from './infrastructure/logging/console-logger.js';
+import { assertGameAssets } from './infrastructure/game-assets.js';
 
 import { SqliteDatabase } from './adapters/persistence/sqlite/sqlite-database.js';
 import { SqliteInviteRepository } from './adapters/persistence/sqlite/sqlite-invite-repository.js';
@@ -37,6 +39,7 @@ import { createAdminApiController } from './adapters/http/controllers/admin-api-
 
 import {
   createInviteCode,
+  createOnlineCid,
   createSessionToken,
   createUid,
   createTicketId,
@@ -70,6 +73,14 @@ import { logout } from './application/use-cases/logout.js';
 import { markTicketRead } from './application/use-cases/mark-ticket-read.js';
 import { putSave } from './application/use-cases/put-save.js';
 import { register } from './application/use-cases/register.js';
+import { renameAccount } from './application/use-cases/rename-account.js';
+import { bindOnlineCid } from './application/use-cases/online-identity.js';
+import {
+  onlineLeave,
+  onlineListLeaderboard,
+  onlineListProgress,
+  onlineSubmitBoard,
+} from './application/use-cases/online-board-proxy.js';
 import { requestAccountDeletion } from './application/use-cases/request-account-deletion.js';
 import { purgeExpiredAccounts } from './application/use-cases/purge-expired-accounts.js';
 import { submitProgress } from './application/use-cases/submit-progress.js';
@@ -83,13 +94,14 @@ const identity = {
   verifyPassword,
   createSessionToken,
   createUid,
+  createOnlineCid,
   createInviteCode,
   createTicketId,
   hashToken,
   hexTokensEqual,
 };
 
-export function createApplication({ argv = process.argv.slice(2), config: configOverride = null } = {}) {
+export function createApplication({ argv = process.argv.slice(2), config: configOverride = null, online: onlineOverride = null } = {}) {
   const config = configOverride ?? loadConfig(argv);
   fs.mkdirSync(config.dataDir, { recursive: true });
 
@@ -108,6 +120,7 @@ export function createApplication({ argv = process.argv.slice(2), config: config
     const tickets = new SqliteTicketRepository({ db });
     const mailer = createSmtpMailer({ settings });
     const invites = new SqliteInviteRepository({ db });
+    const onlineBoard = onlineOverride ?? createHttpOnlineBoard({ settings });
     const userRuns = new SqliteUserRunRepository({ db });
     const userProgress = new SqliteUserProgressRepository({ db });
     const userSaves = new SqliteUserSaveRepository({ db });
@@ -118,6 +131,7 @@ export function createApplication({ argv = process.argv.slice(2), config: config
         version: config.version,
         regMode: settings.get('reg_mode'),
         graceDays: Number(settings.get('delete_grace_days')),
+        renameCooldownDays: Number(settings.get('rename_cooldown_days')),
         ticketEmailEnabled: settings.get('ticket_email_enabled') === '1',
         smtpConfigured: mailer.isConfigured(),
         ...args,
@@ -133,13 +147,24 @@ export function createApplication({ argv = process.argv.slice(2), config: config
       getSession: (args) => getSession({ ...args, users, sessions, identity }),
       logout: (args) => logout({ ...args, sessions, identity }),
       changePassword: (args) => changePassword({ ...args, users, identity }),
+      renameAccount: (args) => renameAccount({
+        ...args,
+        users,
+        online: onlineBoard,
+        cooldownDays: Number(settings.get('rename_cooldown_days')),
+      }),
+      bindOnlineCid: (args) => bindOnlineCid({ ...args, users, identity }),
+      onlineListLeaderboard: (args) => onlineListLeaderboard({ ...args, online: onlineBoard }),
+      onlineListProgress: (args = {}) => onlineListProgress({ ...args, online: onlineBoard }),
+      onlineSubmitBoard: (args) => onlineSubmitBoard({ ...args, users, identity, online: onlineBoard }),
+      onlineLeave: (args) => onlineLeave({ ...args, users, identity, online: onlineBoard }),
       requestAccountDeletion: (args) => requestAccountDeletion({ ...args, users, sessions, graceDays: Number(settings.get('delete_grace_days')) }),
       cancelAccountDeletion: (args) => cancelAccountDeletion({ ...args, users }),
-      purgeExpiredAccounts: (args) => purgeExpiredAccounts({ ...args, users }),
+      purgeExpiredAccounts: (args) => purgeExpiredAccounts({ ...args, users, online: onlineBoard, logger }),
       listInvites: (args) => listInvites({ ...args, invites }),
       issueInvite: (args) => issueInvite({ ...args, invites, identity }),
       listAccounts: (args) => listAccounts({ ...args, users }),
-      adminPurgeAccount: (args) => adminPurgeAccount({ ...args, users }),
+      adminPurgeAccount: (args) => adminPurgeAccount({ ...args, users, online: onlineBoard }),
       adminListScores: (args) => adminListScores({ ...args, userRuns, userProgress }),
       adminDeleteScore: (args) => adminDeleteScore({ ...args, userRuns, userProgress }),
       getSettings: (args) => getSettings({ ...args, settings }),
@@ -201,7 +226,10 @@ export function createApplication({ argv = process.argv.slice(2), config: config
 export async function main() {
   let app;
   try {
-    app = createApplication();
+    const config = loadConfig();
+    // Fail fast with a clear message when the patched game package is missing from the site root.
+    assertGameAssets(config.webDir);
+    app = createApplication({ config });
     const { host, port } = await app.server.start();
     app.logger.info(
       `Balatro local server v${app.config.version} listening on ${host}:${port} `

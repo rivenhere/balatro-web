@@ -235,6 +235,21 @@ export class InMemoryUserRepository extends UserRepository {
     if (user) this.users.set(uid, { ...user, passSalt, passHash, updatedAt });
   }
 
+  updateNickname({ uid, nickname, renamedAt, updatedAt }) {
+    const user = this.users.get(uid);
+    if (user) this.users.set(uid, { ...user, nickname, lastRenameAt: renamedAt, updatedAt });
+  }
+
+  findByOnlineCid(onlineCid) {
+    if (!onlineCid) return null;
+    return [...this.users.values()].find((user) => user.onlineCid === onlineCid) ?? null;
+  }
+
+  setOnlineCid({ uid, onlineCid, updatedAt }) {
+    const user = this.users.get(uid);
+    if (user) this.users.set(uid, { ...user, onlineCid, updatedAt });
+  }
+
   setPurgeAt({ uid, purgeAt, updatedAt }) {
     const user = this.users.get(uid);
     if (user) this.users.set(uid, { ...user, purgeAt, updatedAt });
@@ -338,6 +353,11 @@ export class InMemoryIdentity {
     return `uid-${this.counter}`;
   }
 
+  createOnlineCid() {
+    this.counter += 1;
+    return `bal-${String(this.counter).padStart(4, '0')}-0000-0000`;
+  }
+
   createInviteCode() {
     this.counter += 1;
     return `INV-CODE-${String(this.counter).padStart(4, '0')}`;
@@ -430,5 +450,59 @@ export class InMemoryMailer extends Mailer {
   async send(message) {
     this.sent.push(message);
     return true;
+  }
+}
+
+export class InMemoryOnlineBoard {
+  constructor() {
+    this.calls = [];
+    this.fail = false;
+    this.renameReply = { status: 200, data: { ok: true } };
+    this.leaveReply = { status: 200, data: { ok: true } };
+    this.listReply = { status: 200, data: { ok: true, players: [] } };
+    this.progressReply = { status: 200, data: { ok: true, players: [] } };
+    this.submitReply = { status: 200, data: { ok: true } };
+  }
+
+  checkName(name) {
+    this.calls.push({ method: 'checkName', params: { name } });
+    if (this.fail) throw new Error('online board unreachable');
+    return Promise.resolve({ status: 200, data: { ok: true } });
+  }
+
+  async rename(params) {
+    this.calls.push({ method: 'rename', params });
+    if (this.fail) throw new Error('online board unreachable');
+    return this.renameReply;
+  }
+
+  async leave(params) {
+    this.calls.push({ method: 'leave', params });
+    if (this.fail) throw new Error('online board unreachable');
+    return this.leaveReply;
+  }
+
+  async listLeaderboard(query) {
+    this.calls.push({ method: 'listLeaderboard', params: query });
+    if (this.fail) throw new Error('online board unreachable');
+    return this.listReply;
+  }
+
+  async submitScore(input) {
+    this.calls.push({ method: 'submitScore', params: input });
+    if (this.fail) throw new Error('online board unreachable');
+    return this.submitReply;
+  }
+
+  async getProgress() {
+    this.calls.push({ method: 'getProgress', params: {} });
+    if (this.fail) throw new Error('online board unreachable');
+    return this.progressReply;
+  }
+
+  async submitProgress(input) {
+    this.calls.push({ method: 'submitProgress', params: input });
+    if (this.fail) throw new Error('online board unreachable');
+    return this.submitReply;
   }
 }

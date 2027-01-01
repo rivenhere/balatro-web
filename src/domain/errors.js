@@ -1,9 +1,10 @@
 export class DomainError extends Error {
-  constructor(code, message, status = 400) {
+  constructor(code, message, status = 400, details = null) {
     super(message);
     this.name = 'DomainError';
     this.code = code;
     this.status = status;
+    this.details = details;
   }
 }
 
@@ -22,8 +23,8 @@ export class UnauthorizedError extends DomainError {
 }
 
 export class ConflictError extends DomainError {
-  constructor(message = 'conflict', code = 'conflict') {
-    super(code, message, 409);
+  constructor(message = 'conflict', code = 'conflict', details = null) {
+    super(code, message, 409, details);
     this.name = 'ConflictError';
   }
 }

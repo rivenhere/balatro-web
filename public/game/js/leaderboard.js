@@ -5,7 +5,7 @@
  * server; online board writes to LB_API only after the player opts in.
  */
 import { t, esc, uiRoot, fmtScore, record, showOnlineDialog } from './core.js';
-import { LB_API, LB_LOCAL_BASE, getLocalBoardReady, isOnlineJoined, setOnlineJoined, deviceCid, getLbName, setLbName } from './player.js';
+import { LB_LOCAL_BASE, getLocalBoardReady, isOnlineJoined, setOnlineJoined, deviceCid, getLbName, setLbName, isLocalAccount, onlineUrl } from './player.js';
 import { showPrivacy } from './privacy.js';
 
 // Online board data source: the online leaderboard server (LB_API, default https://balatro.025060.xyz):
@@ -75,6 +75,38 @@ function ensureLeaderboardUI() {
       inputEl.value = oldName;
       return;
     }
+    // Self-hosted account mode: the account nickname is the single source of truth for both boards;
+    // rename through the local account endpoint (cooldown + online name forwarding are server-side).
+    if (isLocalAccount()) {
+      fetch(LB_LOCAL_BASE + '/api/local/session/nickname', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nickname: newName })
+      }).then(function (r) {
+        return r.json().then(function (j) { return { ok: r.ok, j: j || {} }; });
+      }).then(function (res) {
+        var j = res.j;
+        if (res.ok && j.ok) {
+          try { localStorage.setItem('balatro_lb_renamed_at', String(Date.now())); } catch (_) { }
+          setLbName(newName);
+          inputEl.value = newName;
+          loadLbTab();
+          showLbToast(t('pf.renameDone'));
+          return;
+        }
+        inputEl.value = oldName;
+        if (j.error === 'rename cooldown') showLbToast(t('pf.renameCooldown', { d: j.remain_days || 1 }));
+        else if (j.error === 'nickname taken') showLbToast(t('lb.nameTaken'));
+        else if (j.error === 'online name taken') showLbToast(t('pf.errOnlineTaken'));
+        else if (j.error === 'invalid name') showLbToast(t('lb.nameInvalid'));
+        else if (j.error === 'online unavailable') showLbToast(t('pf.errOnlineDown'));
+        else showLbToast(t('common.unknownError'));
+      }).catch(function () {
+        inputEl.value = oldName;
+        showLbToast(t('pf.errOnlineDown'));
+      });
+      return;
+    }
     var week = 7 * 24 * 3600 * 1000;
     var lastRen = 0;
     try { lastRen = Number(localStorage.getItem('balatro_lb_renamed_at')) || 0; } catch (_) { }
@@ -95,7 +127,7 @@ function ensureLeaderboardUI() {
       try { prevSub = localStorage.getItem('balatro_lb_lastsub') || ''; } catch (_) { }
       if (!prevSub || !deviceCid()) { done(); return; } // never uploaded: nothing to migrate server-side, rename directly
       try {
-        fetch(LB_API + '/api/rename', {
+        fetch(onlineUrl('/rename'), {
           method: 'POST',
           body: JSON.stringify({ cid: deviceCid(), old: prevSub, new: newName })
         }).then(function (r) { return r.json(); }).then(function (j) {
@@ -116,7 +148,7 @@ function ensureLeaderboardUI() {
       }
     }
     try {
-      fetch(LB_API + '/api/name?name=' + encodeURIComponent(newName), { cache: 'no-cache' })
+      fetch(onlineUrl('/name?name=' + encodeURIComponent(newName)), { cache: 'no-cache' })
         .then(function (r) { return r.json(); })
         .then(function (j) {
           if (j && j.ok && j.exists) {
@@ -266,7 +298,7 @@ function confirmLeaveOnline() {
       }},
       { label: t('lb.delScores'), onClick: function () {
         // Backend deletes online scores by cloud ID: POST /api/leave
-        fetch(LB_API + '/api/leave', {
+        fetch(onlineUrl('/leave'), {
           method: 'POST',
           body: JSON.stringify({ cid: deviceCid(), name: getLbName(), deleteScores: true })
         }).then(function (r) { return r.json(); }).then(function (j) {
@@ -391,7 +423,7 @@ function loadOnlineBoard() {
   }
   list.innerHTML = '<div class="lb-loading">' + t('common.loading') + '</div>';
   var seq = ++lbSeq;
-  fetch(LB_API + '/api/leaderboard?n=20' + (meName ? '&me=' + encodeURIComponent(meName) : ''),
+  fetch(onlineUrl('/leaderboard?n=20' + (meName ? '&me=' + encodeURIComponent(meName) : '')),
     { cache: 'no-cache' })
     .then(function (r) { return r.json(); })
     .then(function (res) {
@@ -468,7 +500,7 @@ function submitScore(jsonText) {
 
     // Online board: write to the online server only after the player opts in (simple request without Content-Type, no CORS preflight)
     if (isOnlineJoined()) {
-      tasks.push(fetch(LB_API + '/api/leaderboard', {
+      tasks.push(fetch(onlineUrl('/leaderboard'), {
         method: 'POST',
         body: JSON.stringify(data)
       }).then(function (r) { return r.json(); }).then(function (res) {
@@ -528,7 +560,7 @@ function syncStats(jsonText) {
     }
     // Online board: write to the online server only after the player opts in
     if (isOnlineJoined()) {
-      tasks.push(fetch(LB_API + '/api/progress', {
+      tasks.push(fetch(onlineUrl('/progress'), {
         method: 'POST',
         body: JSON.stringify(data)
       }).then(function (r) { return r.json(); }).then(function (res) {
@@ -556,7 +588,7 @@ function loadCareerBoard(source) {
   list.innerHTML = '<div class="lb-loading">' + t('common.loading') + '</div>';
   var meName = getLbName().trim();
   var seq = ++lbSeq;
-  fetch((isLocal ? LB_LOCAL_BASE + '/api/local/progress' : LB_API + '/api/progress'),
+  fetch((isLocal ? LB_LOCAL_BASE + '/api/local/progress' : onlineUrl('/progress')),
     { cache: 'no-cache' })
     .then(function (r) { return r.json(); })
     .then(function (res) {
