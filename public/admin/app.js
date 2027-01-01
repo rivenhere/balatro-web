@@ -1,0 +1,534 @@
+/*
+ * app.js — admin panel page (self-hosted local server).
+ * Served at /admin/ and opened in its own tab from the About popup or the admin bridge.
+ * Auth is the regular account session (bl_session cookie): anonymous visitors are sent to the
+ * game page to sign in, non-admins see a notice, and admins get five tabs
+ * (settings / feedback / invites / accounts / scores). Only logged-in accounts can play, so the
+ * score views list account rows only — there are no guest rows. Nothing sensitive is rendered.
+ */
+(function () {
+  'use strict';
+
+  // The page lives at <base>/admin/ (or <base>/admin/index.html): strip that tail to reach the API.
+  var BASE = (function () {
+    var p = location.pathname || '/';
+    return p.replace(/\/admin(\/index\.html)?\/?$/, '').replace(/\/$/, '');
+  })();
+  var API = BASE + '/api/local/admin';
+  var SESSION_API = BASE + '/api/local/session';
+
+  var root = document.getElementById('admin-root');
+  var subEl = document.getElementById('adm-sub');
+  var backEl = document.getElementById('adm-back');
+
+  var TAB_ORDER = ['settings', 'tickets', 'invites', 'accounts', 'scores'];
+  var TAB_KEYS = {
+    settings: 'adm.tabSettings',
+    tickets: 'adm.tabTickets',
+    invites: 'adm.tabInvites',
+    accounts: 'adm.tabAccounts',
+    scores: 'adm.tabScores',
+  };
+
+  var state = { tab: 'settings', account: null };
+  var bodyEl = null;
+  var titleEl = null;
+  var statusEl = null;
+
+  // ---------- helpers ----------
+
+  function t(key, vars) { return window.BalatroUI ? BalatroUI.t(key, vars) : key; }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function fmtDate(iso) {
+    return typeof iso === 'string' && iso.length >= 16 ? iso.replace('T', ' ').slice(0, 16) : '—';
+  }
+
+  function daysUntil(iso) {
+    var ms = Date.parse(iso) - Date.now();
+    return Math.max(0, Math.ceil(ms / 86400000));
+  }
+
+  function api(method, path, body) {
+    return fetch(API + path, {
+      method: method,
+      headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      cache: 'no-store',
+      credentials: 'same-origin',
+    }).then(function (r) {
+      return r.json().catch(function () { return null; }).then(function (res) {
+        if (!r.ok || !res || res.ok !== true) {
+          var err = new Error(res && res.error ? res.error : 'HTTP ' + r.status);
+          err.status = r.status;
+          throw err;
+        }
+        return res;
+      });
+    });
+  }
+
+  function errText(err) {
+    if (err && err.status === 401) return t('adm.lead');
+    if (err && err.status === 403) return t('adm.notAdmin');
+    return t('adm.errGeneric');
+  }
+
+  function copyText(text, btn) {
+    var done = function () {
+      if (!btn) return;
+      var original = btn.getAttribute('data-label') || btn.textContent;
+      btn.setAttribute('data-label', original);
+      btn.textContent = t('adm.copied');
+      setTimeout(function () {
+        if (btn.isConnected) btn.textContent = original;
+      }, 1600);
+    };
+    var fallback = function () {
+      var active = document.activeElement;
+      var area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      try { document.execCommand('copy'); } catch (e) { }
+      area.remove();
+      if (active && active.focus) active.focus();
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function () { fallback(); done(); });
+    } else {
+      fallback();
+      done();
+    }
+  }
+
+  /** Two-step destructive button: first click arms it, second click (within 4s) fires. */
+  function armButton(btn, label) {
+    if (btn.getAttribute('data-armed') === '1') return true;
+    btn.setAttribute('data-armed', '1');
+    btn.classList.add('armed');
+    var original = btn.textContent;
+    btn.textContent = label;
+    setTimeout(function () {
+      if (btn.isConnected) {
+        btn.removeAttribute('data-armed');
+        btn.classList.remove('armed');
+        btn.textContent = original;
+      }
+    }, 4000);
+    return false;
+  }
+
+  // ---------- page chrome ----------
+
+  function setHeader() {
+    document.title = t('adm.title') + ' · Balatro';
+    if (subEl) subEl.textContent = t('adm.title') + (state.account ? ' · ' + state.account.nickname : '');
+    if (backEl) {
+      backEl.textContent = t('adm.back');
+      backEl.href = BASE + '/';
+    }
+  }
+
+  function notice(text, actionHtml) {
+    root.innerHTML =
+      '<div class="panel adm-notice">' +
+        '<h2>' + esc(t('adm.title')) + '</h2>' +
+        '<p class="muted">' + esc(text) + '</p>' +
+        (actionHtml || '') +
+      '</div>';
+  }
+
+  function renderLoadFail() {
+    notice(t('adm.disabled'));
+  }
+
+  function renderNeedLogin() {
+    notice(t('adm.lead'), '<div class="adm-actions"><a class="btn primary" href="' + esc(BASE + '/') + '">' + esc(t('adm.openProfile')) + '</a></div>');
+  }
+
+  function renderNotAdmin() {
+    notice(t('adm.notAdmin'));
+  }
+
+  function setStatus(text, ok) {
+    if (!statusEl) return;
+    if (!text) {
+      statusEl.hidden = true;
+      statusEl.textContent = '';
+      statusEl.className = 'status';
+      return;
+    }
+    statusEl.hidden = false;
+    statusEl.textContent = text;
+    statusEl.className = 'status ' + (ok ? 'ok' : 'err');
+  }
+
+  function fail(err) {
+    if (err && err.status === 401) { renderNeedLogin(); return; }
+    if (err && err.status === 403) { renderNotAdmin(); return; }
+    if (bodyEl) bodyEl.innerHTML = '<div class="empty">' + esc(errText(err)) + '</div>';
+  }
+
+  // ---------- panel shell ----------
+
+  function renderPanel() {
+    root.innerHTML =
+      '<div class="tabs" id="adm-tabs">' +
+        TAB_ORDER.map(function (k) {
+          return '<button class="tab' + (k === state.tab ? ' active' : '') + '" data-tab="' + k + '">' + esc(t(TAB_KEYS[k])) + '</button>';
+        }).join('') +
+      '</div>' +
+      '<div class="panel adm-panel">' +
+        '<h2 id="adm-title">' + esc(t(TAB_KEYS[state.tab])) + '</h2>' +
+        '<div class="status" id="adm-status" hidden></div>' +
+        '<div id="adm-body"></div>' +
+      '</div>';
+
+    var tabsEl = document.getElementById('adm-tabs');
+    bodyEl = document.getElementById('adm-body');
+    titleEl = document.getElementById('adm-title');
+    statusEl = document.getElementById('adm-status');
+
+    tabsEl.addEventListener('click', function (e) {
+      var btn = e.target.closest('.tab');
+      if (!btn) return;
+      var tab = btn.getAttribute('data-tab');
+      if (tab === state.tab) return;
+      state.tab = tab;
+      var all = tabsEl.querySelectorAll('.tab');
+      for (var i = 0; i < all.length; i++) all[i].classList.toggle('active', all[i] === btn);
+      titleEl.textContent = t(TAB_KEYS[tab]);
+      setStatus('', false);
+      loadTab();
+    });
+
+    loadTab();
+  }
+
+  function loadTab() {
+    bodyEl.innerHTML = '<div class="empty">' + esc(t('common.loading')) + '</div>';
+    if (state.tab === 'settings') loadSettings();
+    else if (state.tab === 'tickets') loadTickets();
+    else if (state.tab === 'invites') loadInvites();
+    else if (state.tab === 'accounts') loadAccounts();
+    else loadScores();
+  }
+
+  // ---------- shared builders ----------
+
+  function field(id, label, control) {
+    return '<div class="adm-field"><label for="' + id + '">' + label + '</label>' + control + '</div>';
+  }
+
+  function table(headers, rows) {
+    return '<div class="adm-table-wrap"><table class="adm-table"><thead><tr>' +
+      headers.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') +
+      '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+  }
+
+  // ---------- settings tab ----------
+
+  function loadSettings() {
+    api('GET', '/settings').then(function (res) {
+      var s = res.settings || {};
+      bodyEl.innerHTML =
+        '<div class="adm-h3">' + esc(t('adm.setGeneral')) + '</div>' +
+        '<div class="adm-form">' +
+          field('adm-reg-mode', esc(t('adm.setRegMode')),
+            '<select id="adm-reg-mode">' +
+              '<option value="open"' + (s.reg_mode === 'open' ? ' selected' : '') + '>' + esc(t('adm.setOpen')) + '</option>' +
+              '<option value="invite"' + (s.reg_mode === 'invite' ? ' selected' : '') + '>' + esc(t('adm.setInvite')) + '</option>' +
+            '</select>') +
+          field('adm-grace', esc(t('adm.setGrace')),
+            '<input id="adm-grace" type="number" min="1" max="365" value="' + esc(String(s.delete_grace_days)) + '">') +
+          '<div class="adm-field full adm-check"><label><input type="checkbox" id="adm-tk-email"' + (s.ticket_email_enabled ? ' checked' : '') + '> ' + esc(t('adm.setEmail')) + '</label></div>' +
+        '</div>' +
+        '<div class="adm-h3">' + esc(t('adm.setSmtp')) + '</div>' +
+        '<div class="adm-form">' +
+          field('adm-smtp-host', esc(t('adm.setSmtpHost')),
+            '<input id="adm-smtp-host" type="text" maxlength="200" value="' + esc(s.smtp_host || '') + '">') +
+          field('adm-smtp-port', esc(t('adm.setSmtpPort')),
+            '<input id="adm-smtp-port" type="number" min="1" max="65535" value="' + esc(String(s.smtp_port || 587)) + '">') +
+          '<div class="adm-field full adm-check"><label><input type="checkbox" id="adm-smtp-secure"' + (s.smtp_secure ? ' checked' : '') + '> ' + esc(t('adm.setSmtpSecure')) + '</label></div>' +
+          field('adm-smtp-user', esc(t('adm.setSmtpUser')),
+            '<input id="adm-smtp-user" type="text" maxlength="200" value="' + esc(s.smtp_user || '') + '">') +
+          field('adm-smtp-pass', esc(t('adm.setSmtpPass')) + (s.smtp_pass_set ? ' (' + esc(t('adm.setPassSet')) + ')' : ''),
+            '<input id="adm-smtp-pass" type="password" maxlength="300" autocomplete="new-password">') +
+          field('adm-smtp-from', esc(t('adm.setSmtpFrom')),
+            '<input id="adm-smtp-from" type="email" maxlength="200" value="' + esc(s.smtp_from || '') + '">') +
+        '</div>' +
+        '<div class="adm-actions"><button class="btn primary" id="adm-save">' + esc(t('adm.setSave')) + '</button></div>';
+
+      var saveBtn = bodyEl.querySelector('#adm-save');
+      saveBtn.addEventListener('click', function () {
+        var payload = {
+          reg_mode: bodyEl.querySelector('#adm-reg-mode').value,
+          delete_grace_days: bodyEl.querySelector('#adm-grace').value,
+          ticket_email_enabled: bodyEl.querySelector('#adm-tk-email').checked,
+          smtp_host: (bodyEl.querySelector('#adm-smtp-host').value || '').trim(),
+          smtp_port: bodyEl.querySelector('#adm-smtp-port').value,
+          smtp_secure: bodyEl.querySelector('#adm-smtp-secure').checked,
+          smtp_user: (bodyEl.querySelector('#adm-smtp-user').value || '').trim(),
+          smtp_pass: bodyEl.querySelector('#adm-smtp-pass').value,
+          smtp_from: (bodyEl.querySelector('#adm-smtp-from').value || '').trim(),
+        };
+        saveBtn.disabled = true;
+        api('PUT', '/settings', payload).then(function () {
+          loadSettings();
+          setStatus(t('adm.setSaved'), true);
+        }).catch(function (err) {
+          saveBtn.disabled = false;
+          setStatus(err && err.status === 400 ? t('adm.setInvalid') : errText(err), false);
+        });
+      });
+    }).catch(fail);
+  }
+
+  // ---------- tickets tab ----------
+
+  function ticketCard(item, pending) {
+    return '<div class="msg-card adm-ticket' + (pending ? ' adm-pending' : '') + '">' +
+      '<div class="msg-meta">' +
+        '<span><b class="adm-nick">' + esc(item.name) + '</b> · ' + esc(fmtDate(item.created_at)) + (item.email ? ' · ' + esc(item.email) : '') + '</span>' +
+        '<span class="row-actions"><button class="btn danger" data-tk-del="' + esc(item.id) + '">' + esc(t('adm.delete')) + '</button></span>' +
+      '</div>' +
+      '<div class="msg-body">' + esc(item.message) + '</div>' +
+      '<div class="adm-reply">' +
+        '<textarea rows="2" maxlength="2000" data-tk-text="' + esc(item.id) + '" placeholder="' + esc(t('adm.replyPh')) + '">' + esc(item.reply || '') + '</textarea>' +
+        '<div class="adm-reply-actions"><button class="btn" data-tk-reply="' + esc(item.id) + '">' + esc(t('adm.replySend')) + '</button></div>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function loadTickets() {
+    api('GET', '/tickets').then(function (res) {
+      var list = res.tickets || [];
+      var pending = list.filter(function (x) { return !x.reply; });
+      var replied = list.filter(function (x) { return !!x.reply; });
+      bodyEl.innerHTML =
+        '<div class="adm-h3">' + esc(t('adm.pendingTickets')) + ' (' + pending.length + ')</div>' +
+        (pending.map(function (x) { return ticketCard(x, true); }).join('') || '<div class="adm-empty">' + esc(t('adm.noTickets')) + '</div>') +
+        '<div class="adm-h3">' + esc(t('adm.repliedTickets')) + ' (' + replied.length + ')</div>' +
+        (replied.map(function (x) { return ticketCard(x, false); }).join('') || '<div class="adm-empty">' + esc(t('adm.noTickets')) + '</div>');
+
+      var replies = bodyEl.querySelectorAll('[data-tk-reply]');
+      for (var i = 0; i < replies.length; i++) {
+        replies[i].addEventListener('click', function (e) {
+          var btn = e.currentTarget;
+          var id = btn.getAttribute('data-tk-reply');
+          var text = bodyEl.querySelector('[data-tk-text="' + id + '"]').value;
+          btn.disabled = true;
+          api('POST', '/tickets/reply', { id: id, reply: text }).then(function (r) {
+            loadTickets();
+            setStatus(r.mailError ? t('adm.mailFailed') : t('adm.replyOk'), !r.mailError);
+          }).catch(function (err) {
+            btn.disabled = false;
+            setStatus(errText(err), false);
+          });
+        });
+      }
+      var dels = bodyEl.querySelectorAll('[data-tk-del]');
+      for (var j = 0; j < dels.length; j++) {
+        dels[j].addEventListener('click', function (e) {
+          var btn = e.currentTarget;
+          if (!armButton(btn, t('adm.confirmPurge'))) return;
+          btn.disabled = true;
+          api('POST', '/tickets/delete', { id: btn.getAttribute('data-tk-del') }).then(function () {
+            loadTickets();
+          }).catch(function (err) {
+            btn.disabled = false;
+            setStatus(errText(err), false);
+          });
+        });
+      }
+    }).catch(fail);
+  }
+
+  // ---------- invites tab ----------
+
+  function loadInvites() {
+    api('GET', '/invites').then(function (res) {
+      var list = res.invites || [];
+      var rows = list.map(function (inv) {
+        var used = inv.usedBy !== null && inv.usedBy !== undefined;
+        return '<tr>' +
+          '<td><span class="mono">' + esc(inv.code) + '</span></td>' +
+          '<td>' + (used ? '<span class="badge ok">' + esc(t('adm.used')) + '</span>' : '<span class="dim">' + esc(t('adm.unused')) + '</span>') + '</td>' +
+          '<td class="dim">' + esc(fmtDate(inv.createdAt)) + '</td>' +
+          '<td class="actions"><button class="btn" data-copy="' + esc(inv.code) + '">' + esc(t('pf.copy')) + '</button></td>' +
+        '</tr>';
+      }).join('');
+      bodyEl.innerHTML =
+        '<div class="adm-toolbar"><button class="btn primary" id="adm-issue">' + esc(t('adm.issue')) + '</button></div>' +
+        (list.length
+          ? table([t('adm.colCode'), t('adm.colStatus'), t('adm.colCreated'), t('adm.colActions')], rows)
+          : '<div class="empty">' + esc(t('adm.noInvites')) + '</div>');
+
+      var issueBtn = bodyEl.querySelector('#adm-issue');
+      issueBtn.addEventListener('click', function () {
+        issueBtn.disabled = true;
+        api('POST', '/invites').then(function () {
+          loadInvites();
+        }).catch(function (err) {
+          issueBtn.disabled = false;
+          setStatus(errText(err), false);
+        });
+      });
+      var copies = bodyEl.querySelectorAll('[data-copy]');
+      for (var i = 0; i < copies.length; i++) {
+        copies[i].addEventListener('click', function (e) {
+          copyText(e.currentTarget.getAttribute('data-copy'), e.currentTarget);
+        });
+      }
+    }).catch(fail);
+  }
+
+  // ---------- accounts tab ----------
+
+  function loadAccounts() {
+    api('GET', '/accounts').then(function (res) {
+      var list = res.accounts || [];
+      var rows = list.map(function (acc) {
+        var pending = acc.purgeAt !== null && acc.purgeAt !== undefined;
+        return '<tr>' +
+          '<td><span class="adm-nick">' + esc(acc.nickname) + '</span>' +
+            (acc.isAdmin ? ' <span class="badge admin">' + esc(t('adm.adminTag')) + '</span>' : '') + '</td>' +
+          '<td><span class="mono">' + esc(acc.uid) + '</span></td>' +
+          '<td class="dim">' + esc(acc.email || '—') + '</td>' +
+          '<td>' + (pending ? '<span class="badge">' + esc(t('adm.pendingDelete').replace('{d}', String(daysUntil(acc.purgeAt)))) + '</span>' : '<span class="dim">—</span>') + '</td>' +
+          '<td class="dim">' + esc(fmtDate(acc.createdAt)) + '</td>' +
+          '<td class="actions">' +
+            (pending ? '<button class="btn" data-cancel="' + esc(acc.uid) + '">' + esc(t('adm.cancelDelete')) + '</button>' : '') +
+            '<button class="btn danger" data-purge="' + esc(acc.uid) + '">' + esc(t('adm.purge')) + '</button>' +
+          '</td>' +
+        '</tr>';
+      }).join('');
+      bodyEl.innerHTML = list.length
+        ? table([t('adm.colAccount'), t('adm.colUid'), t('adm.colEmail'), t('adm.colStatus'), t('adm.colCreated'), t('adm.colActions')], rows)
+        : '<div class="empty">' + esc(t('adm.noAccounts')) + '</div>';
+
+      var cancels = bodyEl.querySelectorAll('[data-cancel]');
+      for (var i = 0; i < cancels.length; i++) {
+        cancels[i].addEventListener('click', function (e) {
+          var btn = e.currentTarget;
+          btn.disabled = true;
+          api('POST', '/accounts/cancel-delete', { uid: btn.getAttribute('data-cancel') }).then(function () {
+            loadAccounts();
+          }).catch(function (err) {
+            btn.disabled = false;
+            setStatus(errText(err), false);
+          });
+        });
+      }
+      var purges = bodyEl.querySelectorAll('[data-purge]');
+      for (var j = 0; j < purges.length; j++) {
+        purges[j].addEventListener('click', function (e) {
+          var btn = e.currentTarget;
+          if (!armButton(btn, t('adm.confirmPurge'))) return;
+          btn.disabled = true;
+          api('POST', '/accounts/purge', { uid: btn.getAttribute('data-purge') }).then(function () {
+            loadAccounts();
+          }).catch(function (err) {
+            btn.disabled = false;
+            setStatus(errText(err), false);
+          });
+        });
+      }
+    }).catch(fail);
+  }
+
+  // ---------- scores tab ----------
+
+  function loadScores() {
+    api('GET', '/scores').then(function (res) {
+      var runs = res.runs || [];
+      var progress = res.progress || [];
+
+      var runRows = runs.map(function (r) {
+        return '<tr>' +
+          '<td><span class="adm-nick">' + esc(r.nickname || r.uid.slice(0, 8)) + '</span></td>' +
+          '<td class="score">' + esc(String(r.score)) + '</td>' +
+          '<td>' + esc(String(r.ante)) + '</td>' +
+          '<td>P' + esc(String(r.slot)) + (r.profileName && r.profileName !== 'P' + r.slot ? ' <span class="dim">' + esc(r.profileName) + '</span>' : '') + '</td>' +
+          '<td class="dim">' + esc(fmtDate(r.updatedAt)) + '</td>' +
+          '<td class="actions"><button class="btn danger" data-del-runs="' + esc(r.uid) + '" data-slot="' + esc(String(r.slot)) + '">' + esc(t('adm.delete')) + '</button></td>' +
+        '</tr>';
+      }).join('');
+
+      var progressRows = progress.map(function (r) {
+        return '<tr>' +
+          '<td><span class="adm-nick">' + esc(r.nickname || r.uid.slice(0, 8)) + '</span></td>' +
+          '<td>P' + esc(String(r.slot)) + '</td>' +
+          '<td class="dim">' + esc(fmtDate(r.updatedAt)) + '</td>' +
+          '<td class="actions"><button class="btn danger" data-del-progress="' + esc(r.uid) + '" data-slot="' + esc(String(r.slot)) + '">' + esc(t('adm.delete')) + '</button></td>' +
+        '</tr>';
+      }).join('');
+
+      bodyEl.innerHTML =
+        '<div class="adm-h3">' + esc(t('adm.sectionRuns')) + '</div>' +
+        (runs.length
+          ? table([t('adm.colPlayer'), t('adm.colScore'), t('adm.colAnte'), t('adm.colSlot'), t('adm.colTime'), t('adm.colActions')], runRows)
+          : '<div class="adm-empty">' + esc(t('adm.noScores')) + '</div>') +
+        '<div class="adm-h3">' + esc(t('adm.sectionProgress')) + '</div>' +
+        (progress.length
+          ? table([t('adm.colPlayer'), t('adm.colSlot'), t('adm.colTime'), t('adm.colActions')], progressRows)
+          : '<div class="adm-empty">' + esc(t('adm.noScores')) + '</div>');
+
+      function bindDelete(selector, attr, kind) {
+        var btns = bodyEl.querySelectorAll(selector);
+        for (var i = 0; i < btns.length; i++) {
+          btns[i].addEventListener('click', function (e) {
+            var btn = e.currentTarget;
+            if (!armButton(btn, t('adm.confirmPurge'))) return;
+            btn.disabled = true;
+            api('POST', '/scores/delete', {
+              kind: kind,
+              uid: btn.getAttribute(attr),
+              slot: Number(btn.getAttribute('data-slot')),
+            }).then(function () {
+              loadScores();
+            }).catch(function (err) {
+              btn.disabled = false;
+              setStatus(errText(err), false);
+            });
+          });
+        }
+      }
+      bindDelete('[data-del-runs]', 'data-del-runs', 'runs');
+      bindDelete('[data-del-progress]', 'data-del-progress', 'progress');
+    }).catch(fail);
+  }
+
+  // ---------- boot ----------
+
+  function boot() {
+    setHeader();
+    root.innerHTML = '<div class="panel"><div class="empty">' + esc(t('common.loading')) + '</div></div>';
+    fetch(SESSION_API, { cache: 'no-store', credentials: 'same-origin' })
+      .then(function (r) {
+        return r.json().catch(function () { return null; }).then(function (res) {
+          return { ok: r.ok, res: res };
+        });
+      })
+      .then(function (x) {
+        var acc = x.ok && x.res && x.res.ok === true ? x.res.account : null;
+        state.account = acc;
+        setHeader();
+        if (acc && acc.is_admin) renderPanel();
+        else if (acc) renderNotAdmin();
+        else renderNeedLogin();
+      })
+      .catch(renderLoadFail);
+  }
+
+  boot();
+})();

@@ -204,6 +204,11 @@ export function createExpressApp({ controllers, adminControllers = null, webDir,
   app.use('/api/local', createApiRouter({ controllers, adminControllers: adminControllers ?? disabledAdminControllers(), logger, bodyLimit }));
 
   const site = express.Router();
+  // Directory pages live in folders (e.g. /admin/); redirect the bare path so the trailing slash is kept.
+  site.get('/admin', (req, res, next) => {
+    if (req.path !== '/admin') return next();
+    return res.redirect(301, `${req.path}/`);
+  });
   site.use(express.static(webDir, {
     index: 'index.html',
     redirect: false,

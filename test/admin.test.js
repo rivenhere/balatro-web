@@ -11,11 +11,9 @@ import { adminDeleteScore } from '../src/application/use-cases/admin-delete-scor
 import {
   InMemoryIdentity,
   InMemoryInviteRepository,
-  InMemoryProgressRepository,
   InMemoryUserProgressRepository,
   InMemoryUserRepository,
   InMemoryUserRunRepository,
-  InMemoryRunRepository,
 } from './helpers/fakes.js';
 
 const NOW = '2026-12-30T10:00:00Z';
@@ -43,36 +41,31 @@ describe('admin use cases (in-memory fakes)', () => {
     assert.equal(listed[0].usedBy, null);
   });
 
-  test('adminDeleteScore removes account rows by (uid, slot) and guest rows by name', async () => {
-    const runs = new InMemoryRunRepository();
+  test('adminDeleteScore removes account rows by (uid, slot); mismatched targets are rejected', async () => {
     const userRuns = new InMemoryUserRunRepository();
-    const progress = new InMemoryProgressRepository();
     const userProgress = new InMemoryUserProgressRepository();
 
-    runs.saveBest({ name: 'GuestPlayer', cid: 'c1', score: 100, ante: 1, dollars: 0, rounds: 1, deck: 'D', win: 0, date: '', slot: 1, profileName: '', updatedAt: NOW });
     userRuns.saveBest({ uid: 'uid-1', slot: 2, score: 500, ante: 3, dollars: 10, rounds: 5, deck: 'D', win: 1, date: '', profileName: 'P2', updatedAt: NOW });
-    progress.upsert({ name: 'GuestPlayer', cid: 'c1', payload: '{}', updatedAt: NOW });
     userProgress.put({ uid: 'uid-1', slot: 2, payload: '{}', updatedAt: NOW });
 
-    await adminDeleteScore({ input: { kind: 'runs', source: 'account', uid: 'uid-1', slot: 2 }, runs, progress, userRuns, userProgress });
-    await adminDeleteScore({ input: { kind: 'progress', source: 'guest', name: 'GuestPlayer' }, runs, progress, userRuns, userProgress });
-
+    await adminDeleteScore({ input: { kind: 'runs', uid: 'uid-1', slot: 2 }, userRuns, userProgress });
     assert.equal(userRuns.listAll().length, 0);
-    assert.equal(progress.listAll().length, 0);
-    assert.equal(runs.listAll().length, 1); // guest run untouched
-    assert.equal(userProgress.listAll().length, 1); // account snapshot untouched
+    assert.equal(userProgress.listAll().length, 1); // other board untouched
 
-    // guest run removal by name
-    await adminDeleteScore({ input: { kind: 'runs', source: 'guest', name: 'GuestPlayer' }, runs, progress, userRuns, userProgress });
-    assert.equal(runs.listAll().length, 0);
+    await adminDeleteScore({ input: { kind: 'progress', uid: 'uid-1', slot: 2 }, userRuns, userProgress });
+    assert.equal(userProgress.listAll().length, 0);
 
     // invalid targets are rejected
     await assert.rejects(
-      () => adminDeleteScore({ input: { kind: 'bogus', source: 'guest', name: 'x' }, runs, progress, userRuns, userProgress }),
+      () => adminDeleteScore({ input: { kind: 'bogus', uid: 'uid-1', slot: 2 }, userRuns, userProgress }),
       /invalid/,
     );
     await assert.rejects(
-      () => adminDeleteScore({ input: { kind: 'runs', source: 'account', uid: '' }, runs, progress, userRuns, userProgress }),
+      () => adminDeleteScore({ input: { kind: 'runs', uid: '', slot: 2 }, userRuns, userProgress }),
+      /invalid/,
+    );
+    await assert.rejects(
+      () => adminDeleteScore({ input: { kind: 'runs', uid: 'uid-1', slot: '2' }, userRuns, userProgress }),
       /invalid/,
     );
   });
@@ -213,10 +206,13 @@ describe('admin API (first account bootstraps as admin)', () => {
     assert.deepEqual(session.json, { ok: true, account: null });
   });
 
-  test('scores: submit, list both boards, delete a guest run', async () => {
+  test('scores: account submissions are listed and deletable; guest rows no longer exist', async () => {
+    const me = await call('GET', '/api/local/session', { headers: { Cookie: playerCookie } });
+    const uid = me.json.account.uid;
     const submit = await call('POST', '/api/local/leaderboard', {
+      headers: { Cookie: playerCookie },
       json: {
-        name: 'CheekyGuest999', score: 900, ante: 2, dollars: 5, rounds: 4,
+        name: 'Alice', score: 900, ante: 2, dollars: 5, rounds: 4,
         deck: 'BlueDeck', win: false, date: '2026-12-30T11:00:00Z', slot: 1,
         profile_name: 'P1', all_unlocked: false, cid: 'bal-0042',
       },
@@ -225,14 +221,18 @@ describe('admin API (first account bootstraps as admin)', () => {
 
     const scores = await call('GET', '/api/local/admin/scores', { headers: { Cookie: adminCookie } });
     assert.equal(scores.status, 200);
-    assert.equal(scores.json.runs.guests.some((r) => r.name === 'CheekyGuest999'), true);
+    assert.equal(Array.isArray(scores.json.runs), true);
+    assert.equal(Array.isArray(scores.json.progress), true);
+    assert.equal(scores.json.runs.some((r) => r.uid === uid && r.score === 900), true);
 
     const del = await call('POST', '/api/local/admin/scores/delete', {
-      headers: { Cookie: adminCookie }, json: { kind: 'runs', source: 'guest', name: 'CheekyGuest999' },
+      headers: { Cookie: adminCookie }, json: { kind: 'runs', uid, slot: 1 },
     });
     assert.equal(del.status, 200);
-    const after = await call('GET', '/api/local/leaderboard');
-    assert.equal(after.json.top.some((p) => p.name === 'CheekyGuest999'), false);
+    const after = await call('GET', '/api/local/admin/scores', { headers: { Cookie: adminCookie } });
+    assert.equal(after.json.runs.some((r) => r.uid === uid), false);
+    const board = await call('GET', '/api/local/leaderboard');
+    assert.equal(board.json.top.some((p) => p.name === 'Alice'), false);
   });
 
   test('purging the admin frees the bootstrap slot: the next registration becomes admin', async () => {

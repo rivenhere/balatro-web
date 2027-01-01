@@ -79,8 +79,8 @@ log in on another device. Recovery codes belong to the online leaderboard
 (`balatro.025060.xyz` / operator side) for encrypting browser private keys, not to local accounts.
 
 There is no admin token: the **first registered account automatically becomes the admin** and gets
-the admin panel entry in the About popup, which opens the standalone `/admin.html` page in a new
-tab. In `invite` mode that first registration is exempt from
+the admin panel entry in the About popup, which opens the full-page admin panel at `/admin/` in a
+new tab. In `invite` mode that first registration is exempt from
 the invite requirement. If the admin account is deleted, the next registration becomes the admin.
 
 The admin panel's **Settings** tab edits the database directly (effective immediately): registration

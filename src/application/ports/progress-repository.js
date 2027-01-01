@@ -9,14 +9,4 @@ export class ProgressRepository {
   listPayloads() {
     throw new Error('ProgressRepository.listPayloads is not implemented');
   }
-
-  /** Every stored snapshot for the admin panel (guest rows, keyed by name). */
-  listAll() {
-    throw new Error('ProgressRepository.listAll is not implemented');
-  }
-
-  /** Delete one guest snapshot (admin score management). */
-  remove(_name) {
-    throw new Error('ProgressRepository.remove is not implemented');
-  }
 }

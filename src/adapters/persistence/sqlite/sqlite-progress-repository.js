@@ -12,8 +12,6 @@ export class SqliteProgressRepository extends ProgressRepository {
         + 'updated_at=excluded.updated_at',
       ),
       list: db.prepare('SELECT payload FROM progress'),
-      all: db.prepare('SELECT name, cid, payload, updated_at FROM progress ORDER BY updated_at DESC'),
-      remove: db.prepare('DELETE FROM progress WHERE name = ?'),
     };
   }
 
@@ -25,18 +23,5 @@ export class SqliteProgressRepository extends ProgressRepository {
 
   listPayloads() {
     return this.statements.list.all().map((row) => row.payload);
-  }
-
-  listAll() {
-    return this.statements.all.all().map((row) => ({
-      name: row.name,
-      cid: row.cid,
-      payload: row.payload,
-      updatedAt: row.updated_at,
-    }));
-  }
-
-  remove(name) {
-    this.statements.remove.run(name);
   }
 }

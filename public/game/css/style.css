@@ -1048,38 +1048,6 @@ html, body {
 /* Action row buttons share the full panel width evenly (matches the full-width popup buttons) */
 .pf-actions .pf-btn { flex: 1 1 0; min-width: 0; white-space: nowrap; padding-left: 6px; padding-right: 6px; }
 
-/* ---------- admin panel (standalone /admin.html page, opened from About) ---------- */
-.adm-err { color: #ff8a80; font-size: 13px; margin: 0 0 8px; }
-#adm-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
-.adm-group { color: #ffd23f; font-size: 14px; margin: 14px 0 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.15); padding-bottom: 4px; }
-.adm-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 6px;
-  border-radius: 5px;
-  background: rgba(0, 0, 0, 0.28);
-  margin: 4px 0;
-}
-.adm-row .adm-nick { color: #fff; font-size: 14px; flex: none; }
-.adm-row .adm-code { color: #00e0c0; font-family: 'm6x11plus', monospace; font-size: 14px; flex: none; }
-.adm-row .adm-meta { color: rgba(255, 255, 255, 0.55); font-size: 12px; flex: 1 1 auto; word-break: break-all; }
-.adm-mini {
-  flex: none;
-  font-family: inherit;
-  font-size: 12px;
-  color: #fff;
-  background: rgba(0, 0, 0, 0.42);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 4px;
-  padding: 3px 8px;
-  cursor: pointer;
-}
-.adm-mini:hover { background: rgba(0, 0, 0, 0.6); }
-.adm-mini:disabled { opacity: 0.5; cursor: default; }
-.adm-mini.adm-danger { border-color: rgba(255, 95, 85, 0.65); color: #ff9a90; }
-.adm-mini.adm-armed { background: #fe5f55; color: #fff; border-color: #fe5f55; }
-
 /* ---------- tickets / inbox + database settings ---------- */
 #tickets-backdrop {
   position: fixed;
@@ -1123,22 +1091,16 @@ html, body {
 }
 .tk-row { margin-bottom: 8px; }
 .tk-list { max-height: 52vh; overflow-y: auto; margin-bottom: 8px; }
-.tk-item, .adm-ticket {
+.tk-item {
   background: rgba(0, 0, 0, 0.32);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 6px;
   padding: 8px;
   margin: 6px 0;
 }
-.tk-unread, .adm-ticket-pending { border-color: rgba(254, 95, 85, 0.65); }
-.tk-meta, .adm-meta { color: rgba(255, 255, 255, 0.55); font-size: 12px; margin-bottom: 4px; }
+.tk-unread { border-color: rgba(254, 95, 85, 0.65); }
+.tk-meta { color: rgba(255, 255, 255, 0.55); font-size: 12px; margin-bottom: 4px; }
 .tk-msg { color: #fff; font-size: 14px; white-space: pre-wrap; word-break: break-word; }
 .tk-reply { color: #ffd23f; font-size: 13px; white-space: pre-wrap; word-break: break-word; margin-top: 8px; }
 .tk-reply-label { color: #ffd23f; font-weight: bold; margin-right: 4px; }
 .tk-pending { color: #ff9a90; font-size: 12px; margin-top: 8px; }
-.adm-ok { color: #7ee0a0; }
-.adm-field { display: flex; flex-direction: column; gap: 3px; margin: 6px 0; font-size: 13px; color: rgba(255, 255, 255, 0.8); }
-.adm-field label { display: flex; align-items: center; gap: 6px; }
-.adm-field .pf-input { width: 100%; box-sizing: border-box; }
-.adm-reply { margin-top: 8px; }
-.adm-reply .pf-btns { margin: 0; }

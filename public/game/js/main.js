@@ -33,7 +33,7 @@ window.__balTicketForm = openTicketForm;
 registerBridgeCommand('leaderboard', openLeaderboard);
 registerBridgeCommand('about', openAbout);
 registerBridgeCommand('profile', openProfile);
-registerBridgeCommand('admin', function () { window.open(LB_LOCAL_BASE + '/admin.html', '_blank'); });
+registerBridgeCommand('admin', function () { window.open(LB_LOCAL_BASE + '/admin/', '_blank'); });
 registerBridgeCommand('tickets', openTickets);
 registerBridgeCommand('feedback', openTicketForm);
 registerBridgeCommand('lb-sync', syncStats);

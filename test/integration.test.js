@@ -450,6 +450,15 @@ describe('static site', () => {
     const font = await call('GET', '/shared/fonts/balatro-cjk.ttf');
     assert.equal(font.status, 200);
     assert.equal(font.headers.get('content-type'), 'font/ttf');
+
+    const admin = await call('GET', '/admin/');
+    assert.equal(admin.status, 200);
+    assert.equal(admin.headers.get('content-type'), 'text/html; charset=utf-8');
+    const adminApp = await call('GET', '/admin/app.js');
+    assert.equal(adminApp.status, 200);
+    assert.equal(adminApp.headers.get('content-type'), 'text/javascript; charset=utf-8');
+    const adminNoSlash = await call('GET', '/admin');
+    assert.equal(adminNoSlash.status, 200);
   });
 
   test('HEAD returns headers without a body', async () => {

@@ -47,13 +47,6 @@ export class InMemoryRunRepository extends RunRepository {
     return this.runs.size;
   }
 
-  listAll() {
-    return [...this.runs.values()].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
-  }
-
-  remove(name) {
-    this.runs.delete(name);
-  }
 }
 
 export class InMemoryProgressRepository extends ProgressRepository {
@@ -70,13 +63,6 @@ export class InMemoryProgressRepository extends ProgressRepository {
     return [...this.records.values()].map((record) => record.payload);
   }
 
-  listAll() {
-    return [...this.records.values()].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
-  }
-
-  remove(name) {
-    this.records.delete(name);
-  }
 }
 
 export class InMemorySaveRepository extends SaveRepository {

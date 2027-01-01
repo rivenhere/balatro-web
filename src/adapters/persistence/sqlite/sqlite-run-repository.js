@@ -22,11 +22,6 @@ export class SqliteRunRepository extends RunRepository {
         + 'FROM runs ORDER BY score DESC, updated_at ASC LIMIT ?',
       ),
       total: db.prepare('SELECT COUNT(*) AS n FROM runs'),
-      all: db.prepare(
-        'SELECT name, cid, score, ante, dollars, rounds, deck, win, date, slot, profile_name, updated_at '
-        + 'FROM runs ORDER BY updated_at DESC',
-      ),
-      remove: db.prepare('DELETE FROM runs WHERE name = ?'),
     };
   }
 
@@ -73,26 +68,5 @@ export class SqliteRunRepository extends RunRepository {
 
   count() {
     return Number(this.statements.total.get().n);
-  }
-
-  listAll() {
-    return this.statements.all.all().map((row) => ({
-      name: row.name,
-      cid: row.cid,
-      score: row.score,
-      ante: row.ante,
-      dollars: row.dollars,
-      rounds: row.rounds,
-      deck: row.deck,
-      win: Number(row.win) === 1 ? 1 : 0,
-      date: row.date,
-      slot: row.slot,
-      profileName: row.profile_name,
-      updatedAt: row.updated_at,
-    }));
-  }
-
-  remove(name) {
-    this.statements.remove.run(name);
   }
 }

@@ -3,12 +3,12 @@
    blue #009dfd buttons, red #FE5F55 accent, orange #fda200 primary. */
 @font-face {
   font-family: 'm6x11plus';
-  src: url('/shared/fonts/m6x11plus.ttf') format('truetype');
+  src: url('../shared/fonts/m6x11plus.ttf') format('truetype');
   font-display: swap;
 }
 @font-face {
   font-family: 'balatro-cjk';
-  src: url('/shared/fonts/balatro-cjk.ttf') format('truetype');
+  src: url('../shared/fonts/balatro-cjk.ttf') format('truetype');
   font-display: swap;
 }
 

@@ -1,7 +1,7 @@
 /*
  * about.js — About popup (Discord icon slot). "Save management" opens the save-backup popup;
  * "Feedback" and "Inbox" open the local ticket popups; the admin button opens the standalone
- * /admin.html page in a new tab and appears only when the current session belongs to an admin
+ * /admin/ page in a new tab and appears only when the current session belongs to an admin
  * account (the first registered account).
  */
 import { t, esc, uiRoot } from './core.js';
@@ -48,7 +48,7 @@ function ensureAboutUI() {
   });
   document.getElementById('about-admin').addEventListener('click', function () {
     hideAbout();
-    window.open(LB_LOCAL_BASE + '/admin.html', '_blank');
+    window.open(LB_LOCAL_BASE + '/admin/', '_blank');
   });
 }
 
