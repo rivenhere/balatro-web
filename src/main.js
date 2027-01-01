@@ -149,7 +149,7 @@ export function createApplication({ argv = process.argv.slice(2), config: config
       adminDeleteTicket: (args) => adminDeleteTicket({ ...args, tickets }),
       listMyTickets: (args) => listMyTickets({ ...args, tickets }),
       countUnreadTickets: (args) => countUnreadTickets({ ...args, tickets }),
-      submitTicket: (args) => submitTicket({ ...args, tickets, settings, identity }),
+      submitTicket: (args) => submitTicket({ ...args, tickets, settings, identity, users }),
       markTicketRead: (args) => markTicketRead({ ...args, tickets }),
     };
 

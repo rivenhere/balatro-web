@@ -646,7 +646,7 @@ html, body {
 
 #about-backdrop .lb-prow { margin: 7px 0; }
 
-#about-fb, #about-site, #about-save, #about-tickets, #about-admin {
+#about-fb, #about-site, #about-save {
   width: 100%;
   margin-top: 14px;
   border: none;
@@ -661,8 +661,8 @@ html, body {
   box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3);
 }
 
-#about-fb:hover, #about-site:hover, #about-save:hover, #about-tickets:hover, #about-admin:hover { background: #23adff; }
-#about-fb:active, #about-site:active, #about-save:active, #about-tickets:active, #about-admin:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
+#about-fb:hover, #about-site:hover, #about-save:hover { background: #23adff; }
+#about-fb:active, #about-site:active, #about-save:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
 
 #about-back {
   width: 100%;
@@ -1045,6 +1045,7 @@ html, body {
 .pf-mono { font-family: 'm6x11plus', monospace; }
 .pf-note { color: rgba(255, 255, 255, 0.55); font-size: 12px; margin: 8px 0 2px; }
 .pf-actions { display: flex; gap: 8px; margin-top: 14px; }
+.pf-admin-open { display: block; width: 100%; margin-top: 12px; box-sizing: border-box; }
 /* Action row buttons share the full panel width evenly (matches the full-width popup buttons) */
 .pf-actions .pf-btn { flex: 1 1 0; min-width: 0; white-space: nowrap; padding-left: 6px; padding-right: 6px; }
 
@@ -1062,6 +1063,8 @@ html, body {
 #tickets-backdrop.show { display: flex; }
 #tickets-backdrop .tk-panel { width: min(520px, 94vw); max-height: 86vh; overflow-y: auto; }
 .tk-err { color: #ff8a80; font-size: 13px; margin: 0 0 8px; }
+.tk-ok { color: #7ee0a0; font-size: 13px; margin: 0 0 8px; }
+.tk-ok[hidden], .tk-err[hidden] { display: none; }
 .tk-badge, .tk-tk-badge {
   display: inline-block;
   margin-left: 6px;

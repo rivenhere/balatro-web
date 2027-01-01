@@ -231,7 +231,10 @@
 
   function table(headers, rows) {
     return '<div class="adm-table-wrap"><table class="adm-table"><thead><tr>' +
-      headers.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') +
+      headers.map(function (h, i) {
+        // The last column holds row actions: keep its header right-aligned with the buttons.
+        return '<th' + (i === headers.length - 1 ? ' class="actions"' : '') + '>' + esc(h) + '</th>';
+      }).join('') +
       '</tr></thead><tbody>' + rows + '</tbody></table></div>';
   }
 
@@ -298,7 +301,7 @@
   function ticketCard(item, pending) {
     return '<div class="msg-card adm-ticket' + (pending ? ' adm-pending' : '') + '">' +
       '<div class="msg-meta">' +
-        '<span><b class="adm-nick">' + esc(item.name) + '</b> · ' + esc(fmtDate(item.created_at)) + (item.email ? ' · ' + esc(item.email) : '') + '</span>' +
+        '<span><b class="adm-nick">' + esc(item.name) + '</b>' + (item.uid ? ' <span class="mono dim">' + esc(item.uid) + '</span>' : '') + ' · ' + esc(fmtDate(item.created_at)) + (item.email ? ' · ' + esc(item.email) : '') + '</span>' +
         '<span class="row-actions"><button class="btn danger" data-tk-del="' + esc(item.id) + '">' + esc(t('adm.delete')) + '</button></span>' +
       '</div>' +
       '<div class="msg-body">' + esc(item.message) + '</div>' +

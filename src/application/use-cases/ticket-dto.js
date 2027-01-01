@@ -2,6 +2,7 @@
 export function ticketDto(ticket) {
   return {
     id: ticket.id,
+    uid: ticket.uid ?? null,
     name: ticket.name,
     email: ticket.email,
     message: ticket.message,

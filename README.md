@@ -79,14 +79,15 @@ log in on another device. Recovery codes belong to the online leaderboard
 (`balatro.025060.xyz` / operator side) for encrypting browser private keys, not to local accounts.
 
 There is no admin token: the **first registered account automatically becomes the admin** and gets
-the admin panel entry in the About popup, which opens the full-page admin panel at `/admin/` in a
-new tab. In `invite` mode that first registration is exempt from
+an admin panel button in the personal center, which opens the full-page admin panel at `/admin/` in
+a new tab. In `invite` mode that first registration is exempt from
 the invite requirement. If the admin account is deleted, the next registration becomes the admin.
 
 The admin panel's **Settings** tab edits the database directly (effective immediately): registration
 mode (`open` / `invite`), deletion grace period, whether feedback forms collect an email address,
 and optional SMTP settings for email notifications on ticket replies. Player feedback and replies
-live in the `tickets` table; unread replies show a red dot in the About popup.
+live in the `tickets` table; players leave a message for the server admin and read replies in the
+About popup's **Feedback** panel, and unread replies show a red dot on the Feedback button.
 
 ## Getting game.love and the build script
 

@@ -1,8 +1,8 @@
 /*
- * tickets.js — in-site feedback + inbox popup, backed by the local server's SQLite `tickets` table.
- * Players submit feedback here (no external service), and read admin replies in the inbox; unread
- * replies drive a red dot on the About entry. Email collection is controlled by the database setting
- * `ticket_email_enabled` (admin panel).
+ * tickets.js — feedback panel: message the admin of this server and read the replies in one place.
+ * Backed by the local server's SQLite `tickets` table: the logged-in account (uid) owns each
+ * ticket, the admin replies from /admin/, and unread replies drive a red dot on the About entry.
+ * Email collection is controlled by the database setting `ticket_email_enabled`.
  */
 import { t, esc, uiRoot, record } from './core.js';
 import { LB_LOCAL_BASE, deviceCid } from './player.js';
@@ -85,44 +85,74 @@ export function refreshTicketBadge() {
   }).catch(function () { return 0; });
 }
 
-/** Feedback form (replaces the old external /api/feedback popup). */
-export function openTicketForm() {
-  var status = { ticket_email_enabled: false };
+function itemHtml(item) {
+  var when = fmtDate(item.created_at);
+  return '<div class="tk-item' + (item.unread ? ' tk-unread' : '') + '" data-id="' + esc(item.id) + '">' +
+    '<div class="tk-meta">' + esc(item.name) + (when ? ' · ' + esc(when) : '') + '</div>' +
+    '<div class="tk-msg">' + esc(item.message) + '</div>' +
+    (item.reply
+      ? '<div class="tk-reply"><span class="tk-reply-label">' + esc(t('tk.reply')) + '</span>' + esc(item.reply) + '</div>'
+      : '<div class="tk-pending">' + esc(t('tk.pending')) + '</div>') +
+  '</div>';
+}
+
+/** Unified feedback panel: own messages + admin replies above the form for a new message. */
+export function openFeedback(notice) {
+  frame('<div class="pf-lead">' + esc(t('common.loading')) + '</div>');
+  Promise.all([
+    jsonRequest('GET', '/tickets' + cidQuery()).catch(function () { return { tickets: [] }; }),
+    jsonRequest('GET', '/status' + cidQuery()).catch(function () { return {}; }),
+  ]).then(function (res) {
+    var list = (res[0] && res[0].tickets) || [];
+    var status = res[1] || {};
+    renderFeedback(list, status, notice);
+    // Replies are on screen now: mark them read and clear the red dot.
+    var unread = list.filter(function (item) { return item.unread; });
+    if (unread.length) {
+      Promise.all(unread.map(function (item) {
+        return jsonRequest('POST', '/tickets/read', { id: item.id, cid: deviceCid() }).catch(function () { });
+      })).then(refreshTicketBadge);
+    }
+  });
+}
+
+function renderFeedback(list, status, notice) {
+  var items = list.map(itemHtml).join('');
   var panel = frame(
-    '<div class="lb-ptitle">' + esc(t('tk.fbTitle')) + '</div>' +
+    '<div class="lb-ptitle">' + esc(t('tk.title')) + '</div>' +
     '<div class="pf-lead">' + esc(t('tk.lead')) + '</div>' +
+    (items ? '<div class="tk-list">' + items + '</div>' : '') +
+    '<div class="tk-ok"' + (notice ? '' : ' hidden') + '>' + esc(notice || '') + '</div>' +
     '<div class="tk-err" hidden></div>' +
     '<form id="tk-form">' +
-      '<textarea class="tk-textarea" id="tk-msg" maxlength="1000" rows="5" placeholder="' + esc(t('tk.placeholder')) + '"></textarea>' +
-      '<div class="tk-row" id="tk-name-row"><input class="pf-input" id="tk-name" type="text" maxlength="20" placeholder="' + esc(t('tk.namePh')) + '"></div>' +
-      '<div class="tk-row" id="tk-email-row" hidden><input class="pf-input" id="tk-email" type="email" maxlength="200" placeholder="' + esc(t('tk.emailPh')) + '"></div>' +
-      '<div class="pf-btns"><button class="pf-btn pf-primary" type="submit">' + esc(t('tk.send')) + '</button>' +
-      '<button class="pf-btn" id="tk-back" type="button">' + esc(t('common.back')) + '</button></div>' +
+      '<textarea class="tk-textarea" id="tk-msg" maxlength="1000" rows="4" placeholder="' + esc(t('tk.placeholder')) + '"></textarea>' +
+      (status.ticket_email_enabled
+        ? '<div class="tk-row" id="tk-email-row"><input class="pf-input" id="tk-email" type="email" maxlength="200" placeholder="' + esc(t('tk.emailPh')) + '"></div>'
+        : '') +
+      '<div class="pf-btns">' +
+        '<button class="pf-btn pf-primary" type="submit">' + esc(t('tk.send')) + '</button>' +
+        '<button class="pf-btn" id="tk-back" type="button">' + esc(t('common.back')) + '</button>' +
+      '</div>' +
     '</form>'
   );
 
   panel.querySelector('#tk-back').addEventListener('click', hideTickets);
-  jsonRequest('GET', '/status' + cidQuery()).then(function (res) {
-    status = res;
-    panel.querySelector('#tk-email-row').hidden = !status.ticket_email_enabled;
-  }).catch(function () { });
-
   panel.querySelector('#tk-form').addEventListener('submit', function (e) {
     e.preventDefault();
     var errEl = panel.querySelector('.tk-err');
+    var okEl = panel.querySelector('.tk-ok');
     if (errEl) errEl.hidden = true;
+    if (okEl) okEl.hidden = true;
     var msg = (panel.querySelector('#tk-msg').value || '').trim();
     if (!msg) {
       showErr(panel, t('tk.errEmpty'));
       panel.querySelector('#tk-msg').focus();
       return;
     }
-    var payload = { message: msg, cid: deviceCid() };
-    var name = (panel.querySelector('#tk-name').value || '').trim();
-    if (name) payload.name = name;
-    var emailRow = panel.querySelector('#tk-email-row');
-    if (!emailRow.hidden) {
-      var email = (panel.querySelector('#tk-email').value || '').trim();
+    var payload = { message: msg };
+    var emailEl = panel.querySelector('#tk-email');
+    if (emailEl) {
+      var email = (emailEl.value || '').trim();
       if (email) {
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
           showErr(panel, t('tk.errEmail'));
@@ -134,63 +164,10 @@ export function openTicketForm() {
     var submit = panel.querySelector('#tk-form button[type=submit]');
     submit.disabled = true;
     jsonRequest('POST', '/tickets', payload).then(function () {
-      panel.innerHTML =
-        '<div class="lb-ptitle">' + esc(t('tk.fbTitle')) + '</div>' +
-        '<div class="pf-lead">' + esc(t('tk.sent')) + '</div>' +
-        '<div class="pf-btns">' +
-          '<button class="pf-btn pf-primary" id="tk-inbox">' + esc(t('tk.aboutInbox')) + '</button>' +
-          '<button class="pf-btn" id="tk-close">' + esc(t('common.back')) + '</button>' +
-        '</div>';
-      panel.querySelector('#tk-inbox').addEventListener('click', function () { openTickets(); });
-      panel.querySelector('#tk-close').addEventListener('click', hideTickets);
-      refreshTicketBadge();
+      openFeedback(t('tk.sent'));
     }).catch(function () {
       submit.disabled = false;
       showErr(panel, t('tk.errGeneric'));
     });
-  });
-}
-
-/** Inbox: own tickets + admin replies; unread replies are marked read when opened. */
-export function openTickets() {
-  frame('<div class="pf-lead">' + esc(t('common.loading')) + '</div>');
-  jsonRequest('GET', '/tickets' + cidQuery()).then(function (res) {
-    var list = res.tickets || [];
-    var items = list.map(function (item) {
-      var when = fmtDate(item.created_at);
-      return '<div class="tk-item' + (item.unread ? ' tk-unread' : '') + '" data-id="' + esc(item.id) + '">' +
-        '<div class="tk-meta">' + esc(item.name) + (when ? ' · ' + esc(when) : '') + '</div>' +
-        '<div class="tk-msg">' + esc(item.message) + '</div>' +
-        (item.reply
-          ? '<div class="tk-reply"><span class="tk-reply-label">' + esc(t('tk.reply')) + '</span>' + esc(item.reply) + '</div>'
-          : '<div class="tk-pending">' + esc(t('tk.pending')) + '</div>') +
-      '</div>';
-    }).join('');
-    var panel = frame(
-      '<div class="lb-ptitle">' + esc(t('tk.title')) + '</div>' +
-      '<div class="tk-err" hidden></div>' +
-      '<div class="tk-list">' + (items || '<div class="pf-lead">' + esc(t('tk.empty')) + '</div>') + '</div>' +
-      '<div class="pf-btns">' +
-        '<button class="pf-btn pf-primary" id="tk-new">' + esc(t('tk.fbTitle')) + '</button>' +
-        '<button class="pf-btn" id="tk-close">' + esc(t('common.back')) + '</button>' +
-      '</div>'
-    );
-    panel.querySelector('#tk-new').addEventListener('click', openTicketForm);
-    panel.querySelector('#tk-close').addEventListener('click', hideTickets);
-
-    // Mark unread replies as seen on opening the inbox
-    var unread = list.filter(function (item) { return item.unread; });
-    if (unread.length) {
-      Promise.all(unread.map(function (item) {
-        return jsonRequest('POST', '/tickets/read', { id: item.id, cid: deviceCid() }).catch(function () { });
-      })).then(refreshTicketBadge);
-    }
-  }).catch(function () {
-    var panel = frame(
-      '<div class="lb-ptitle">' + esc(t('tk.title')) + '</div>' +
-      '<div class="pf-lead">' + esc(t('tk.errGeneric')) + '</div>' +
-      '<div class="pf-btns"><button class="pf-btn" id="tk-close">' + esc(t('common.back')) + '</button></div>'
-    );
-    panel.querySelector('#tk-close').addEventListener('click', hideTickets);
   });
 }

@@ -233,6 +233,9 @@ function renderAccount(status) {
       '<div class="pf-lead pf-warn">' + esc(t('pf.purgeWarn', { date: purge.toLocaleString() })) + '</div>' +
       '<div class="pf-btns"><button class="pf-btn pf-primary" id="pf-cancel-purge" type="button">' + esc(t('pf.cancelPurge')) + '</button></div>';
   }
+  if (acc.is_admin) {
+    html += '<button class="pf-btn pf-primary pf-admin-open" id="pf-admin" type="button">' + esc(t('adm.title')) + '</button>';
+  }
   html +=
     '<div class="pf-err" hidden></div>' +
     '<div class="pf-actions">' +
@@ -242,6 +245,12 @@ function renderAccount(status) {
     '</div>';
 
   var panel = frame(html, false);
+  var adminBtn = panel.querySelector('#pf-admin');
+  if (adminBtn) {
+    adminBtn.addEventListener('click', function () {
+      window.open(LB_LOCAL_BASE + '/admin/', '_blank');
+    });
+  }
   if (purge) {
     panel.querySelector('#pf-cancel-purge').addEventListener('click', function () {
       post('/session/delete/cancel').then(function () {

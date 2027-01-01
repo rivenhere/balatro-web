@@ -16,7 +16,7 @@ import { LB_LOCAL_BASE, getLbName } from './player.js';
 import { openLeaderboard, submitScore, syncStats } from './leaderboard.js';
 import { openAbout } from './about.js';
 import { openProfile, ensureAuthenticated } from './account.js';
-import { openTicketForm, openTickets } from './tickets.js';
+import { openFeedback } from './tickets.js';
 import { showPrivacy } from './privacy.js';
 import { openSave } from './save-backup.js';
 import { IS_TOUCH } from './pointer-fix.js';
@@ -26,16 +26,16 @@ import './debug.js';
 window.__getLbNameForTest = getLbName;
 window.__balSubmit = submitScore;
 window.__balProfile = openProfile;
-window.__balTickets = openTickets;
-window.__balTicketForm = openTicketForm;
+window.__balTickets = openFeedback;
+window.__balTicketForm = openFeedback;
 
 // Bridge commands dispatched from the game via web-balatro:<command> URLs
 registerBridgeCommand('leaderboard', openLeaderboard);
 registerBridgeCommand('about', openAbout);
 registerBridgeCommand('profile', openProfile);
 registerBridgeCommand('admin', function () { window.open(LB_LOCAL_BASE + '/admin/', '_blank'); });
-registerBridgeCommand('tickets', openTickets);
-registerBridgeCommand('feedback', openTicketForm);
+registerBridgeCommand('tickets', openFeedback);
+registerBridgeCommand('feedback', openFeedback);
 registerBridgeCommand('lb-sync', syncStats);
 registerBridgeCommand('score-submit', submitScore);
 
@@ -52,7 +52,7 @@ function applyUiLanguage() {
   });
   if (open['lb-backdrop']) openLeaderboard();
   else if (open['about-backdrop']) openAbout();
-  else if (open['tickets-backdrop']) openTickets();
+  else if (open['tickets-backdrop']) openFeedback();
   else if (open['privacy-backdrop']) showPrivacy();
   else if (open['save-backdrop']) openSave();
   else if (open['profile-backdrop']) openProfile();

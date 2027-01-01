@@ -25,6 +25,7 @@ import {
   InMemoryMailer,
   InMemorySettingsRepository,
   InMemoryTicketRepository,
+  InMemoryUserRepository,
 } from './helpers/fakes.js';
 
 const NOW = '2026-12-30T10:00:00Z';
@@ -132,6 +133,27 @@ describe('ticket use cases (in-memory fakes)', () => {
 
     await adminDeleteTicket({ id, tickets });
     assert.equal((await adminListTickets({ tickets })).tickets.length, 1);
+  });
+
+  test('account tickets take the sender nickname from the account, not client input', async () => {
+    const tickets = new InMemoryTicketRepository();
+    const settings = new InMemorySettingsRepository();
+    const identity = new InMemoryIdentity();
+    const users = new InMemoryUserRepository();
+    users.create({ uid: 'uid-tk', nickname: 'Alice', email: null, passSalt: 's', passHash: 'h', createdAt: NOW, updatedAt: NOW });
+
+    const created = await submitTicket({
+      input: { message: 'Hi', name: 'Spoofed' },
+      uid: 'uid-tk', cid: 'bal-1234', now: NOW, tickets, settings, identity, users,
+    });
+    const t = tickets.findById(created.id);
+    assert.equal(t.uid, 'uid-tk');
+    assert.equal(t.guestCid, null);
+    assert.equal(t.name, 'Alice');
+
+    const listed = await adminListTickets({ tickets });
+    assert.equal(listed.tickets[0].uid, 'uid-tk');
+    assert.equal(listed.tickets[0].name, 'Alice');
   });
 });
 
