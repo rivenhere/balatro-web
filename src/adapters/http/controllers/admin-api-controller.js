@@ -33,7 +33,10 @@ export function createAdminApiController({ useCases, clock, logger }) {
     if (account === null) return failResponse(401, 'unauthorized');
     if (!account.isAdmin) return failResponse(403, 'forbidden');
     try {
-      return jsonResponse(await run());
+      const result = await run(account);
+      // Handlers that validate their body return a full response DTO; plain data is wrapped as JSON.
+      if (result && typeof result.status === 'number' && 'body' in result) return result;
+      return jsonResponse(result);
     } catch (error) {
       if (error instanceof DomainError) return errorResponse(error);
       logger.error(`admin api action failed: ${error.stack || error.message}`);
@@ -67,6 +70,21 @@ export function createAdminApiController({ useCases, clock, logger }) {
         const input = parseJsonObject(body);
         if (input === null || typeof input.uid !== 'string' || input.uid === '') return failResponse(400, 'invalid json');
         return useCases.cancelAccountDeletion({ uid: input.uid, now: clock.nowIso() });
+      }),
+      update: ({ sessionToken, body }) => guarded(sessionToken, () => {
+        const input = parseJsonObject(body);
+        if (input === null || typeof input.uid !== 'string' || input.uid === '') return failResponse(400, 'invalid json');
+        return useCases.adminUpdateAccount({ uid: input.uid, input, now: clock.nowIso() });
+      }),
+      lock: ({ sessionToken, body }) => guarded(sessionToken, (account) => {
+        const input = parseJsonObject(body);
+        if (input === null || typeof input.uid !== 'string' || input.uid === '') return failResponse(400, 'invalid json');
+        return useCases.adminSetAccountLocked({
+          uid: input.uid,
+          locked: input.locked,
+          actorUid: account.uid,
+          now: clock.nowIso(),
+        });
       }),
     },
 

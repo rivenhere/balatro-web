@@ -50,6 +50,7 @@ import {
 } from './infrastructure/crypto/identity.js';
 
 import { cancelAccountDeletion } from './application/use-cases/cancel-account-deletion.js';
+import { changeEmail } from './application/use-cases/change-email.js';
 import { changePassword } from './application/use-cases/change-password.js';
 import { adminDeleteScore } from './application/use-cases/admin-delete-score.js';
 import { adminDeleteTicket } from './application/use-cases/admin-delete-ticket.js';
@@ -57,6 +58,8 @@ import { adminListScores } from './application/use-cases/admin-list-scores.js';
 import { adminListTickets } from './application/use-cases/admin-list-tickets.js';
 import { adminPurgeAccount } from './application/use-cases/admin-purge-account.js';
 import { adminReplyTicket } from './application/use-cases/admin-reply-ticket.js';
+import { adminSetAccountLocked } from './application/use-cases/admin-set-account-locked.js';
+import { adminUpdateAccount } from './application/use-cases/admin-update-account.js';
 import { countUnreadTickets } from './application/use-cases/count-unread-tickets.js';
 import { getSession } from './application/use-cases/get-session.js';
 import { getSettings } from './application/use-cases/get-settings.js';
@@ -147,6 +150,7 @@ export function createApplication({ argv = process.argv.slice(2), config: config
       getSession: (args) => getSession({ ...args, users, sessions, identity }),
       logout: (args) => logout({ ...args, sessions, identity }),
       changePassword: (args) => changePassword({ ...args, users, identity }),
+      changeEmail: (args) => changeEmail({ ...args, users }),
       renameAccount: (args) => renameAccount({
         ...args,
         users,
@@ -165,6 +169,8 @@ export function createApplication({ argv = process.argv.slice(2), config: config
       issueInvite: (args) => issueInvite({ ...args, invites, identity }),
       listAccounts: (args) => listAccounts({ ...args, users }),
       adminPurgeAccount: (args) => adminPurgeAccount({ ...args, users, online: onlineBoard }),
+      adminUpdateAccount: (args) => adminUpdateAccount({ ...args, users, sessions, identity, online: onlineBoard }),
+      adminSetAccountLocked: (args) => adminSetAccountLocked({ ...args, users, sessions }),
       adminListScores: (args) => adminListScores({ ...args, userRuns, userProgress }),
       adminDeleteScore: (args) => adminDeleteScore({ ...args, userRuns, userProgress }),
       getSettings: (args) => getSettings({ ...args, settings }),

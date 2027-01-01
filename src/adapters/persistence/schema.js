@@ -43,6 +43,8 @@ CREATE TABLE IF NOT EXISTS users (
   last_rename_at TEXT,
   -- Cloud ID bound to this account on the official online leaderboard (nullable; unique when set)
   online_cid TEXT,
+  -- Admin lock (ISO time): a locked account cannot log in (existing sessions are dropped)
+  locked_at TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );

@@ -200,7 +200,7 @@ export class InMemoryUserRepository extends UserRepository {
 
   create(user) {
     const uid = user.uid ?? `uid-${this.nextId++}`;
-    this.users.set(uid, { isAdmin: false, ...user, uid });
+    this.users.set(uid, { isAdmin: false, lockedAt: null, ...user, uid });
     return uid;
   }
 
@@ -240,6 +240,16 @@ export class InMemoryUserRepository extends UserRepository {
     if (user) this.users.set(uid, { ...user, nickname, lastRenameAt: renamedAt, updatedAt });
   }
 
+  updateEmail({ uid, email, updatedAt }) {
+    const user = this.users.get(uid);
+    if (user) this.users.set(uid, { ...user, email: email ?? null, updatedAt });
+  }
+
+  setLocked({ uid, lockedAt, updatedAt }) {
+    const user = this.users.get(uid);
+    if (user) this.users.set(uid, { ...user, lockedAt: lockedAt ?? null, updatedAt });
+  }
+
   findByOnlineCid(onlineCid) {
     if (!onlineCid) return null;
     return [...this.users.values()].find((user) => user.onlineCid === onlineCid) ?? null;
@@ -264,8 +274,8 @@ export class InMemoryUserRepository extends UserRepository {
   }
 
   listAll() {
-    return [...this.users.values()].map(({ uid, nickname, email, isAdmin, purgeAt, createdAt }) => ({
-      uid, nickname, email: email ?? null, isAdmin: !!isAdmin, purgeAt: purgeAt ?? null, createdAt: createdAt ?? null,
+    return [...this.users.values()].map(({ uid, nickname, email, isAdmin, purgeAt, lockedAt, createdAt }) => ({
+      uid, nickname, email: email ?? null, isAdmin: !!isAdmin, purgeAt: purgeAt ?? null, lockedAt: lockedAt ?? null, createdAt: createdAt ?? null,
     }));
   }
 }

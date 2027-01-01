@@ -21,6 +21,7 @@ const KNOWN_PATHS = new Set([
   '/session/logout',
   '/session/password',
   '/session/nickname',
+  '/session/email',
   '/session/delete',
   '/session/delete/cancel',
   '/online/bind',
@@ -99,7 +100,7 @@ function disabledAdminControllers() {
   return {
     session: { get: notFound },
     invites: { get: notFound, post: notFound },
-    accounts: { get: notFound, purge: notFound, cancelDeletion: notFound },
+    accounts: { get: notFound, purge: notFound, cancelDeletion: notFound, update: notFound, lock: notFound },
     scores: { get: notFound, delete: notFound },
     settings: { get: notFound, put: notFound },
     tickets: { get: notFound, reply: notFound, delete: notFound },
@@ -134,6 +135,7 @@ function createApiRouter({ controllers, adminControllers, logger, bodyLimit }) {
   api.post('/session/logout', (req, res, next) => via(res, next, () => controllers.session.logout(requestContext(req))));
   api.post('/session/password', (req, res, next) => via(res, next, () => controllers.session.changePassword(requestContext(req))));
   api.post('/session/nickname', (req, res, next) => via(res, next, () => controllers.session.rename(requestContext(req))));
+  api.post('/session/email', (req, res, next) => via(res, next, () => controllers.session.email(requestContext(req))));
   api.post('/session/delete', (req, res, next) => via(res, next, () => controllers.session.requestDeletion(requestContext(req))));
   api.post('/session/delete/cancel', (req, res, next) => via(res, next, () => controllers.session.cancelDeletion(requestContext(req))));
 
@@ -157,6 +159,8 @@ function createApiRouter({ controllers, adminControllers, logger, bodyLimit }) {
   api.get('/admin/accounts', (req, res, next) => via(res, next, () => adminControllers.accounts.get(requestContext(req))));
   api.post('/admin/accounts/purge', (req, res, next) => via(res, next, () => adminControllers.accounts.purge(requestContext(req))));
   api.post('/admin/accounts/cancel-delete', (req, res, next) => via(res, next, () => adminControllers.accounts.cancelDeletion(requestContext(req))));
+  api.post('/admin/accounts/update', (req, res, next) => via(res, next, () => adminControllers.accounts.update(requestContext(req))));
+  api.post('/admin/accounts/lock', (req, res, next) => via(res, next, () => adminControllers.accounts.lock(requestContext(req))));
 
   api.get('/admin/scores', (req, res, next) => via(res, next, () => adminControllers.scores.get(requestContext(req))));
   api.post('/admin/scores/delete', (req, res, next) => via(res, next, () => adminControllers.scores.delete(requestContext(req))));

@@ -9,17 +9,26 @@ const DAY_MS = 86400000;
  * cloud ID), the rename is forwarded first: online rejections (cooldown / name taken) block the
  * change so both names never drift apart. Local board rows and tickets join users, so they follow
  * the new nickname automatically.
+ *
+ * `admin: true` is used by the admin panel edit action: the self-service cooldown is bypassed and
+ * the account's own rename timestamp is left untouched (an admin rename does not start a cooldown
+ * for the player), while nickname validation, uniqueness and online forwarding still apply.
  */
-export async function renameAccount({ uid, input, now, users, online = null, cooldownDays = 7 }) {
+export async function renameAccount({ uid, input, now, users, online = null, cooldownDays = 7, admin = false }) {
   const user = users.findByUid(uid);
   if (!user) throw new UnauthorizedError('unauthorized');
 
-  const nickname = normalizeName(input?.nickname ?? input?.new_name);
+  let nickname;
+  try {
+    nickname = normalizeName(input?.nickname ?? input?.new_name);
+  } catch {
+    throw new ValidationError('invalid name', 'invalid name');
+  }
   if (nickname === user.nickname) return { ok: true, nickname };
 
   const nowMs = Date.parse(now);
   const cooldownMs = Math.max(0, Number(cooldownDays) || 0) * DAY_MS;
-  if (cooldownMs > 0 && user.lastRenameAt) {
+  if (!admin && cooldownMs > 0 && user.lastRenameAt) {
     const remainMs = Date.parse(user.lastRenameAt) + cooldownMs - nowMs;
     if (remainMs > 0) {
       throw new ConflictError('rename cooldown', 'rename cooldown', { remain_days: Math.ceil(remainMs / DAY_MS) });
@@ -44,11 +53,16 @@ export async function renameAccount({ uid, input, now, users, online = null, coo
         });
       }
       if (data?.error === 'name taken') throw new ConflictError('online name taken', 'online name taken');
-      if (data?.error === 'invalid name' || data?.error === 'invalid request') throw new ValidationError('invalid name');
+      if (data?.error === 'invalid name' || data?.error === 'invalid request') throw new ValidationError('invalid name', 'invalid name');
       throw new DomainError('online unavailable', 'online unavailable', 503);
     }
   }
 
-  users.updateNickname({ uid, nickname, renamedAt: now, updatedAt: now });
+  users.updateNickname({
+    uid,
+    nickname,
+    renamedAt: admin ? (user.lastRenameAt ?? null) : now,
+    updatedAt: now,
+  });
   return { ok: true, nickname };
 }

@@ -72,6 +72,7 @@ function errText(code, data) {
     'nickname taken': 'pf.errTaken',
     'online name taken': 'pf.errOnlineTaken',
     'online unavailable': 'pf.errOnlineDown',
+    'account locked': 'pf.errLocked',
     'email taken': 'pf.errEmailTaken',
     'invalid invite': 'pf.errInvite',
     'invite required': 'pf.errInviteRequired',
@@ -262,6 +263,7 @@ function renderAccount(status) {
     '<div class="pf-err" hidden></div>' +
     '<div class="pf-actions">' +
     '<button class="pf-btn" id="pf-rename" type="button">' + esc(t('pf.changeNickname')) + '</button>' +
+    '<button class="pf-btn" id="pf-email" type="button">' + esc(t('pf.changeEmail')) + '</button>' +
     '<button class="pf-btn" id="pf-password" type="button">' + esc(t('pf.changePassword')) + '</button>' +
     '<button class="pf-btn" id="pf-logout" type="button">' + esc(t('pf.logout')) + '</button>' +
     '<button class="pf-btn pf-danger" id="pf-delete" type="button">' + esc(t('pf.delete')) + '</button>' +
@@ -285,6 +287,9 @@ function renderAccount(status) {
   }
   panel.querySelector('#pf-rename').addEventListener('click', function () {
     renderRename(status);
+  });
+  panel.querySelector('#pf-email').addEventListener('click', function () {
+    renderEmail(status);
   });
   panel.querySelector('#pf-password').addEventListener('click', function () {
     renderChangePassword(status);
@@ -374,6 +379,38 @@ function renderRename(status) {
       statusCache = null;
       if (res && res.account) setLbName(res.account.nickname);
       renderDone(t('pf.renameDone'));
+    }).catch(function (err) {
+      setBusy(panel, false);
+      showErr(panel, errText(err.code, err.data));
+    });
+  });
+}
+
+/** Change (or clear) the account email: the address is optional and also a login identifier. */
+function renderEmail(status) {
+  var acc = status.account;
+  var panel = frame(
+    '<div class="lb-ptitle">' + esc(t('pf.changeEmail')) + '</div>' +
+    '<div class="pf-err" hidden></div>' +
+    '<form id="pf-email-form">' +
+    '<label class="pf-label">' + esc(t('pf.newEmail')) + '</label>' +
+    '<input class="pf-input" id="pf-new-email" type="email" maxlength="254" autocomplete="email" placeholder="' + esc(t('pf.emailPh')) + '" value="' + esc(acc.email || '') + '">' +
+    '<div class="pf-btns">' +
+    '<button class="pf-btn" id="pf-back" type="button">' + esc(t('common.cancel')) + '</button>' +
+    '<button class="pf-btn pf-primary" type="submit">' + esc(t('pf.changeEmail')) + '</button>' +
+    '</div>' +
+    '</form>',
+    false,
+  );
+  panel.querySelector('#pf-back').addEventListener('click', function () { renderAccount(status); });
+  panel.querySelector('#pf-email-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    setBusy(panel, true);
+    post('/session/email', {
+      email: (panel.querySelector('#pf-new-email').value || '').trim(),
+    }).then(function () {
+      statusCache = null;
+      renderDone(t('pf.emailDone'));
     }).catch(function (err) {
       setBusy(panel, false);
       showErr(panel, errText(err.code, err.data));

@@ -1,6 +1,7 @@
 /**
  * Use case: resolve the current session into an account summary, or null when there is no
- * valid session (unknown/expired token, or the account was purged meanwhile).
+ * valid session (unknown/expired token, the account was purged meanwhile, or it is locked).
+ * Locking already drops sessions; this check keeps stale ones unusable as well.
  */
 export async function getSession({ sessionToken, users, sessions, identity, now }) {
   if (!sessionToken) return null;
@@ -9,7 +10,7 @@ export async function getSession({ sessionToken, users, sessions, identity, now 
   if (session === null) return null;
 
   const user = users.findByUid(session.uid);
-  if (user === null) {
+  if (user === null || user.lockedAt) {
     sessions.delete(tokenHash);
     return null;
   }

@@ -42,6 +42,16 @@ export class UserRepository {
     throw new Error('UserRepository.updateNickname is not implemented');
   }
 
+  /** Replace or clear the email address: { uid, email, updatedAt }; email null clears it. */
+  updateEmail(_change) {
+    throw new Error('UserRepository.updateEmail is not implemented');
+  }
+
+  /** Lock or unlock the account: { uid, lockedAt, updatedAt }; lockedAt null unlocks. */
+  setLocked(_change) {
+    throw new Error('UserRepository.setLocked is not implemented');
+  }
+
   /** Account bound to a cloud ID on the online leaderboard, or null. */
   findByOnlineCid(_onlineCid) {
     throw new Error('UserRepository.findByOnlineCid is not implemented');
@@ -67,7 +77,7 @@ export class UserRepository {
     throw new Error('UserRepository.purge is not implemented');
   }
 
-  /** Every account for the admin panel: [{ uid, nickname, email, isAdmin, createdAt, purgeAt }]. */
+  /** Every account for the admin panel: [{ uid, nickname, email, isAdmin, createdAt, purgeAt, lockedAt }]. */
   listAll() {
     throw new Error('UserRepository.listAll is not implemented');
   }

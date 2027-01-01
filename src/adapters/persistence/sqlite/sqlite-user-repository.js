@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { UserRepository } from '../../../application/ports/user-repository.js';
 
-const COLUMNS = 'uid, nickname, email, is_admin, pass_salt, pass_hash, purge_at, last_rename_at, online_cid, created_at, updated_at';
+const COLUMNS = 'uid, nickname, email, is_admin, pass_salt, pass_hash, purge_at, last_rename_at, online_cid, locked_at, created_at, updated_at';
 
 function toDomain(row) {
   if (!row) return null;
@@ -16,6 +16,7 @@ function toDomain(row) {
     purgeAt: row.purge_at || null,
     lastRenameAt: row.last_rename_at || null,
     onlineCid: row.online_cid || null,
+    lockedAt: row.locked_at || null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -43,6 +44,8 @@ export class SqliteUserRepository extends UserRepository {
       updateNickname: db.prepare(
         'UPDATE users SET nickname = ?, last_rename_at = ?, updated_at = ? WHERE uid = ?',
       ),
+      updateEmail: db.prepare('UPDATE users SET email = ?, updated_at = ? WHERE uid = ?'),
+      setLocked: db.prepare('UPDATE users SET locked_at = ?, updated_at = ? WHERE uid = ?'),
       byOnlineCid: db.prepare(`SELECT ${COLUMNS} FROM users WHERE online_cid = ?`),
       setOnlineCid: db.prepare('UPDATE users SET online_cid = ?, updated_at = ? WHERE uid = ?'),
       setPurge: db.prepare('UPDATE users SET purge_at = ?, updated_at = ? WHERE uid = ?'),
@@ -52,7 +55,7 @@ export class SqliteUserRepository extends UserRepository {
       deleteProgress: db.prepare('DELETE FROM user_progress WHERE uid = ?'),
       deleteSaves: db.prepare('DELETE FROM user_saves WHERE uid = ?'),
       deleteUser: db.prepare('DELETE FROM users WHERE uid = ?'),
-      listAll: db.prepare('SELECT uid, nickname, email, is_admin, purge_at, created_at FROM users ORDER BY created_at ASC'),
+      listAll: db.prepare('SELECT uid, nickname, email, is_admin, purge_at, locked_at, created_at FROM users ORDER BY created_at ASC'),
     };
   }
 
@@ -110,6 +113,14 @@ export class SqliteUserRepository extends UserRepository {
     this.statements.updateNickname.run(nickname, renamedAt, updatedAt, uid);
   }
 
+  updateEmail({ uid, email, updatedAt }) {
+    this.statements.updateEmail.run(email ?? null, updatedAt, uid);
+  }
+
+  setLocked({ uid, lockedAt, updatedAt }) {
+    this.statements.setLocked.run(lockedAt ?? null, updatedAt, uid);
+  }
+
   findByOnlineCid(onlineCid) {
     if (!onlineCid) return null;
     return toDomain(this.statements.byOnlineCid.get(onlineCid));
@@ -144,6 +155,7 @@ export class SqliteUserRepository extends UserRepository {
       email: row.email || null,
       isAdmin: !!row.is_admin,
       purgeAt: row.purge_at || null,
+      lockedAt: row.locked_at || null,
       createdAt: row.created_at,
     }));
   }

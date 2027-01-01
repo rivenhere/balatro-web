@@ -1,9 +1,10 @@
-import { UnauthorizedError, ValidationError } from '../../domain/errors.js';
+import { DomainError, UnauthorizedError, ValidationError } from '../../domain/errors.js';
 import { accountIdentifier } from '../../domain/password.js';
 
 /**
  * Use case: log in to a local account with nickname (or email) + password.
- * Logging back in cancels a pending account deletion (grace period).
+ * Logging back in cancels a pending account deletion (grace period). An account locked by the
+ * admin is refused after the password check (wrong passwords stay uniform invalid credentials).
  */
 export async function login({ input, now, users, sessions, identity }) {
   const who = accountIdentifier(input?.account ?? input?.nickname ?? input?.email);
@@ -13,6 +14,7 @@ export async function login({ input, now, users, sessions, identity }) {
   const user = users.findByNickname(who) ?? users.findByEmail(who);
   const verified = user !== null && identity.verifyPassword(password, user.passSalt, user.passHash);
   if (!verified) throw new UnauthorizedError('invalid credentials', 'invalid credentials');
+  if (user.lockedAt) throw new DomainError('account locked', 'account locked', 403);
 
   let deletionCancelled = false;
   if (user.purgeAt) {

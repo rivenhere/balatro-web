@@ -42,8 +42,20 @@ export function isValidCid(value) {
 
 export function requireEmail(value) {
   const email = cleanText(value, 254);
-  if (!EMAIL_RE.test(email)) throw new ValidationError('invalid email');
+  if (!EMAIL_RE.test(email)) throw new ValidationError('invalid email', 'invalid email');
   return email;
+}
+
+/** Normalize an optional email form field: missing/blank clears it (null), otherwise validated. */
+export function optionalEmail(value) {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== 'string' || value.trim() === '') return null;
+  return requireEmail(value);
+}
+
+/** True when two optional emails are the same address ignoring case and blanks. */
+export function sameEmail(a, b) {
+  return String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 }
 
 export function isValidEmail(value) {

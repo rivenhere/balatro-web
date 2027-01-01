@@ -214,6 +214,15 @@ export function createLocalApiController({ useCases, clock, logger }) {
         },
       }),
 
+      email: ({ body, sessionToken }) => guardedAction({
+        body,
+        run: async (input) => {
+          const uid = await resolveUid(sessionToken);
+          if (uid === null) return failResponse(401, 'unauthorized');
+          return jsonResponse(await useCases.changeEmail({ uid, input, now: clock.nowIso() }));
+        },
+      }),
+
       requestDeletion: async ({ sessionToken, secure }) => {
         const uid = await resolveUid(sessionToken);
         if (uid === null) return failResponse(401, 'unauthorized');

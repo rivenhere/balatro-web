@@ -69,6 +69,9 @@ export class SqliteDatabase {
     if (!columns.includes('online_cid')) {
       this.connection.exec('ALTER TABLE users ADD COLUMN online_cid TEXT');
     }
+    if (!columns.includes('locked_at')) {
+      this.connection.exec('ALTER TABLE users ADD COLUMN locked_at TEXT');
+    }
     this.connection.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email IS NOT NULL');
     this.connection.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_online_cid ON users(online_cid) WHERE online_cid IS NOT NULL');
   }

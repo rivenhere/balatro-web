@@ -66,6 +66,7 @@
         if (!r.ok || !res || res.ok !== true) {
           var err = new Error(res && res.error ? res.error : 'HTTP ' + r.status);
           err.status = r.status;
+          err.data = res;
           throw err;
         }
         return res;
@@ -74,6 +75,25 @@
   }
 
   function errText(err) {
+    if (err && err.status === 401) return t('adm.lead');
+    if (err && err.status === 403) return t('adm.notAdmin');
+    return t('adm.errGeneric');
+  }
+
+  /** Map account-edit / lock error codes to player-facing messages (shown inside the edit dialog). */
+  function accountErrText(err) {
+    var code = err && err.message ? err.message : '';
+    var data = (err && err.data) || {};
+    if (code === 'rename cooldown') return t('pf.renameCooldown', { d: data.remain_days || 1 });
+    if (code === 'nickname taken') return t('pf.errTaken');
+    if (code === 'online name taken') return t('pf.errOnlineTaken');
+    if (code === 'email taken') return t('pf.errEmailTaken');
+    if (code === 'invalid name') return t('pf.errName');
+    if (code === 'invalid email') return t('pf.errEmail');
+    if (code === 'invalid password') return t('pf.errPassword');
+    if (code === 'online unavailable') return t('pf.errOnlineDown');
+    if (code === 'cannot lock self') return t('adm.cannotLockSelf');
+    if (err && err.status === 404) return t('adm.errGeneric');
     if (err && err.status === 401) return t('adm.lead');
     if (err && err.status === 403) return t('adm.notAdmin');
     return t('adm.errGeneric');
@@ -408,19 +428,111 @@
 
   // ---------- accounts tab ----------
 
+  function closeAccountModal() {
+    var old = document.getElementById('adm-modal');
+    if (old) old.remove();
+  }
+
+  /** Edit dialog: nickname, email and reset password for one account. */
+  function openEditAccount(acc) {
+    closeAccountModal();
+    var bd = document.createElement('div');
+    bd.className = 'adm-modal-backdrop';
+    bd.id = 'adm-modal';
+    bd.innerHTML =
+      '<div class="adm-modal" role="dialog" aria-modal="true">' +
+        '<h3>' + esc(t('adm.editTitle')) + ' · ' + esc(acc.nickname) + '</h3>' +
+        '<div class="status err" id="adm-ed-err" hidden></div>' +
+        '<div class="adm-form">' +
+          field('adm-ed-nick', esc(t('pf.nick')),
+            '<input id="adm-ed-nick" type="text" maxlength="20" autocomplete="off" value="' + esc(acc.nickname) + '">') +
+          field('adm-ed-email', esc(t('pf.emailLabel')),
+            '<input id="adm-ed-email" type="email" maxlength="254" autocomplete="off" placeholder="' + esc(t('pf.emailPh')) + '" value="' + esc(acc.email || '') + '">') +
+          field('adm-ed-pw', esc(t('pf.newPassword')),
+            '<input id="adm-ed-pw" type="password" maxlength="128" autocomplete="new-password" placeholder="' + esc(t('adm.edPwPh')) + '">') +
+        '</div>' +
+        '<div class="adm-note">' + esc(t('adm.edPwHint')) + '</div>' +
+        '<div class="adm-actions">' +
+          '<button class="btn" id="adm-ed-cancel" type="button">' + esc(t('common.cancel')) + '</button>' +
+          '<button class="btn primary" id="adm-ed-save" type="button">' + esc(t('adm.edSave')) + '</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(bd);
+
+    var errEl = bd.querySelector('#adm-ed-err');
+    var showModalErr = function (msg) {
+      errEl.textContent = msg;
+      errEl.hidden = false;
+    };
+    bd.addEventListener('click', function (e) {
+      if (e.target === bd) closeAccountModal();
+    });
+    var nickInput = bd.querySelector('#adm-ed-nick');
+    var emailInput = bd.querySelector('#adm-ed-email');
+    var pwInput = bd.querySelector('#adm-ed-pw');
+    bd.querySelector('#adm-ed-cancel').addEventListener('click', closeAccountModal);
+
+    var saveBtn = bd.querySelector('#adm-ed-save');
+    saveBtn.addEventListener('click', function () {
+      errEl.hidden = true;
+      var payload = { uid: acc.uid };
+      var nick = (nickInput.value || '').trim();
+      var email = (emailInput.value || '').trim();
+      var pw = pwInput.value || '';
+      if (nick !== acc.nickname) payload.nickname = nick;
+      if (email !== (acc.email || '')) payload.email = email;
+      if (pw !== '') payload.password = pw;
+      if (!('nickname' in payload) && !('email' in payload) && !('password' in payload)) {
+        closeAccountModal();
+        return;
+      }
+      saveBtn.disabled = true;
+      api('POST', '/accounts/update', payload).then(function () {
+        closeAccountModal();
+        if (acc.uid === state.account.uid && pw !== '') {
+          // Resetting the own password dropped every session of this account, including this one.
+          state.account = null;
+          renderNeedLogin();
+          return;
+        }
+        if (acc.uid === state.account.uid && payload.nickname) {
+          state.account.nickname = payload.nickname;
+          setHeader();
+        }
+        loadAccounts();
+        setStatus(t('adm.edSaved'), true);
+      }).catch(function (err) {
+        saveBtn.disabled = false;
+        if (err && err.status === 401) { closeAccountModal(); renderNeedLogin(); return; }
+        if (err && err.status === 403) { closeAccountModal(); renderNotAdmin(); return; }
+        showModalErr(accountErrText(err));
+      });
+    });
+    nickInput.focus();
+  }
+
   function loadAccounts() {
     api('GET', '/accounts').then(function (res) {
       var list = res.accounts || [];
       var rows = list.map(function (acc) {
         var pending = acc.purgeAt !== null && acc.purgeAt !== undefined;
+        var locked = !!acc.lockedAt;
+        var isSelf = state.account && acc.uid === state.account.uid;
+        var statuses = '';
+        if (pending) statuses += '<span class="badge">' + esc(t('adm.pendingDelete').replace('{d}', String(daysUntil(acc.purgeAt)))) + '</span>';
+        if (locked) statuses += (statuses ? ' ' : '') + '<span class="badge locked">' + esc(t('adm.locked')) + '</span>';
         return '<tr>' +
           '<td><span class="adm-nick">' + esc(acc.nickname) + '</span>' +
             (acc.isAdmin ? ' <span class="badge admin">' + esc(t('adm.adminTag')) + '</span>' : '') + '</td>' +
           '<td><span class="mono">' + esc(acc.uid) + '</span></td>' +
           '<td class="dim">' + esc(acc.email || '—') + '</td>' +
-          '<td>' + (pending ? '<span class="badge">' + esc(t('adm.pendingDelete').replace('{d}', String(daysUntil(acc.purgeAt)))) + '</span>' : '<span class="dim">—</span>') + '</td>' +
+          '<td>' + (statuses || '<span class="dim">—</span>') + '</td>' +
           '<td class="dim">' + esc(fmtDate(acc.createdAt)) + '</td>' +
           '<td class="actions">' +
+            '<button class="btn" data-edit="' + esc(acc.uid) + '">' + esc(t('adm.edit')) + '</button>' +
+            '<button class="btn" data-lock="' + esc(acc.uid) + '" data-locked="' + (locked ? '1' : '0') + '"' +
+              (isSelf && !locked ? ' disabled title="' + esc(t('adm.cannotLockSelf')) + '"' : '') + '>' +
+              esc(locked ? t('adm.unlock') : t('adm.lock')) + '</button>' +
             (pending ? '<button class="btn" data-cancel="' + esc(acc.uid) + '">' + esc(t('adm.cancelDelete')) + '</button>' : '') +
             '<button class="btn danger" data-purge="' + esc(acc.uid) + '">' + esc(t('adm.purge')) + '</button>' +
           '</td>' +
@@ -430,6 +542,31 @@
         ? table([t('adm.colAccount'), t('adm.colUid'), t('adm.colEmail'), t('adm.colStatus'), t('adm.colCreated'), t('adm.colActions')], rows)
         : '<div class="empty">' + esc(t('adm.noAccounts')) + '</div>';
 
+      var edits = bodyEl.querySelectorAll('[data-edit]');
+      for (var e = 0; e < edits.length; e++) {
+        edits[e].addEventListener('click', function (ev) {
+          var uid = ev.currentTarget.getAttribute('data-edit');
+          var acc = list.filter(function (a) { return a.uid === uid; })[0];
+          if (acc) openEditAccount(acc);
+        });
+      }
+      var locks = bodyEl.querySelectorAll('[data-lock]');
+      for (var k = 0; k < locks.length; k++) {
+        locks[k].addEventListener('click', function (ev) {
+          var btn = ev.currentTarget;
+          var uid = btn.getAttribute('data-lock');
+          var wasLocked = btn.getAttribute('data-locked') === '1';
+          if (!wasLocked && !armButton(btn, t('adm.confirmLock'))) return;
+          btn.disabled = true;
+          api('POST', '/accounts/lock', { uid: uid, locked: !wasLocked }).then(function () {
+            loadAccounts();
+            setStatus(t(wasLocked ? 'adm.unlockDone' : 'adm.lockDone'), true);
+          }).catch(function (err) {
+            btn.disabled = false;
+            setStatus(accountErrText(err), false);
+          });
+        });
+      }
       var cancels = bodyEl.querySelectorAll('[data-cancel]');
       for (var i = 0; i < cancels.length; i++) {
         cancels[i].addEventListener('click', function (e) {
