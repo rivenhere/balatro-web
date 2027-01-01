@@ -1134,9 +1134,9 @@ html, body {
 .pf-editable:hover .pf-edit-btn { color: #fff; }
 .pf-edit-btn { color: rgba(255, 255, 255, 0.45); display: inline-flex; vertical-align: baseline; margin-left: 6px; }
 .pf-ico { display: block; }
-.pf-inline { display: flex; gap: 6px; align-items: stretch; min-width: 0; }
-.pf-inline .pf-edit-input { flex: 1; min-width: 0; margin: 0; }
-.pf-inline-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 10px; line-height: 1; }
+.pf-inline { --pf-inline-h: 42px; display: flex; gap: 6px; align-items: center; min-width: 0; }
+.pf-inline .pf-edit-input { flex: 1; min-width: 0; margin: 0; height: var(--pf-inline-h); }
+.pf-inline-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0; width: var(--pf-inline-h); height: var(--pf-inline-h); line-height: 1; }
 .pf-inline-btn .pf-ico { flex: none; }
 .pf-inline-note { color: rgba(255, 255, 255, 0.55); font-size: 12px; margin-top: 5px; }
 .pf-inline-warn { color: #ffd23f; font-size: 12px; margin-top: 5px; }
