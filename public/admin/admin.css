@@ -75,6 +75,7 @@ select option { background: var(--inset); color: #fff; }
 
 .adm-nick { color: #fff; font-size: 14px; }
 .badge.admin { background: var(--orange); color: #4a2f00; }
+.badge.owner { background: var(--gold); color: #3a2a00; }
 .badge.locked { background: var(--inset-deep); color: var(--gold); }
 .adm-empty { padding: 14px 4px; color: var(--muted); font-size: 13px; }
 
@@ -100,6 +101,15 @@ select option { background: var(--inset); color: #fff; }
 .adm-modal .status { margin: -6px 0 12px; }
 .adm-modal .adm-actions { margin-top: 16px; }
 .adm-note { color: var(--muted); font-size: 12px; margin-top: 12px; }
+
+/* role & permissions dialog */
+.adm-role-opts { display: flex; gap: 20px; flex-wrap: wrap; padding: 2px 0; }
+.adm-role-opts label { display: inline-flex; align-items: center; gap: 8px; color: #fff; font-size: 14px; cursor: pointer; }
+.adm-role-opts input[type="radio"] { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--orange); }
+.adm-perm { display: flex; align-items: center; gap: 9px; color: #fff; font-size: 14px; padding: 3px 0; cursor: pointer; }
+.adm-perm input[type="checkbox"] { width: 18px; height: 18px; padding: 0; margin: 0; flex: none; accent-color: var(--orange); }
+.adm-perm input:disabled { cursor: not-allowed; }
+.adm-perm input:disabled + span { opacity: 0.45; }
 
 /* feedback: mail-style inbox (folders / message list / reading pane) */
 .tk-app {

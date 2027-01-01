@@ -36,6 +36,10 @@ CREATE TABLE IF NOT EXISTS users (
   email TEXT UNIQUE,
   -- The first registered account becomes the admin (bootstrap); 0 = regular player
   is_admin INTEGER NOT NULL DEFAULT 0,
+  -- Role model: 'owner' (site owner / main admin, exactly one), 'admin' (co-admin), 'player' (default)
+  role TEXT NOT NULL DEFAULT 'player',
+  -- JSON array of admin-panel permission keys (only used for role = 'admin'; the owner has all)
+  permissions TEXT,
   pass_salt TEXT NOT NULL,
   pass_hash TEXT NOT NULL,
   purge_at TEXT,

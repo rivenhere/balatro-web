@@ -2,15 +2,33 @@ import { randomUUID } from 'node:crypto';
 
 import { UserRepository } from '../../../application/ports/user-repository.js';
 
-const COLUMNS = 'uid, nickname, email, is_admin, pass_salt, pass_hash, purge_at, last_rename_at, online_cid, locked_at, created_at, updated_at';
+const COLUMNS = 'uid, nickname, email, is_admin, role, permissions, pass_salt, pass_hash, purge_at, last_rename_at, online_cid, locked_at, created_at, updated_at';
+
+function parsePermissions(raw) {
+  if (!raw) return [];
+  try {
+    const value = JSON.parse(raw);
+    return Array.isArray(value) ? value.filter((item) => typeof item === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function roleOfRow(row) {
+  if (row.role === 'owner' || row.role === 'admin' || row.role === 'player') return row.role;
+  return row.is_admin ? 'admin' : 'player';
+}
 
 function toDomain(row) {
   if (!row) return null;
+  const role = roleOfRow(row);
   return {
     uid: row.uid,
     nickname: row.nickname,
     email: row.email || null,
-    isAdmin: !!row.is_admin,
+    role,
+    permissions: role === 'admin' ? parsePermissions(row.permissions) : [],
+    isAdmin: role !== 'player',
     passSalt: row.pass_salt,
     passHash: row.pass_hash,
     purgeAt: row.purge_at || null,
@@ -29,10 +47,10 @@ export class SqliteUserRepository extends UserRepository {
     this.db = db;
     this.statements = {
       insert: db.prepare(
-        'INSERT INTO users(uid, nickname, email, is_admin, pass_salt, pass_hash, purge_at, last_rename_at, online_cid, created_at, updated_at) '
-        + 'VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+        'INSERT INTO users(uid, nickname, email, is_admin, role, permissions, pass_salt, pass_hash, purge_at, last_rename_at, online_cid, created_at, updated_at) '
+        + 'VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
       ),
-      countAdmins: db.prepare('SELECT COUNT(*) AS n FROM users WHERE is_admin = 1'),
+      countAdmins: db.prepare("SELECT COUNT(*) AS n FROM users WHERE role <> 'player'"),
       existsNickname: db.prepare('SELECT 1 FROM users WHERE nickname = ? COLLATE NOCASE'),
       existsEmail: db.prepare('SELECT 1 FROM users WHERE email = ? COLLATE NOCASE'),
       byNickname: db.prepare(`SELECT ${COLUMNS} FROM users WHERE nickname = ? COLLATE NOCASE`),
@@ -46,6 +64,7 @@ export class SqliteUserRepository extends UserRepository {
       ),
       updateEmail: db.prepare('UPDATE users SET email = ?, updated_at = ? WHERE uid = ?'),
       setLocked: db.prepare('UPDATE users SET locked_at = ?, updated_at = ? WHERE uid = ?'),
+      setRole: db.prepare('UPDATE users SET role = ?, permissions = ?, is_admin = ?, updated_at = ? WHERE uid = ?'),
       byOnlineCid: db.prepare(`SELECT ${COLUMNS} FROM users WHERE online_cid = ?`),
       setOnlineCid: db.prepare('UPDATE users SET online_cid = ?, updated_at = ? WHERE uid = ?'),
       setPurge: db.prepare('UPDATE users SET purge_at = ?, updated_at = ? WHERE uid = ?'),
@@ -55,17 +74,23 @@ export class SqliteUserRepository extends UserRepository {
       deleteProgress: db.prepare('DELETE FROM user_progress WHERE uid = ?'),
       deleteSaves: db.prepare('DELETE FROM user_saves WHERE uid = ?'),
       deleteUser: db.prepare('DELETE FROM users WHERE uid = ?'),
-      listAll: db.prepare('SELECT uid, nickname, email, is_admin, purge_at, locked_at, created_at FROM users ORDER BY created_at ASC'),
+      listAll: db.prepare('SELECT uid, nickname, email, is_admin, role, permissions, purge_at, locked_at, created_at FROM users ORDER BY created_at ASC'),
     };
   }
 
   create(user) {
     const id = user.uid ?? randomUUID();
+    const role = user.role === 'owner' || user.role === 'admin'
+      ? user.role
+      : (user.isAdmin ? 'admin' : 'player');
+    const permissions = role === 'admin' && Array.isArray(user.permissions) ? user.permissions : [];
     this.statements.insert.run(
       id,
       user.nickname,
       user.email,
-      user.isAdmin ? 1 : 0,
+      role !== 'player' ? 1 : 0,
+      role,
+      JSON.stringify(permissions),
       user.passSalt,
       user.passHash,
       null,
@@ -121,6 +146,11 @@ export class SqliteUserRepository extends UserRepository {
     this.statements.setLocked.run(lockedAt ?? null, updatedAt, uid);
   }
 
+  setRole({ uid, role, permissions, updatedAt }) {
+    const stored = role === 'admin' && Array.isArray(permissions) ? JSON.stringify(permissions) : null;
+    this.statements.setRole.run(role, stored, role !== 'player' ? 1 : 0, updatedAt, uid);
+  }
+
   findByOnlineCid(onlineCid) {
     if (!onlineCid) return null;
     return toDomain(this.statements.byOnlineCid.get(onlineCid));
@@ -149,14 +179,19 @@ export class SqliteUserRepository extends UserRepository {
   }
 
   listAll() {
-    return this.statements.listAll.all().map((row) => ({
-      uid: row.uid,
-      nickname: row.nickname,
-      email: row.email || null,
-      isAdmin: !!row.is_admin,
-      purgeAt: row.purge_at || null,
-      lockedAt: row.locked_at || null,
-      createdAt: row.created_at,
-    }));
+    return this.statements.listAll.all().map((row) => {
+      const role = roleOfRow(row);
+      return {
+        uid: row.uid,
+        nickname: row.nickname,
+        email: row.email || null,
+        role,
+        permissions: role === 'admin' ? parsePermissions(row.permissions) : [],
+        isAdmin: role !== 'player',
+        purgeAt: row.purge_at || null,
+        lockedAt: row.locked_at || null,
+        createdAt: row.created_at,
+      };
+    });
   }
 }

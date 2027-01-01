@@ -1,5 +1,6 @@
 import { ConflictError, NotFoundError } from '../../domain/errors.js';
 import { requirePassword } from '../../domain/password.js';
+import { ROLE_OWNER, roleOf } from '../../domain/roles.js';
 import { optionalEmail, sameEmail } from '../../domain/text.js';
 import { renameAccount } from './rename-account.js';
 
@@ -12,10 +13,14 @@ import { renameAccount } from './rename-account.js';
  *     dropped so the new password is required everywhere.
  * All local fields are validated before the (possibly remote) rename is issued, so a rejected
  * edit never leaves a half-applied change behind.
+ * Co-admins can never edit the owner account (only the owner may edit itself).
  */
-export async function adminUpdateAccount({ uid, input, now, users, sessions, identity, online = null }) {
+export async function adminUpdateAccount({ uid, input, actor = null, now, users, sessions, identity, online = null }) {
   const user = users.findByUid(uid);
   if (!user) throw new NotFoundError('account not found');
+  if (roleOf(user) === ROLE_OWNER && actor !== null && roleOf(actor) !== ROLE_OWNER) {
+    throw new ConflictError('cannot modify owner', 'cannot modify owner');
+  }
 
   const hasEmail = input !== null && input !== undefined && Object.prototype.hasOwnProperty.call(input, 'email');
   let email;

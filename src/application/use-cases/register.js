@@ -4,8 +4,8 @@ import { cleanText, normalizeName, requireEmail } from '../../domain/text.js';
 
 /**
  * Use case: register a local account with nickname + optional email + password.
- * Admin bootstrap: when no admin exists the first account becomes the admin — in invite mode it
- * is also exempt from the invite requirement (otherwise nobody could ever issue the first code).
+ * Owner bootstrap: when no admin exists the first account becomes the site owner — in invite mode
+ * it is also exempt from the invite requirement (otherwise nobody could ever issue the first code).
  */
 export async function register({ input, now, users, sessions, invites, identity, regMode }) {
   const nickname = normalizeName(input?.nickname);
@@ -13,11 +13,11 @@ export async function register({ input, now, users, sessions, invites, identity,
   const email = hasEmail ? requireEmail(input.email) : null;
   const password = requirePassword(input?.password);
 
-  const bootstrapAdmin = users.countAdmins() === 0;
+  const bootstrapOwner = users.countAdmins() === 0;
 
   let invite = null;
   const inviteCode = cleanText(input?.invite, 64);
-  if (regMode === 'invite' && !bootstrapAdmin) {
+  if (regMode === 'invite' && !bootstrapOwner) {
     if (!inviteCode) throw new ValidationError('invite required', 'invite required');
     invite = invites.findByCode(inviteCode);
     if (invite === null || invite.usedBy !== null) {
@@ -35,7 +35,9 @@ export async function register({ input, now, users, sessions, invites, identity,
     uid,
     nickname,
     email,
-    isAdmin: bootstrapAdmin,
+    isAdmin: bootstrapOwner,
+    role: bootstrapOwner ? 'owner' : 'player',
+    permissions: [],
     passSalt: saltHex,
     passHash: hashHex,
     purgeAt: null,
@@ -49,7 +51,14 @@ export async function register({ input, now, users, sessions, invites, identity,
 
   return {
     ok: true,
-    account: { uid, nickname, email, isAdmin: bootstrapAdmin },
+    account: {
+      uid,
+      nickname,
+      email,
+      isAdmin: bootstrapOwner,
+      role: bootstrapOwner ? 'owner' : 'player',
+      permissions: [],
+    },
     token,
   };
 }

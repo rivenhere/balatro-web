@@ -73,6 +73,7 @@ function errText(code, data) {
     'online name taken': 'pf.errOnlineTaken',
     'online unavailable': 'pf.errOnlineDown',
     'account locked': 'pf.errLocked',
+    'cannot delete owner': 'pf.ownerNoDelete',
     'email taken': 'pf.errEmailTaken',
     'invalid invite': 'pf.errInvite',
     'invite required': 'pf.errInviteRequired',
@@ -243,6 +244,8 @@ function renderDone(message) {
 function renderAccount(status) {
   var acc = status.account;
   var purge = acc && acc.purge_at ? new Date(acc.purge_at) : null;
+  // The site owner (main admin) can never delete its account: the site must always keep an owner.
+  var ownerAccount = !!(acc && (acc.is_owner || acc.role === 'owner'));
   var html =
     '<div class="lb-ptitle">' + esc(t('pf.title')) + '</div>' +
     '<div class="pf-nick">' + esc(acc.nickname) + '</div>' +
@@ -251,6 +254,9 @@ function renderAccount(status) {
       '<span class="pf-key">' + esc(t('pf.emailLabel')) + '</span><span class="pf-val">' + esc(acc.email || '—') + '</span>' +
     '</div>' +
     '<div class="pf-note">' + esc(t('pf.boardNick')) + '</div>';
+  if (ownerAccount) {
+    html += '<div class="pf-note">' + esc(t('pf.ownerNoDelete')) + '</div>';
+  }
   if (purge) {
     html +=
       '<div class="pf-lead pf-warn">' + esc(t('pf.purgeWarn', { date: purge.toLocaleString() })) + '</div>' +
@@ -266,7 +272,8 @@ function renderAccount(status) {
     '<button class="pf-btn" id="pf-email" type="button">' + esc(t('pf.changeEmail')) + '</button>' +
     '<button class="pf-btn" id="pf-password" type="button">' + esc(t('pf.changePassword')) + '</button>' +
     '<button class="pf-btn" id="pf-logout" type="button">' + esc(t('pf.logout')) + '</button>' +
-    '<button class="pf-btn pf-danger" id="pf-delete" type="button">' + esc(t('pf.delete')) + '</button>' +
+    '<button class="pf-btn pf-danger" id="pf-delete" type="button"' +
+      (ownerAccount ? ' disabled title="' + esc(t('pf.ownerNoDelete')) + '"' : '') + '>' + esc(t('pf.delete')) + '</button>' +
     '</div>';
 
   var panel = frame(html, false);

@@ -100,7 +100,7 @@ function disabledAdminControllers() {
   return {
     session: { get: notFound },
     invites: { get: notFound, post: notFound },
-    accounts: { get: notFound, purge: notFound, cancelDeletion: notFound, update: notFound, lock: notFound },
+    accounts: { get: notFound, purge: notFound, cancelDeletion: notFound, update: notFound, lock: notFound, setRole: notFound, transferOwner: notFound },
     scores: { get: notFound, delete: notFound },
     settings: { get: notFound, put: notFound },
     tickets: { get: notFound, reply: notFound, delete: notFound },
@@ -161,6 +161,8 @@ function createApiRouter({ controllers, adminControllers, logger, bodyLimit }) {
   api.post('/admin/accounts/cancel-delete', (req, res, next) => via(res, next, () => adminControllers.accounts.cancelDeletion(requestContext(req))));
   api.post('/admin/accounts/update', (req, res, next) => via(res, next, () => adminControllers.accounts.update(requestContext(req))));
   api.post('/admin/accounts/lock', (req, res, next) => via(res, next, () => adminControllers.accounts.lock(requestContext(req))));
+  api.post('/admin/accounts/role', (req, res, next) => via(res, next, () => adminControllers.accounts.setRole(requestContext(req))));
+  api.post('/admin/accounts/transfer-owner', (req, res, next) => via(res, next, () => adminControllers.accounts.transferOwner(requestContext(req))));
 
   api.get('/admin/scores', (req, res, next) => via(res, next, () => adminControllers.scores.get(requestContext(req))));
   api.post('/admin/scores/delete', (req, res, next) => via(res, next, () => adminControllers.scores.delete(requestContext(req))));

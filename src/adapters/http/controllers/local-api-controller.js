@@ -36,11 +36,15 @@ function isJsonContentType(value) {
 
 function accountDto(account) {
   if (!account) return null;
+  const role = account.role || (account.isAdmin ? 'admin' : 'player');
   return {
     uid: account.uid,
     nickname: account.nickname,
     email: account.email,
-    is_admin: !!account.isAdmin,
+    is_admin: !!account.isAdmin || role !== 'player',
+    is_owner: role === 'owner',
+    role,
+    permissions: Array.isArray(account.permissions) ? account.permissions : [],
     purge_at: account.purgeAt ?? null,
     last_rename_at: account.lastRenameAt ?? null,
     online_linked: !!account.onlineCid,

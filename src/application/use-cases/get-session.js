@@ -1,3 +1,5 @@
+import { permissionsOf, roleOf } from '../../domain/roles.js';
+
 /**
  * Use case: resolve the current session into an account summary, or null when there is no
  * valid session (unknown/expired token, the account was purged meanwhile, or it is locked).
@@ -15,11 +17,14 @@ export async function getSession({ sessionToken, users, sessions, identity, now 
     return null;
   }
   sessions.touch(tokenHash, now);
+  const role = roleOf(user);
   return {
     uid: user.uid,
     nickname: user.nickname,
     email: user.email,
-    isAdmin: user.isAdmin,
+    isAdmin: role !== 'player',
+    role,
+    permissions: permissionsOf(user),
     purgeAt: user.purgeAt,
     lastRenameAt: user.lastRenameAt ?? null,
     onlineCid: user.onlineCid ?? null,

@@ -59,7 +59,10 @@ import { adminListTickets } from './application/use-cases/admin-list-tickets.js'
 import { adminPurgeAccount } from './application/use-cases/admin-purge-account.js';
 import { adminReplyTicket } from './application/use-cases/admin-reply-ticket.js';
 import { adminSetAccountLocked } from './application/use-cases/admin-set-account-locked.js';
+import { adminSetAccountRole } from './application/use-cases/admin-set-account-role.js';
+import { adminTransferOwner } from './application/use-cases/admin-transfer-owner.js';
 import { adminUpdateAccount } from './application/use-cases/admin-update-account.js';
+import { ensureOwner } from './application/use-cases/ensure-owner.js';
 import { countUnreadTickets } from './application/use-cases/count-unread-tickets.js';
 import { getSession } from './application/use-cases/get-session.js';
 import { getSettings } from './application/use-cases/get-settings.js';
@@ -171,6 +174,8 @@ export function createApplication({ argv = process.argv.slice(2), config: config
       adminPurgeAccount: (args) => adminPurgeAccount({ ...args, users, online: onlineBoard }),
       adminUpdateAccount: (args) => adminUpdateAccount({ ...args, users, sessions, identity, online: onlineBoard }),
       adminSetAccountLocked: (args) => adminSetAccountLocked({ ...args, users, sessions }),
+      adminSetAccountRole: (args) => adminSetAccountRole({ ...args, users }),
+      adminTransferOwner: (args) => adminTransferOwner({ ...args, users }),
       adminListScores: (args) => adminListScores({ ...args, userRuns, userProgress }),
       adminDeleteScore: (args) => adminDeleteScore({ ...args, userRuns, userProgress }),
       getSettings: (args) => getSettings({ ...args, settings }),
@@ -183,6 +188,10 @@ export function createApplication({ argv = process.argv.slice(2), config: config
       submitTicket: (args) => submitTicket({ ...args, tickets, settings, identity, users }),
       markTicketRead: (args) => markTicketRead({ ...args, tickets }),
     };
+
+    // Startup guard: any existing database always keeps exactly one owner (see ensureOwner).
+    const ownerGuard = ensureOwner({ users, now: clock.nowIso() });
+    if (ownerGuard.promoted) logger.info(`promoted account ${ownerGuard.promoted} to site owner`);
 
     // Interface adapters: framework-agnostic controllers
     const controllers = createLocalApiController({

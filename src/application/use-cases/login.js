@@ -1,5 +1,6 @@
 import { DomainError, UnauthorizedError, ValidationError } from '../../domain/errors.js';
 import { accountIdentifier } from '../../domain/password.js';
+import { permissionsOf, roleOf } from '../../domain/roles.js';
 
 /**
  * Use case: log in to a local account with nickname (or email) + password.
@@ -25,9 +26,17 @@ export async function login({ input, now, users, sessions, identity }) {
   const token = identity.createSessionToken();
   sessions.create({ tokenHash: identity.hashToken(token), uid: user.uid, createdAt: now, lastSeen: now });
 
+  const role = roleOf(user);
   return {
     ok: true,
-    account: { uid: user.uid, nickname: user.nickname, email: user.email, isAdmin: user.isAdmin },
+    account: {
+      uid: user.uid,
+      nickname: user.nickname,
+      email: user.email,
+      isAdmin: role !== 'player',
+      role,
+      permissions: permissionsOf(user),
+    },
     deletionCancelled,
     token,
   };

@@ -200,12 +200,14 @@ export class InMemoryUserRepository extends UserRepository {
 
   create(user) {
     const uid = user.uid ?? `uid-${this.nextId++}`;
-    this.users.set(uid, { isAdmin: false, lockedAt: null, ...user, uid });
+    const role = user.role === 'owner' || user.role === 'admin' ? user.role : (user.isAdmin ? 'admin' : 'player');
+    const permissions = role === 'admin' && Array.isArray(user.permissions) ? [...user.permissions] : [];
+    this.users.set(uid, { lockedAt: null, ...user, role, permissions, isAdmin: role !== 'player', uid });
     return uid;
   }
 
   countAdmins() {
-    return [...this.users.values()].filter((user) => user.isAdmin).length;
+    return [...this.users.values()].filter((user) => (user.role ?? (user.isAdmin ? 'admin' : 'player')) !== 'player').length;
   }
 
   existsNickname(nickname) {
@@ -250,6 +252,18 @@ export class InMemoryUserRepository extends UserRepository {
     if (user) this.users.set(uid, { ...user, lockedAt: lockedAt ?? null, updatedAt });
   }
 
+  setRole({ uid, role, permissions, updatedAt }) {
+    const user = this.users.get(uid);
+    if (!user) return;
+    this.users.set(uid, {
+      ...user,
+      role,
+      permissions: role === 'admin' && Array.isArray(permissions) ? [...permissions] : [],
+      isAdmin: role !== 'player',
+      updatedAt,
+    });
+  }
+
   findByOnlineCid(onlineCid) {
     if (!onlineCid) return null;
     return [...this.users.values()].find((user) => user.onlineCid === onlineCid) ?? null;
@@ -274,9 +288,20 @@ export class InMemoryUserRepository extends UserRepository {
   }
 
   listAll() {
-    return [...this.users.values()].map(({ uid, nickname, email, isAdmin, purgeAt, lockedAt, createdAt }) => ({
-      uid, nickname, email: email ?? null, isAdmin: !!isAdmin, purgeAt: purgeAt ?? null, lockedAt: lockedAt ?? null, createdAt: createdAt ?? null,
-    }));
+    return [...this.users.values()].map((user) => {
+      const role = user.role ?? (user.isAdmin ? 'admin' : 'player');
+      return {
+        uid: user.uid,
+        nickname: user.nickname,
+        email: user.email ?? null,
+        role,
+        permissions: role === 'admin' && Array.isArray(user.permissions) ? [...user.permissions] : [],
+        isAdmin: role !== 'player',
+        purgeAt: user.purgeAt ?? null,
+        lockedAt: user.lockedAt ?? null,
+        createdAt: user.createdAt ?? null,
+      };
+    });
   }
 }
 

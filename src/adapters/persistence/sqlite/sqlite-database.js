@@ -1,5 +1,6 @@
 import { Database } from 'bun:sqlite';
 
+import { PERMISSIONS } from '../../../domain/roles.js';
 import { SCHEMA } from '../schema.js';
 
 /**
@@ -71,6 +72,21 @@ export class SqliteDatabase {
     }
     if (!columns.includes('locked_at')) {
       this.connection.exec('ALTER TABLE users ADD COLUMN locked_at TEXT');
+    }
+    // Role model (owner / co-admin with permissions / player): older databases only had is_admin.
+    // Legacy admins become co-admins with the full permission set; the earliest one becomes the owner.
+    if (!columns.includes('role')) {
+      this.connection.exec("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'player'");
+      this.connection.exec('ALTER TABLE users ADD COLUMN permissions TEXT');
+      this.transaction(() => {
+        this.connection.exec("UPDATE users SET role = 'admin' WHERE is_admin = 1");
+        this.connection.exec(
+          "UPDATE users SET role = 'owner' WHERE uid = (SELECT uid FROM users WHERE role = 'admin' ORDER BY created_at ASC, uid ASC LIMIT 1)",
+        );
+        this.prepare("UPDATE users SET permissions = ? WHERE role = 'admin'").run(JSON.stringify(PERMISSIONS));
+      });
+    } else if (!columns.includes('permissions')) {
+      this.connection.exec('ALTER TABLE users ADD COLUMN permissions TEXT');
     }
     this.connection.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email IS NOT NULL');
     this.connection.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_online_cid ON users(online_cid) WHERE online_cid IS NOT NULL');

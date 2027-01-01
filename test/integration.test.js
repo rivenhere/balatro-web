@@ -694,14 +694,24 @@ describe('/api/local/session (local accounts)', () => {
     });
     assert.equal(oldLogin.status, 401);
 
-    // Deletion: logout is immediate, login during the grace period cancels
-    const del = await call('POST', '/api/local/session/delete', { headers: { Cookie: cookie2 } });
+    // The owner account can never request deletion (the site must always keep an owner)
+    const ownerDel = await call('POST', '/api/local/session/delete', { headers: { Cookie: cookie2 } });
+    assert.equal(ownerDel.status, 409);
+    assert.equal(ownerDel.json.error, 'cannot delete owner');
+
+    // A regular player may request deletion: logout is immediate, login during the grace period cancels
+    const bobReg = await call('POST', '/api/local/session/register', {
+      json: { nickname: 'Bob', password: 'bob-password-789' },
+    });
+    assert.equal(bobReg.status, 201);
+    const bobCookie = bobReg.headers.get('set-cookie').split(';')[0];
+    const del = await call('POST', '/api/local/session/delete', { headers: { Cookie: bobCookie } });
     assert.equal(del.status, 200);
     assert.equal(del.json.purge_at !== undefined, true);
-    const meDeleted = await call('GET', '/api/local/session', { headers: { Cookie: cookie2 } });
+    const meDeleted = await call('GET', '/api/local/session', { headers: { Cookie: bobCookie } });
     assert.equal(meDeleted.json.account, null);
     const back = await call('POST', '/api/local/session/login', {
-      json: { account: 'Alice', password: NEW },
+      json: { account: 'Bob', password: 'bob-password-789' },
     });
     assert.equal(back.status, 200);
     assert.equal(back.json.deletion_cancelled, true);
@@ -713,7 +723,7 @@ describe('/api/local/session (local accounts)', () => {
     const del2 = await call('POST', '/api/local/session/delete', { headers: { Cookie: cookie3 } });
     assert.equal(del2.status, 200);
     const back2 = await call('POST', '/api/local/session/login', {
-      json: { account: 'Alice', password: NEW },
+      json: { account: 'Bob', password: 'bob-password-789' },
     });
     assert.equal(back2.json.deletion_cancelled, true);
     const cookie4 = back2.headers.get('set-cookie').split(';')[0];

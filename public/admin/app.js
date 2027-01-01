@@ -29,6 +29,23 @@
     accounts: 'adm.tabAccounts',
     scores: 'adm.tabScores',
   };
+  // Permission key required by each tab (accounts is also open to the `admins` permission).
+  var TAB_PERM = {
+    settings: 'settings',
+    tickets: 'tickets',
+    invites: 'invites',
+    accounts: 'accounts',
+    scores: 'scores',
+  };
+  var ALL_PERMS = ['accounts', 'invites', 'tickets', 'scores', 'settings', 'admins'];
+  var PERM_KEYS = {
+    accounts: 'adm.permAccounts',
+    invites: 'adm.permInvites',
+    tickets: 'adm.permTickets',
+    scores: 'adm.permScores',
+    settings: 'adm.permSettings',
+    admins: 'adm.permAdmins',
+  };
 
   var state = { tab: 'settings', account: null };
   var bodyEl = null;
@@ -75,9 +92,14 @@
   }
 
   function errText(err) {
-    if (err && err.message === 'cannot delete self') return t('adm.cannotDeleteSelf');
+    var code = err && err.message ? err.message : '';
+    if (code === 'cannot delete self') return t('adm.cannotDeleteSelf');
+    if (code === 'cannot delete owner') return t('pf.ownerNoDelete');
+    if (code === 'cannot modify owner') return t('adm.cannotTouchOwner');
+    if (code === 'cannot grant permission') return t('adm.errCannotGrant');
+    if (code === 'target unavailable') return t('adm.errTargetUnavailable');
     if (err && err.status === 401) return t('adm.lead');
-    if (err && err.status === 403) return t('adm.notAdmin');
+    if (err && err.status === 403) return code === 'forbidden' ? t('adm.noPerm') : t('adm.notAdmin');
     return t('adm.errGeneric');
   }
 
@@ -94,9 +116,15 @@
     if (code === 'invalid password') return t('pf.errPassword');
     if (code === 'online unavailable') return t('pf.errOnlineDown');
     if (code === 'cannot lock self') return t('adm.cannotLockSelf');
+    if (code === 'cannot delete self') return t('adm.cannotDeleteSelf');
+    if (code === 'cannot delete owner') return t('pf.ownerNoDelete');
+    if (code === 'cannot modify owner') return t('adm.cannotTouchOwner');
+    if (code === 'cannot modify self') return t('adm.permSelf');
+    if (code === 'cannot grant permission') return t('adm.errCannotGrant');
+    if (code === 'target unavailable') return t('adm.errTargetUnavailable');
     if (err && err.status === 404) return t('adm.errGeneric');
     if (err && err.status === 401) return t('adm.lead');
-    if (err && err.status === 403) return t('adm.notAdmin');
+    if (err && err.status === 403) return code === 'forbidden' ? t('adm.noPerm') : t('adm.notAdmin');
     return t('adm.errGeneric');
   }
 
@@ -148,6 +176,32 @@
     return false;
   }
 
+  // ---------- role & permission helpers ----------
+
+  /** Site owner (main admin): has every permission and cannot be modified by co-admins. */
+  function isOwner() {
+    var acc = state.account;
+    return !!(acc && (acc.is_owner === true || acc.role === 'owner'));
+  }
+
+  /** Effective permission of the signed-in account (the owner has all of them). */
+  function hasPerm(perm) {
+    var acc = state.account;
+    if (!acc) return false;
+    if (isOwner()) return true;
+    if (acc.role === 'admin') return (acc.permissions || []).indexOf(perm) !== -1;
+    return false;
+  }
+
+  function canSeeTab(tab) {
+    if (tab === 'accounts') return hasPerm('accounts') || hasPerm('admins');
+    return hasPerm(TAB_PERM[tab]);
+  }
+
+  function visibleTabs() {
+    return TAB_ORDER.filter(canSeeTab);
+  }
+
   // ---------- page chrome ----------
 
   function setHeader() {
@@ -195,16 +249,22 @@
 
   function fail(err) {
     if (err && err.status === 401) { renderNeedLogin(); return; }
-    if (err && err.status === 403) { renderNotAdmin(); return; }
+    if (err && err.status === 403 && err.message !== 'forbidden') { renderNotAdmin(); return; }
     if (bodyEl) bodyEl.innerHTML = '<div class="empty">' + esc(errText(err)) + '</div>';
   }
 
   // ---------- panel shell ----------
 
   function renderPanel() {
+    var tabs = visibleTabs();
+    if (tabs.length === 0) {
+      notice(t('adm.noPerm'));
+      return;
+    }
+    if (tabs.indexOf(state.tab) === -1) state.tab = tabs[0];
     root.innerHTML =
       '<div class="tabs" id="adm-tabs">' +
-        TAB_ORDER.map(function (k) {
+        tabs.map(function (k) {
           return '<button class="tab' + (k === state.tab ? ' active' : '') + '" data-tab="' + k + '">' + esc(t(TAB_KEYS[k])) + '</button>';
         }).join('') +
       '</div>' +
@@ -671,41 +731,140 @@
       }).catch(function (err) {
         saveBtn.disabled = false;
         if (err && err.status === 401) { closeAccountModal(); renderNeedLogin(); return; }
-        if (err && err.status === 403) { closeAccountModal(); renderNotAdmin(); return; }
+        if (err && err.status === 403) { closeAccountModal(); boot(); return; }
         showModalErr(accountErrText(err));
       });
     });
     nickInput.focus();
   }
 
+  /** Role & permissions dialog for one non-owner account (co-admin toggle + permission checkboxes). */
+  function openRoleModal(acc) {
+    closeAccountModal();
+    var viewerOwner = isOwner();
+    var current = acc.role === 'admin' ? 'admin' : 'player';
+    var selected = acc.permissions || [];
+    var permHtml = ALL_PERMS.map(function (perm) {
+      var allowed = viewerOwner || hasPerm(perm);
+      var checked = allowed && selected.indexOf(perm) !== -1;
+      return '<label class="adm-perm">' +
+        '<input type="checkbox" data-perm="' + esc(perm) + '"' + (checked ? ' checked' : '') + (allowed ? '' : ' disabled') + '>' +
+        '<span>' + esc(t(PERM_KEYS[perm])) + '</span></label>';
+    }).join('');
+    var bd = document.createElement('div');
+    bd.className = 'adm-modal-backdrop';
+    bd.id = 'adm-modal';
+    bd.innerHTML =
+      '<div class="adm-modal" role="dialog" aria-modal="true">' +
+        '<h3>' + esc(t('adm.permTitle')) + ' · ' + esc(acc.nickname) + '</h3>' +
+        '<div class="status err" id="adm-role-err" hidden></div>' +
+        '<div class="adm-form">' +
+          '<div class="adm-field full">' +
+            '<label>' + esc(t('adm.permRole')) + '</label>' +
+            '<div class="adm-role-opts">' +
+              '<label><input type="radio" name="adm-role-opt" value="player"' + (current === 'player' ? ' checked' : '') + '> ' + esc(t('adm.permPlayer')) + '</label>' +
+              '<label><input type="radio" name="adm-role-opt" value="admin"' + (current === 'admin' ? ' checked' : '') + '> ' + esc(t('adm.permAdmin')) + '</label>' +
+            '</div>' +
+          '</div>' +
+          '<div class="adm-field full" id="adm-perm-box">' + permHtml + '</div>' +
+        '</div>' +
+        (viewerOwner ? '' : '<div class="adm-note">' + esc(t('adm.permGrantNote')) + '</div>') +
+        '<div class="adm-actions">' +
+          '<button class="btn" id="adm-role-cancel" type="button">' + esc(t('common.cancel')) + '</button>' +
+          '<button class="btn primary" id="adm-role-save" type="button">' + esc(t('adm.edSave')) + '</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(bd);
+
+    var errEl = bd.querySelector('#adm-role-err');
+    var permBox = bd.querySelector('#adm-perm-box');
+    var syncPerms = function () {
+      permBox.hidden = bd.querySelector('input[name="adm-role-opt"]:checked').value !== 'admin';
+    };
+    var radios = bd.querySelectorAll('input[name="adm-role-opt"]');
+    for (var r = 0; r < radios.length; r++) radios[r].addEventListener('change', syncPerms);
+    syncPerms();
+    bd.addEventListener('click', function (e) {
+      if (e.target === bd) closeAccountModal();
+    });
+    bd.querySelector('#adm-role-cancel').addEventListener('click', closeAccountModal);
+
+    var saveBtn = bd.querySelector('#adm-role-save');
+    saveBtn.addEventListener('click', function () {
+      errEl.hidden = true;
+      var role = bd.querySelector('input[name="adm-role-opt"]:checked').value;
+      var perms = [];
+      if (role === 'admin') {
+        var boxes = permBox.querySelectorAll('input[data-perm]');
+        for (var b = 0; b < boxes.length; b++) {
+          if (boxes[b].checked) perms.push(boxes[b].getAttribute('data-perm'));
+        }
+      }
+      saveBtn.disabled = true;
+      api('POST', '/accounts/role', { uid: acc.uid, role: role, permissions: perms }).then(function () {
+        closeAccountModal();
+        loadAccounts();
+        setStatus(t('adm.permSaved'), true);
+      }).catch(function (err) {
+        saveBtn.disabled = false;
+        if (err && err.status === 401) { closeAccountModal(); renderNeedLogin(); return; }
+        if (err && err.status === 403 && err.message !== 'forbidden') { closeAccountModal(); boot(); return; }
+        errEl.textContent = accountErrText(err);
+        errEl.hidden = false;
+      });
+    });
+  }
+
   function loadAccounts() {
     api('GET', '/accounts').then(function (res) {
       var list = res.accounts || [];
+      var ownerViewer = isOwner();
+      var canAccounts = hasPerm('accounts');
+      var canAdmins = hasPerm('admins');
       var rows = list.map(function (acc) {
         var pending = acc.purgeAt !== null && acc.purgeAt !== undefined;
         var locked = !!acc.lockedAt;
         var isSelf = state.account && acc.uid === state.account.uid;
+        var isOwnerRow = acc.role === 'owner';
         var statuses = '';
         if (pending) statuses += '<span class="badge">' + esc(t('adm.pendingDelete').replace('{d}', String(daysUntil(acc.purgeAt)))) + '</span>';
         if (locked) statuses += (statuses ? ' ' : '') + '<span class="badge locked">' + esc(t('adm.locked')) + '</span>';
-        // Deleting your own account would drop the panel session; the guard mirrors self-lock.
-        var purgeAttr = isSelf
-          ? ' disabled title="' + esc(t('adm.cannotDeleteSelf')) + '"'
-          : '';
+        var badge = isOwnerRow
+          ? ' <span class="badge owner">' + esc(t('adm.ownerTag')) + '</span>'
+          : (acc.role === 'admin' ? ' <span class="badge admin">' + esc(t('adm.adminTag')) + '</span>' : '');
+        // Row-action guards: missing `accounts` permission disables the whole account-management group;
+        // co-admins can never touch the owner row; self-lock / self-delete mirror the server guards.
+        var ownerBlocked = isOwnerRow && !ownerViewer;
+        var noAccounts = !canAccounts;
+        var editDisabled = noAccounts || ownerBlocked;
+        var lockDisabled = noAccounts || ownerBlocked || (isSelf && !locked);
+        var purgeDisabled = noAccounts || ownerBlocked || isSelf;
+        var editTitle = noAccounts ? t('adm.noPermBtn') : (ownerBlocked ? t('adm.cannotTouchOwner') : '');
+        var lockTitle = noAccounts ? t('adm.noPermBtn')
+          : (ownerBlocked ? t('adm.cannotTouchOwner') : ((isSelf && !locked) ? t('adm.cannotLockSelf') : ''));
+        var purgeTitle = noAccounts ? t('adm.noPermBtn')
+          : (ownerBlocked ? t('adm.cannotTouchOwner') : (isSelf ? t('adm.cannotDeleteSelf') : ''));
+        var dis = function (disabled, title) {
+          return (disabled ? ' disabled' : '') + (title ? ' title="' + esc(title) + '"' : '');
+        };
         return '<tr>' +
-          '<td><span class="adm-nick">' + esc(acc.nickname) + '</span>' +
-            (acc.isAdmin ? ' <span class="badge admin">' + esc(t('adm.adminTag')) + '</span>' : '') + '</td>' +
+          '<td><span class="adm-nick">' + esc(acc.nickname) + '</span>' + badge + '</td>' +
           '<td><span class="mono">' + esc(acc.uid) + '</span></td>' +
           '<td class="dim">' + esc(acc.email || '—') + '</td>' +
           '<td>' + (statuses || '<span class="dim">—</span>') + '</td>' +
           '<td class="dim">' + esc(fmtDate(acc.createdAt)) + '</td>' +
           '<td class="actions">' +
-            '<button class="btn" data-edit="' + esc(acc.uid) + '">' + esc(t('adm.edit')) + '</button>' +
-            '<button class="btn" data-lock="' + esc(acc.uid) + '" data-locked="' + (locked ? '1' : '0') + '"' +
-              (isSelf && !locked ? ' disabled title="' + esc(t('adm.cannotLockSelf')) + '"' : '') + '>' +
+            '<button class="btn" data-edit="' + esc(acc.uid) + '"' + dis(editDisabled, editTitle) + '>' + esc(t('adm.edit')) + '</button>' +
+            (canAdmins && !isOwnerRow
+              ? '<button class="btn" data-role="' + esc(acc.uid) + '"' + (isSelf ? ' disabled title="' + esc(t('adm.permSelf')) + '"' : '') + '>' + esc(t('adm.permBtn')) + '</button>'
+              : '') +
+            '<button class="btn" data-lock="' + esc(acc.uid) + '" data-locked="' + (locked ? '1' : '0') + '"' + dis(lockDisabled, lockTitle) + '>' +
               esc(locked ? t('adm.unlock') : t('adm.lock')) + '</button>' +
-            (pending ? '<button class="btn" data-cancel="' + esc(acc.uid) + '">' + esc(t('adm.cancelDelete')) + '</button>' : '') +
-            '<button class="btn danger" data-purge="' + esc(acc.uid) + '"' + purgeAttr + '>' + esc(t('adm.purge')) + '</button>' +
+            (pending ? '<button class="btn" data-cancel="' + esc(acc.uid) + '"' + dis(noAccounts || ownerBlocked, editTitle) + '>' + esc(t('adm.cancelDelete')) + '</button>' : '') +
+            '<button class="btn danger" data-purge="' + esc(acc.uid) + '"' + dis(purgeDisabled, purgeTitle) + '>' + esc(t('adm.purge')) + '</button>' +
+            (ownerViewer && !isSelf && !isOwnerRow
+              ? '<button class="btn" data-transfer="' + esc(acc.uid) + '">' + esc(t('adm.transfer')) + '</button>'
+              : '') +
           '</td>' +
         '</tr>';
       }).join('');
@@ -759,6 +918,29 @@
           btn.disabled = true;
           api('POST', '/accounts/purge', { uid: btn.getAttribute('data-purge') }).then(function () {
             loadAccounts();
+          }).catch(function (err) {
+            btn.disabled = false;
+            setStatus(errText(err), false);
+          });
+        });
+      }
+      var roles = bodyEl.querySelectorAll('[data-role]');
+      for (var r = 0; r < roles.length; r++) {
+        roles[r].addEventListener('click', function (e) {
+          var uid = e.currentTarget.getAttribute('data-role');
+          var acc = list.filter(function (a) { return a.uid === uid; })[0];
+          if (acc) openRoleModal(acc);
+        });
+      }
+      var transfers = bodyEl.querySelectorAll('[data-transfer]');
+      for (var tr = 0; tr < transfers.length; tr++) {
+        transfers[tr].addEventListener('click', function (e) {
+          var btn = e.currentTarget;
+          if (!armButton(btn, t('adm.confirmTransfer'))) return;
+          btn.disabled = true;
+          api('POST', '/accounts/transfer-owner', { uid: btn.getAttribute('data-transfer') }).then(function () {
+            // This account is a regular player now: re-boot so the panel reflects the new role.
+            boot();
           }).catch(function (err) {
             btn.disabled = false;
             setStatus(errText(err), false);

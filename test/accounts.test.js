@@ -88,7 +88,14 @@ describe('account use cases (in-memory fakes)', () => {
     const result = await doRegister({ nickname: 'Alice', email: 'a@b.co', password: PASS });
     assert.equal(result.ok, true);
     assert.equal('recoveryCode' in result, false);
-    assert.deepEqual(result.account, { uid: result.account.uid, nickname: 'Alice', email: 'a@b.co', isAdmin: true });
+    assert.deepEqual(result.account, {
+      uid: result.account.uid,
+      nickname: 'Alice',
+      email: 'a@b.co',
+      isAdmin: true,
+      role: 'owner',
+      permissions: [],
+    });
     const user = users.findByUid(result.account.uid);
     assert.equal(user.passHash, `hash(${PASS})`);
     assert.equal(await getSession({ sessionToken: result.token, users, sessions, identity, now: NOW }).then((s) => s.nickname), 'Alice');
@@ -174,6 +181,12 @@ describe('account use cases (in-memory fakes)', () => {
   });
 
   test('deletion grace period: schedule, cancel by login, purge when due', async () => {
+    // The owner account can never be deleted; the flow is exercised with a regular account.
+    const owner = await doRegister({ nickname: 'Owner', password: PASS });
+    await assert.rejects(
+      () => requestAccountDeletion({ uid: owner.account.uid, now: NOW, users, sessions, graceDays: 7 }),
+      (error) => error instanceof ConflictError && error.code === 'cannot delete owner',
+    );
     const reg = await doRegister({ nickname: 'Alice', password: PASS });
     const deletion = await requestAccountDeletion({ uid: reg.account.uid, now: NOW, users, sessions, graceDays: 7 });
     assert.equal(deletion.purgeAt, new Date(Date.parse(NOW) + 7 * DAY_MS).toISOString());
@@ -190,6 +203,7 @@ describe('account use cases (in-memory fakes)', () => {
   });
 
   test('cancelAccountDeletion clears the deadline directly', async () => {
+    await doRegister({ nickname: 'Owner', password: PASS });
     const reg = await doRegister({ nickname: 'Alice', password: PASS });
     await requestAccountDeletion({ uid: reg.account.uid, now: NOW, users, sessions, graceDays: 7 });
     await assert.deepEqual(await cancelAccountDeletion({ uid: reg.account.uid, now: NOW, users }), { ok: true });

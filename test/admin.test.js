@@ -114,7 +114,13 @@ describe('admin API (first account bootstraps as admin)', () => {
 
     const session = await call('GET', '/api/local/admin/session', { headers: { Cookie: adminCookie } });
     assert.equal(session.status, 200);
-    assert.deepEqual(session.json, { ok: true, admin: true });
+    assert.deepEqual(session.json, {
+      ok: true,
+      admin: true,
+      owner: true,
+      role: 'owner',
+      permissions: ['accounts', 'invites', 'tickets', 'scores', 'settings', 'admins'],
+    });
 
     // anonymous callers are unauthorized
     const anon = await call('GET', '/api/local/admin/session');
@@ -168,7 +174,7 @@ describe('admin API (first account bootstraps as admin)', () => {
     assert.equal(forbidden.status, 403);
     assert.deepEqual(forbidden.json, { ok: false, error: 'forbidden' });
     const forbiddenSession = await call('GET', '/api/local/admin/session', { headers: { Cookie: playerCookie } });
-    assert.deepEqual(forbiddenSession.json, { ok: true, admin: false });
+    assert.deepEqual(forbiddenSession.json, { ok: true, admin: false, owner: false, role: 'player', permissions: [] });
   });
 
   test('accounts: list, cancel a pending deletion, purge immediately', async () => {

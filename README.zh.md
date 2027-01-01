@@ -14,7 +14,8 @@
 - **本地 PK 排行榜**：底注征程榜与进度榜（`/api/local/leaderboard`、`/api/local/progress`），作弊档（`all_unlocked`）不上榜。
 - **个人中心改昵称（含冷却）**：改名受冷却限制（默认 7 天，管理员可设为 0 关闭），新昵称不能与现有账号重名；已绑定在线榜的账号改名会先同步在线榜昵称，在线侧冷却/重名/不可用会阻止本地改名，两边名字不会漂移。
 - **个人中心自助改邮箱**：个人中心还可以添加、修改或清除账号邮箱（作为登录邮箱），邮箱在全站账号间保持唯一。
-- **管理员编辑与锁定账号**：管理面板「账号」页可以**编辑**任意账号（改昵称、改邮箱、重置密码——重置密码或锁定账号会立即让该账号所有登录态失效），也可以**锁定 / 解锁**；被锁定的账号无法登录（密码正确返回 403 `account locked`，密码错误仍返回 401），已有的残留会话也会被拒绝；管理员不能锁定或删除自己的账号（自家删号仍走个人中心的冷静期流程）。管理员改昵称不受冷却限制（也不改写该账号的改名计时）。
+- **角色与权限（主管理员 / 副管理员 / 玩家）**：账号分为 `player`（玩家）、`admin`（副管理员）和全站唯一的 `owner`（主管理员）；第一个注册的账号自动成为主管理员。权限共 6 项：`accounts`（编辑/锁定/删除账号）、`invites`（邀请码）、`tickets`（反馈收件箱）、`scores`（排行榜成绩）、`settings`（设置）、`admins`（任免副管理员），主管理员拥有全部权限。主管理员在账号行的「权限」弹窗里给副管理员勾选权限；管理面板只显示当前账号有权限的页签，所有管理接口在服务端同样校验权限。副管理员永远不能碰主管理员（编辑、锁定、解锁、删除、改角色、转让都会被拒绝：`409 cannot modify owner` / `cannot delete owner`），任何人不能改自己的角色；持有 `admins` 权限的副管理员可以任免其他副管理员，但只能授予自己拥有的权限（`409 cannot grant permission`）。主管理员可以把主管理员身份**转让**给任意可用账号（二次确认）：原主管理员变回玩家，目标账号成为受保护的新主管理员。主管理员账号在个人中心也不能删除（`409 cannot delete owner`，删除按钮禁用并给出提示）。若数据库里没有任何管理员（例如旧库），启动时会把最早的副管理员（没有则最早的账号）提升为主管理员，站点不会失去管理员。
+- **管理员编辑与锁定账号**：管理面板「账号」页中有 `accounts` 权限的管理员可以**编辑**任意账号（改昵称、改邮箱、重置密码——重置密码或锁定账号会立即让该账号所有登录态失效），也可以**锁定 / 解锁**；被锁定的账号无法登录（密码正确返回 403 `account locked`，密码错误仍返回 401），已有的残留会话也会被拒绝；管理员不能锁定或删除自己的账号（自家删号仍走个人中心的冷静期流程），也永远不能修改主管理员。管理员改昵称不受冷却限制（也不改写该账号的改名计时）。
 - **在线榜打通**：本地账号首次登录自动绑定浏览器云 ID（`users.online_cid`；已被其他账号占用的云 ID 不会被抢占，冲突时生成新的 `bal-xxxx-xxxx-xxxx`）。在线榜的读写在浏览器侧一律走本地服务器 `/api/local/online/*` 代理（署名 = 账号昵称，身份 = 绑定的云 ID），同源请求、无 CORS；删号（冷静期到期清理或管理员直接删除）会先调用官方站 `/api/leave` 清除该云 ID 的在线成绩与进度，失败则保留账号等待下次重试。
 - **纯静态部署自动降级**：只部署 `public/` 时，前端探测不到 `/api/local/status` 就静默进入 `nosync` 模式，存档只落浏览器 IndexedDB。
 - **Docker（GitHub Actions 多架构镜像）**：`oven/bun:1-alpine` 镜像由 GitHub Actions 构建 `linux/amd64` + `linux/arm64` 并推送到 GHCR（`ghcr.io/rivenhere/balatro-web`）；**镜像不含游戏包**，启动前检查 `<web-dir>/game/love/` 下是否有 `game.love` 或 `game.love.part1` + `game.love.part2`，缺失则直接报错退出；`compose.yaml` 直接拉取镜像并只读挂载 `./public/game/love`。
@@ -65,7 +66,7 @@ bun install
 bun run build:love -- <base-game.love>
 
 bun run dev      # http://127.0.0.1:3000
-bun test         # 108 个用例
+bun test         # 119 个用例
 ```
 
 启动前会检查 `public/game/love/`（或 `--web-dir` 对应目录）里是否存在 `game.love`，或同时存在非空的 `game.love.part1` 与 `game.love.part2`；找不到就打印提示并退出，不会带着缺失游戏包的站点空跑。
@@ -84,17 +85,20 @@ bun test         # 108 个用例
 存档与本地 PK 榜成绩按账号 `(uid, slot)` 归属，换设备登录同一账号即可恢复。恢复码只用于在线榜
 （`balatro.025060.xyz` / Riven 侧）加密浏览器私钥，不属于本地服务器账号。
 
-个人中心可以修改密码、**修改昵称**、**修改邮箱**、退出或申请删号。邮箱为选填，也可作为登录账号；留空即清除，已被其他账号占用的邮箱会被拒绝。改昵称有冷却（默认 7 天，管理员可调，0 表示不限制），
+个人中心可以修改密码、**修改昵称**、**修改邮箱**、退出或申请删号。主管理员账号不能删除（「删除账号」按钮禁用并提示，接口返回 409 `cannot delete owner`），要移交站点请先转让主管理员。邮箱为选填，也可作为登录账号；留空即清除，已被其他账号占用的邮箱会被拒绝。改昵称有冷却（默认 7 天，管理员可调，0 表示不限制），
 冷却中再改会提示剩余天数；未绑定在线榜的账号只在本地改名，已绑定的账号会先改在线榜昵称再改本地，
 在线侧拒绝（冷却/重名/服务不可用）时本地名字保持不变。本地榜与工单都按 `uid` 关联账号，改名后自动显示新昵称。
 在线榜的云 ID 绑定与代理见上文「功能」；`/api/local/online/*` 的写入与绑定需要登录，公开榜读取不需要。
 
-没有管理员令牌：**第一个注册的账号自动成为管理员**，个人中心里会出现「管理员面板」按钮，
-点击后在新标签页打开整页式管理面板 `/admin/`。
-`invite` 模式下首个注册同样豁免邀请码要求（否则没人能发出第一枚邀请码）。管理员账号被删除后，
-下一个注册的账号自动成为管理员。
+没有管理员令牌：**第一个注册的账号自动成为主管理员**（`owner`；旧库里的最早一个管理员会在启动迁移为主管理员），
+个人中心里会出现「管理员面板」按钮，点击后在新标签页打开整页式管理面板 `/admin/`。
+`invite` 模式下首个注册同样豁免邀请码要求（否则没人能发出第一枚邀请码）。主管理员拥有全部 6 项权限，
+也是唯一能转让主管理员的角色；旧库中其余管理员迁移为拥有全部权限的副管理员。
+如果数据库里一个管理员都没有（例如从旧备份恢复），启动时会把最早的副管理员（没有则最早的账号）提升为主管理员，
+站点不会失去管理员。
 
-管理面板「账号」页每行提供**编辑**（改昵称、改邮箱、重置密码；密码留空则不改；所有本地字段先全部校验再写入）、**锁定 / 解锁**（锁定需再点一次确认，并立即清空该账号的所有登录态）、**删除**；被锁定的账号显示「已锁定」徽章，管理员自己那一行不能锁定也不能删除（两个按钮均禁用）。管理员面板的「设置」页直接修改数据库（保存后立即生效）：注册模式（`open` / `invite`）、
+管理面板「账号」页每行会显示主管理员 / 副管理员徽章，并提供**编辑**（改昵称、改邮箱、重置密码；密码留空则不改；所有本地字段先全部校验再写入）、**锁定 / 解锁**（锁定需再点一次确认，并立即清空该账号的所有登录态）、**权限**（选择 `admin` / `player` 并勾选允许的权限；非主管理员只能授予自己拥有的权限）、**转让主管理员**（仅主管理员可见，二次确认；自己变回玩家，对方成为新的主管理员）、**删除**；被锁定的账号显示「已锁定」徽章。当前账号无权操作的账号行会禁用按钮并给出提示（自己那一行不能锁定、删除或改角色；副管理员不能编辑、锁定、删除或改主管理员的角色）。
+管理面板只显示当前账号有权限的页签（「账号」页对持有 `accounts` 或 `admins` 权限者可见，「设置」需 `settings`，「成绩」需 `scores`，「邀请」需 `invites`，「反馈」需 `tickets`），服务端接口也会校验同一套权限。管理员面板的「设置」页直接修改数据库（保存后立即生效）：注册模式（`open` / `invite`）、
 删号冷静期、改名冷却天数（`rename_cooldown_days`，0 = 不限制）、在线榜服务地址（`online_api_base`，默认 `https://balatro.025060.xyz`，留空则关闭在线榜转发）、给管理员的反馈表单是否允许填写邮箱、以及可选的 SMTP 邮件通知（回复反馈时发信）。
 「关于」弹窗里只有一个**反馈**按钮，点击后选择收件人：**反馈给管理员**打开本地站内信面板（数据在 `tickets` 表，玩家给本服务器管理员留言并查看回复，未读回复在按钮上显示小红点）；**反馈给 Riven**打开经典表单向官方站的 `/api/feedback` 提交（邮箱必填，附带云 ID，回复通过邮箱联系）。「关于」里的 `rivenhere` 也可以点击打开官方站（`https://www.025060.xyz`）。
 
@@ -166,9 +170,11 @@ docker run -d --name balatro-web -p 3000:3000 \
 | `GET /api/local/status` | `{ ok: true, local: true, version, save: true, rename_cooldown_days }`，前端据此判断是否启用同步/本地榜 |
 | `POST /api/local/session/nickname` | 改昵称（需登录）：`{ nickname }`；冷却中 409 `{ error: "rename cooldown", remain_days }`、重名 409 `nickname taken`、在线侧重名 409 `online name taken`、在线不可用 503 `online unavailable`；成功返回 `{ ok: true, account }` |
 | `POST /api/local/session/email` | 改邮箱（需登录）：`{ email }`；空串/`null` 清除，缺省该字段则不改；非法 400 `invalid email`、被占用 409 `email taken`；成功返回 `{ ok: true, email }` |
-| `POST /api/local/admin/accounts/update` | 管理员编辑账号：`{ uid, nickname?, email?, password? }`，只改提供的字段；404 `account not found`、409 `email taken` / `nickname taken` / `online name taken` / `rename cooldown`、400 `invalid name` / `invalid email` / `invalid password` / `invalid json`；重置密码会让该账号所有登录态失效；返回 `{ ok: true }` |
-| `POST /api/local/admin/accounts/lock` | 管理员锁定/解锁账号：`{ uid, locked }`；锁定时删除该账号全部会话；409 `cannot lock self`；账号不存在 404；返回 `{ ok: true, locked }` |
-| `POST /api/local/admin/accounts/purge` | 管理员立即删除账号：`{ uid }`（跳过删号冷静期，先清理绑定的在线榜数据）；409 `cannot delete self`；账号不存在 404；返回 `{ ok: true }` |
+| `POST /api/local/admin/accounts/update` | 管理员（`accounts` 权限）编辑账号：`{ uid, nickname?, email?, password? }`，只改提供的字段；404 `account not found`、409 `email taken` / `nickname taken` / `online name taken` / `rename cooldown` / `cannot modify owner`（非主管理员操作主管理员），400 `invalid name` / `invalid email` / `invalid password` / `invalid json`；重置密码会让该账号所有登录态失效；返回 `{ ok: true }` |
+| `POST /api/local/admin/accounts/lock` | 管理员（`accounts` 权限）锁定/解锁账号：`{ uid, locked }`；锁定时删除该账号全部会话；409 `cannot lock self` / `cannot modify owner`；账号不存在 404；返回 `{ ok: true, locked }` |
+| `POST /api/local/admin/accounts/purge` | 管理员（`accounts` 权限）立即删除账号：`{ uid }`（跳过删号冷静期，先清理绑定的在线榜数据）；409 `cannot delete self` / `cannot delete owner`；账号不存在 404；返回 `{ ok: true }` |
+| `POST /api/local/admin/accounts/role` | 管理员（`admins` 权限）设置副管理员角色与权限：`{ uid, role: "admin" \| "player", permissions: ["accounts" \| "invites" \| "tickets" \| "scores" \| "settings" \| "admins"] }`；404 `account not found`、409 `cannot modify owner` / `cannot modify self` / `cannot grant permission`（非主管理员授予自己没有的权限）、400 `invalid role` / `invalid permission` / `invalid json`；返回 `{ ok: true, role, permissions }` |
+| `POST /api/local/admin/accounts/transfer-owner` | 仅主管理员：转让主管理员 `{ uid }`；调用者变回玩家，目标成为主管理员；非主管理员 403 `forbidden`、404 `account not found`、409 `cannot transfer to self` / `target unavailable`（目标被锁定、待删除或已是主管理员）；返回 `{ ok: true, owner_uid }` |
 | `POST /api/local/online/bind` | 绑定云 ID（需登录）：`{ cid }`，采用未被占用的合法浏览器云 ID，否则生成新的；可重复调用（保持首次绑定） |
 | `GET /api/local/online/leaderboard` | 代理在线榜列表（透传 `n`、`expand`；已登录时附带 `me=昵称`） |
 | `POST /api/local/online/leaderboard` | 代理在线榜成绩提交（需登录；`name`/`cid` 由服务器按账号填入） |

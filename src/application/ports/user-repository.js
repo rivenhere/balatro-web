@@ -1,11 +1,11 @@
 /** Port: account storage (users table). Only password salt + hash are stored, never plaintext. */
 export class UserRepository {
-  /** Create an account { uid, nickname, email, isAdmin, passSalt, passHash, purgeAt, createdAt, updatedAt }. */
+  /** Create an account { uid, nickname, email, isAdmin, role, permissions, passSalt, passHash, purgeAt, createdAt, updatedAt }. */
   create(_user) {
     throw new Error('UserRepository.create is not implemented');
   }
 
-  /** Number of admin accounts (used to bootstrap the first registered account as admin). */
+  /** Number of admin accounts (owner or co-admin) — used to bootstrap the first registered account as owner. */
   countAdmins() {
     throw new Error('UserRepository.countAdmins is not implemented');
   }
@@ -52,6 +52,11 @@ export class UserRepository {
     throw new Error('UserRepository.setLocked is not implemented');
   }
 
+  /** Replace the role and (for co-admins) permission list: { uid, role, permissions, updatedAt }. */
+  setRole(_change) {
+    throw new Error('UserRepository.setRole is not implemented');
+  }
+
   /** Account bound to a cloud ID on the online leaderboard, or null. */
   findByOnlineCid(_onlineCid) {
     throw new Error('UserRepository.findByOnlineCid is not implemented');
@@ -77,7 +82,7 @@ export class UserRepository {
     throw new Error('UserRepository.purge is not implemented');
   }
 
-  /** Every account for the admin panel: [{ uid, nickname, email, isAdmin, createdAt, purgeAt, lockedAt }]. */
+  /** Every account for the admin panel: [{ uid, nickname, email, role, permissions, isAdmin, createdAt, purgeAt, lockedAt }]. */
   listAll() {
     throw new Error('UserRepository.listAll is not implemented');
   }

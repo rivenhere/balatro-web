@@ -175,6 +175,9 @@ describe('account purge clears linked online records (in-memory fakes)', () => {
     invites = new InMemoryInviteRepository();
     identity = new InMemoryIdentity();
     online = new InMemoryOnlineBoard();
+    // The first registered account is the owner (which can never be deleted), so the purge
+    // target is a second, regular account.
+    await register({ input: { nickname: 'Owner', password: PASS }, now: NOW, users, sessions, invites, identity, regMode: 'open' });
     alice = await register({ input: { nickname: 'Alice', password: PASS }, now: NOW, users, sessions, invites, identity, regMode: 'open' });
     users.setOnlineCid({ uid: alice.account.uid, onlineCid: 'bal-aaaa-bbbb-cccc', updatedAt: NOW });
   });
