@@ -44,6 +44,11 @@ export class IdentityProvider {
     throw new Error('IdentityProvider.createInviteCode is not implemented');
   }
 
+  /** Random ticket id (UUID v4). */
+  createTicketId() {
+    throw new Error('IdentityProvider.createTicketId is not implemented');
+  }
+
   /** Constant-time comparison of two token hashes (admin cookie check). */
   hexTokensEqual(_a, _b) {
     throw new Error('IdentityProvider.hexTokensEqual is not implemented');

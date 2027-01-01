@@ -59,23 +59,26 @@ bun install
 bun run build:love -- <base-game.love>
 
 bun run dev      # http://127.0.0.1:3000
-bun test         # 74 test cases
+bun test         # 72 test cases
 ```
 
-Production mode: `bun start`. Environment variables:
+Production mode: `bun start`. **No environment variables are used** — startup paths come from CLI flags, and every application setting is stored in the SQLite `settings` table:
 
-| Variable | Default | Description |
+| Flag | Default | Description |
 |---|---|---|
-| `BALATRO_WEB_DIR` | `<repo>/public` | static site directory |
-| `BALATRO_DATA_DIR` | `<repo>/data` | SQLite data directory (`balatro.db`) |
-| `BALATRO_LISTEN` | `0.0.0.0` | listen address |
-| `BALATRO_PORT` | `3000` | listen port (`0` picks a random port) |
-| `BALATRO_REG_MODE` | `open` | registration mode: `open` / `invite` (one-time invite codes) |
-| `BALATRO_DELETE_GRACE_DAYS` | `7` | account deletion grace period in days (1–365) |
+| `--data-dir <path>` | `<repo>/data` | SQLite data directory (`balatro.db`) |
+| `--web-dir <path>` | `<repo>/public` | static site directory |
+| `--host <addr>` | `0.0.0.0` | listen address |
+| `--port <number>` | `3000` | listen port (`0` picks a random port) |
 
 There is no admin token: the **first registered account automatically becomes the admin** and gets
 the admin panel entry in the About popup. In `invite` mode that first registration is exempt from
 the invite requirement. If the admin account is deleted, the next registration becomes the admin.
+
+The admin panel's **Settings** tab edits the database directly (effective immediately): registration
+mode (`open` / `invite`), deletion grace period, whether feedback forms collect an email address,
+and optional SMTP settings for email notifications on ticket replies. Player feedback and replies
+live in the `tickets` table; unread replies show a red dot in the About popup.
 
 ## Getting game.love and the build script
 

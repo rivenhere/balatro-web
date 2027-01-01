@@ -59,23 +59,25 @@ bun install
 bun run build:love -- <base-game.love>
 
 bun run dev      # http://127.0.0.1:3000
-bun test         # 74 个用例
+bun test         # 72 个用例
 ```
 
-生产模式：`bun start`。可用环境变量：
+生产模式：`bun start`。**不使用任何环境变量**——启动路径由命令行参数给出，所有应用设置都保存在 SQLite 的 `settings` 表中：
 
-| 变量 | 默认值 | 说明 |
+| 参数 | 默认值 | 说明 |
 |---|---|---|
-| `BALATRO_WEB_DIR` | `<repo>/public` | 静态站点目录 |
-| `BALATRO_DATA_DIR` | `<repo>/data` | SQLite 数据目录（`balatro.db`） |
-| `BALATRO_LISTEN` | `0.0.0.0` | 监听地址 |
-| `BALATRO_PORT` | `3000` | 监听端口（`0` 为随机端口） |
-| `BALATRO_REG_MODE` | `open` | 注册模式：`open` 开放 / `invite` 邀请码 |
-| `BALATRO_DELETE_GRACE_DAYS` | `7` | 删号冷静期天数（1–365） |
+| `--data-dir <path>` | `<repo>/data` | SQLite 数据目录（`balatro.db`） |
+| `--web-dir <path>` | `<repo>/public` | 静态站点目录 |
+| `--host <addr>` | `0.0.0.0` | 监听地址 |
+| `--port <number>` | `3000` | 监听端口（`0` 为随机端口） |
 
 没有管理员令牌：**第一个注册的账号自动成为管理员**，「关于」弹窗里会出现管理员面板入口。
 `invite` 模式下首个注册同样豁免邀请码要求（否则没人能发出第一枚邀请码）。管理员账号被删除后，
 下一个注册的账号自动成为管理员。
+
+管理员面板的「设置」页直接修改数据库（保存后立即生效）：注册模式（`open` / `invite`）、
+删号冷静期、反馈表单是否允许填写邮箱、以及可选的 SMTP 邮件通知（回复反馈时发信）。
+玩家反馈与回复保存在 `tickets` 表中；有未读回复时「关于」弹窗的「站内信」会显示小红点。
 
 ## 获取 game.love 与构建脚本
 

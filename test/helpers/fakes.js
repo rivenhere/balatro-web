@@ -1,11 +1,15 @@
 import { Clock } from '../../src/application/ports/clock.js';
 import { ProgressRepository } from '../../src/application/ports/progress-repository.js';
+import { SettingsRepository } from '../../src/application/ports/settings-repository.js';
+import { TicketRepository } from '../../src/application/ports/ticket-repository.js';
+import { Mailer } from '../../src/application/ports/mailer.js';
 import { RunRepository } from '../../src/application/ports/run-repository.js';
 import { SaveRepository } from '../../src/application/ports/save-repository.js';
 import {
   EMPTY_SAVE,
   revisionOf,
 } from '../../src/domain/entities/save-snapshot.js';
+import { SETTING_DEFAULTS } from '../../src/domain/settings.js';
 
 export class FixedClock extends Clock {
   constructor(iso = '2026-12-30T10:00:00Z') {
@@ -358,7 +362,92 @@ export class InMemoryIdentity {
     return `INV-CODE-${String(this.counter).padStart(4, '0')}`;
   }
 
+  createTicketId() {
+    this.counter += 1;
+    return `ticket-${this.counter}`;
+  }
+
   hashToken(token) {
     return `hash(${token})`;
+  }
+}
+
+export class InMemorySettingsRepository extends SettingsRepository {
+  constructor() {
+    super();
+    this.values = { ...SETTING_DEFAULTS };
+  }
+
+  getAll() {
+    return { ...this.values };
+  }
+
+  get(key) {
+    return this.values[key] ?? null;
+  }
+
+  set(key, value, _nowIso) {
+    this.values[key] = String(value);
+  }
+}
+
+export class InMemoryTicketRepository extends TicketRepository {
+  constructor() {
+    super();
+    this.tickets = new Map();
+  }
+
+  create(ticket) {
+    this.tickets.set(ticket.id, { ...ticket, reply: null, repliedAt: null, readAt: null });
+    return ticket.id;
+  }
+
+  findById(id) {
+    return this.tickets.get(id) ?? null;
+  }
+
+  listMine(uid, guestCid) {
+    return [...this.tickets.values()]
+      .filter((t) => (uid && t.uid === uid) || (!uid && t.uid === null && t.guestCid && t.guestCid === guestCid))
+      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+  }
+
+  listAll() {
+    return [...this.tickets.values()].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+  }
+
+  setReply({ id, reply, repliedAt }) {
+    const t = this.tickets.get(id);
+    if (t) this.tickets.set(id, { ...t, reply, repliedAt, readAt: null });
+  }
+
+  markRead({ id, readAt }) {
+    const t = this.tickets.get(id);
+    if (t) this.tickets.set(id, { ...t, readAt });
+  }
+
+  countUnread(uid, guestCid) {
+    return this.listMine(uid, guestCid).filter((t) => t.reply !== null && t.readAt === null).length;
+  }
+
+  delete(id) {
+    this.tickets.delete(id);
+  }
+}
+
+export class InMemoryMailer extends Mailer {
+  constructor() {
+    super();
+    this.configured = false;
+    this.sent = [];
+  }
+
+  isConfigured() {
+    return this.configured;
+  }
+
+  async send(message) {
+    this.sent.push(message);
+    return true;
   }
 }

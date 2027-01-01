@@ -89,4 +89,27 @@ CREATE TABLE IF NOT EXISTS user_saves (
   updated_at TEXT NOT NULL,
   PRIMARY KEY (uid, slot)
 );
+-- ---------- v1 settings & tickets ----------
+-- All application settings are stored here (no environment variables for business config).
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+-- In-site feedback: players submit tickets, admins reply in the panel, unread replies badge the UI.
+-- uid identifies account owners; guest_cid identifies anonymous owners via their device cid.
+CREATE TABLE IF NOT EXISTS tickets (
+  id TEXT PRIMARY KEY,
+  uid TEXT,
+  guest_cid TEXT,
+  name TEXT NOT NULL,
+  email TEXT,
+  message TEXT NOT NULL,
+  reply TEXT,
+  created_at TEXT NOT NULL,
+  replied_at TEXT,
+  read_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_tickets_uid ON tickets(uid);
+CREATE INDEX IF NOT EXISTS idx_tickets_guest_cid ON tickets(guest_cid);
 `;

@@ -61,7 +61,7 @@ const ALLOWED_BUN_BUILTINS = {
 };
 // Third-party dependencies are allowed only in infrastructure (Express is used only for HTTP transport and static site)
 const ALLOWED_EXTERNAL = {
-  infrastructure: new Set(['express']),
+  infrastructure: new Set(['express', 'nodemailer']),
 };
 
 const files = listSourceFiles(SRC_DIR);

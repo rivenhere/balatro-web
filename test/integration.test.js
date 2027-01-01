@@ -12,13 +12,9 @@ import {
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'balatro-local-server-test-'));
 
-// Omit BALATRO_WEB_DIR: verify the default static directory <repo>/public
+// Omit --web-dir: verify the default static directory <repo>/public
 const app = createApplication({
-  env: {
-    BALATRO_DATA_DIR: dataDir,
-    BALATRO_LISTEN: '127.0.0.1',
-    BALATRO_PORT: '0',
-  },
+  argv: ['--data-dir', dataDir, '--host', '127.0.0.1', '--port', '0'],
 });
 const { port } = await app.server.start();
 const base = `http://127.0.0.1:${port}`;
@@ -57,7 +53,8 @@ describe('GET /api/local/status', () => {
     const res = await call('GET', '/api/local/status');
     assert.equal(res.status, 200);
     assert.deepEqual(res.json, {
-      ok: true, local: true, version: '1.0', save: true, reg_mode: 'open', delete_grace_days: 7, account: null,
+      ok: true, local: true, version: '1.0', save: true, reg_mode: 'open', delete_grace_days: 7,
+      ticket_email_enabled: false, smtp_configured: false, account: null,
     });
     assert.equal(res.headers.get('cache-control'), 'no-store');
     assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
@@ -495,11 +492,7 @@ describe('static site', () => {
 describe('persistence', () => {
   test('leaderboard and saves persist across restart (new instance on the same data dir)', async () => {
     const second = createApplication({
-      env: {
-        BALATRO_DATA_DIR: dataDir,
-        BALATRO_LISTEN: '127.0.0.1',
-        BALATRO_PORT: '0',
-      },
+      argv: ['--data-dir', dataDir, '--host', '127.0.0.1', '--port', '0'],
     });
     const started = await second.server.start();
     try {
@@ -554,7 +547,7 @@ describe('legacy database migration (single-row whole snapshot → per-slot)', (
 
     const check = async () => {
       const migrated = createApplication({
-        env: { BALATRO_DATA_DIR: legacyDir, BALATRO_LISTEN: '127.0.0.1', BALATRO_PORT: '0' },
+        argv: ['--data-dir', legacyDir, '--host', '127.0.0.1', '--port', '0'],
       });
       const started = await migrated.server.start();
       try {

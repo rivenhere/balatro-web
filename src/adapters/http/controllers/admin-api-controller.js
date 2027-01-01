@@ -78,5 +78,28 @@ export function createAdminApiController({ useCases, clock, logger }) {
         return useCases.adminDeleteScore({ input });
       }),
     },
+
+    settings: {
+      get: ({ sessionToken }) => guarded(sessionToken, () => useCases.getSettings()),
+      put: ({ sessionToken, body }) => guarded(sessionToken, () => {
+        const input = parseJsonObject(body);
+        if (input === null) return failResponse(400, 'invalid json');
+        return useCases.updateSettings({ input, now: clock.nowIso() });
+      }),
+    },
+
+    tickets: {
+      get: ({ sessionToken }) => guarded(sessionToken, () => useCases.adminListTickets()),
+      reply: ({ sessionToken, body }) => guarded(sessionToken, () => {
+        const input = parseJsonObject(body);
+        if (input === null) return failResponse(400, 'invalid json');
+        return useCases.adminReplyTicket({ input, now: clock.nowIso() });
+      }),
+      delete: ({ sessionToken, body }) => guarded(sessionToken, () => {
+        const input = parseJsonObject(body);
+        if (input === null || typeof input.id !== 'string' || input.id === '') return failResponse(400, 'invalid json');
+        return useCases.adminDeleteTicket({ id: input.id });
+      }),
+    },
   };
 }

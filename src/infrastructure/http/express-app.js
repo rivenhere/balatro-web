@@ -22,10 +22,13 @@ const KNOWN_PATHS = new Set([
   '/session/recovery-code',
   '/session/delete',
   '/session/delete/cancel',
+  '/tickets',
+  '/tickets/unread',
+  '/tickets/read',
 ]);
 const KNOWN_METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'DELETE']);
 // Exact-match public paths plus admin prefixes (the admin surface has parameter-free routes only)
-const ADMIN_PREFIXES = ['/admin/session', '/admin/invites', '/admin/accounts', '/admin/scores'];
+const ADMIN_PREFIXES = ['/admin/session', '/admin/invites', '/admin/accounts', '/admin/scores', '/admin/settings', '/admin/tickets'];
 
 /** Read the session cookie (bl_session) set by the account endpoints; null when absent. */
 function sessionTokenOf(req) {
@@ -78,6 +81,7 @@ function requestContext(req) {
   return {
     body: rawBody(req),
     headers: req.headers,
+    query: req.query,
     sessionToken: sessionTokenOf(req),
     ip: req.ip || req.socket?.remoteAddress || '',
     secure: req.secure || req.protocol === 'https',
@@ -92,6 +96,8 @@ function disabledAdminControllers() {
     invites: { get: notFound, post: notFound },
     accounts: { get: notFound, purge: notFound, cancelDeletion: notFound },
     scores: { get: notFound, delete: notFound },
+    settings: { get: notFound, put: notFound },
+    tickets: { get: notFound, reply: notFound, delete: notFound },
   };
 }
 
@@ -125,6 +131,11 @@ function createApiRouter({ controllers, adminControllers, logger, bodyLimit }) {
   api.post('/session/delete', (req, res, next) => via(res, next, () => controllers.session.requestDeletion(requestContext(req))));
   api.post('/session/delete/cancel', (req, res, next) => via(res, next, () => controllers.session.cancelDeletion(requestContext(req))));
 
+  api.get('/tickets', (req, res, next) => via(res, next, () => controllers.tickets.list(requestContext(req))));
+  api.get('/tickets/unread', (req, res, next) => via(res, next, () => controllers.tickets.unread(requestContext(req))));
+  api.post('/tickets', (req, res, next) => via(res, next, () => controllers.tickets.submit(requestContext(req))));
+  api.post('/tickets/read', (req, res, next) => via(res, next, () => controllers.tickets.read(requestContext(req))));
+
   api.get('/admin/session', (req, res, next) => via(res, next, () => adminControllers.session.get(requestContext(req))));
 
   api.get('/admin/invites', (req, res, next) => via(res, next, () => adminControllers.invites.get(requestContext(req))));
@@ -136,6 +147,13 @@ function createApiRouter({ controllers, adminControllers, logger, bodyLimit }) {
 
   api.get('/admin/scores', (req, res, next) => via(res, next, () => adminControllers.scores.get(requestContext(req))));
   api.post('/admin/scores/delete', (req, res, next) => via(res, next, () => adminControllers.scores.delete(requestContext(req))));
+
+  api.get('/admin/settings', (req, res, next) => via(res, next, () => adminControllers.settings.get(requestContext(req))));
+  api.put('/admin/settings', (req, res, next) => via(res, next, () => adminControllers.settings.put(requestContext(req))));
+
+  api.get('/admin/tickets', (req, res, next) => via(res, next, () => adminControllers.tickets.get(requestContext(req))));
+  api.post('/admin/tickets/reply', (req, res, next) => via(res, next, () => adminControllers.tickets.reply(requestContext(req))));
+  api.post('/admin/tickets/delete', (req, res, next) => via(res, next, () => adminControllers.tickets.delete(requestContext(req))));
 
   api.use((req, res) => {
     // The single-slot save path only supports PUT; all other methods return 405

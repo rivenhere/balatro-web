@@ -7,30 +7,46 @@ export const VERSION = '1.0';
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 /**
- * Read configuration from environment variables:
- *   BALATRO_WEB_DIR           static site directory (default <project root>/public; /app/web in the container)
- *   BALATRO_DATA_DIR          data directory (default <project root>/data; /data in the container)
- *   BALATRO_LISTEN            listen address (default 0.0.0.0)
- *   BALATRO_PORT              listen port (default 3000; 0 means a random port)
- *   BALATRO_REG_MODE          account registration mode: open (default) | invite
- *   BALATRO_DELETE_GRACE_DAYS account deletion grace period in days (default 7, min 1, max 365)
+ * Runtime startup options come from CLI flags, never environment variables — all application
+ * settings live in the SQLite `settings` table and are managed from the admin panel.
  *
- * There is no admin token: the first registered account becomes the admin (users.is_admin).
+ *   --data-dir <path>   data directory (default <project root>/data; /data in the container)
+ *   --web-dir <path>    static site directory (default <project root>/public)
+ *   --host <addr>       listen address (default 0.0.0.0)
+ *   --port <number>     listen port (default 3000; 0 picks a random port)
  */
-export function loadConfig(env = process.env) {
-  const webDir = path.resolve(env.BALATRO_WEB_DIR || path.join(PROJECT_ROOT, 'public'));
-  const dataDir = path.resolve(env.BALATRO_DATA_DIR || path.join(PROJECT_ROOT, 'data'));
-  const host = env.BALATRO_LISTEN || '0.0.0.0';
-  const rawPort = env.BALATRO_PORT === undefined || env.BALATRO_PORT === '' ? '3000' : env.BALATRO_PORT;
+export function parseArgs(argv = []) {
+  const options = {};
+  const flags = {
+    '--data-dir': 'dataDir',
+    '--web-dir': 'webDir',
+    '--host': 'host',
+    '--port': 'port',
+  };
+  for (let i = 0; i < argv.length; i += 1) {
+    const token = argv[i];
+    const eq = token.indexOf('=');
+    const flag = eq === -1 ? token : token.slice(0, eq);
+    const name = flags[flag];
+    if (!name) throw new Error(`unknown option: ${token}`);
+    const value = eq === -1 ? argv[++i] : token.slice(eq + 1);
+    if (value === undefined || value === '' || value.startsWith('--')) {
+      throw new Error(`missing value for ${flag}`);
+    }
+    options[name] = value;
+  }
+  return options;
+}
+
+export function loadConfig(argv = process.argv.slice(2)) {
+  const options = parseArgs(argv);
+  const webDir = path.resolve(options.webDir || path.join(PROJECT_ROOT, 'public'));
+  const dataDir = path.resolve(options.dataDir || path.join(PROJECT_ROOT, 'data'));
+  const host = options.host || '0.0.0.0';
+  const rawPort = options.port === undefined ? '3000' : options.port;
   const port = Number(rawPort);
   if (!Number.isInteger(port) || port < 0 || port > 65535) {
-    throw new Error(`invalid BALATRO_PORT: ${rawPort}`);
+    throw new Error(`invalid --port: ${rawPort}`);
   }
-  const regMode = env.BALATRO_REG_MODE === 'invite' ? 'invite' : 'open';
-  const rawGrace = env.BALATRO_DELETE_GRACE_DAYS === undefined || env.BALATRO_DELETE_GRACE_DAYS === ''
-    ? 7
-    : Number(env.BALATRO_DELETE_GRACE_DAYS);
-  if (!Number.isFinite(rawGrace)) throw new Error(`invalid BALATRO_DELETE_GRACE_DAYS: ${env.BALATRO_DELETE_GRACE_DAYS}`);
-  const deleteGraceDays = Math.max(1, Math.min(365, Math.floor(rawGrace)));
-  return Object.freeze({ version: VERSION, webDir, dataDir, host, port, regMode, deleteGraceDays });
+  return Object.freeze({ version: VERSION, webDir, dataDir, host, port });
 }

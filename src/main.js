@@ -24,6 +24,9 @@ import { SqliteProgressRepository } from './adapters/persistence/sqlite/sqlite-p
 import { SqliteRunRepository } from './adapters/persistence/sqlite/sqlite-run-repository.js';
 import { SqliteSaveRepository } from './adapters/persistence/sqlite/sqlite-save-repository.js';
 import { SqliteSessionRepository } from './adapters/persistence/sqlite/sqlite-session-repository.js';
+import { SqliteSettingsRepository } from './adapters/persistence/sqlite/sqlite-settings-repository.js';
+import { SqliteTicketRepository } from './adapters/persistence/sqlite/sqlite-ticket-repository.js';
+import { createSmtpMailer } from './infrastructure/email/smtp-mailer.js';
 import { SqliteUserProgressRepository } from './adapters/persistence/sqlite/sqlite-user-progress-repository.js';
 import { SqliteUserRepository } from './adapters/persistence/sqlite/sqlite-user-repository.js';
 import { SqliteUserRunRepository } from './adapters/persistence/sqlite/sqlite-user-run-repository.js';
@@ -36,6 +39,7 @@ import {
   createInviteCode,
   createSessionToken,
   createUid,
+  createTicketId,
   decryptSeed,
   encryptSeed,
   generateIdentity,
@@ -46,18 +50,25 @@ import {
 
 import { cancelAccountDeletion } from './application/use-cases/cancel-account-deletion.js';
 import { adminDeleteScore } from './application/use-cases/admin-delete-score.js';
+import { adminDeleteTicket } from './application/use-cases/admin-delete-ticket.js';
 import { adminListScores } from './application/use-cases/admin-list-scores.js';
+import { adminListTickets } from './application/use-cases/admin-list-tickets.js';
 import { adminPurgeAccount } from './application/use-cases/admin-purge-account.js';
+import { adminReplyTicket } from './application/use-cases/admin-reply-ticket.js';
+import { countUnreadTickets } from './application/use-cases/count-unread-tickets.js';
 import { getSession } from './application/use-cases/get-session.js';
+import { getSettings } from './application/use-cases/get-settings.js';
 import { getSave } from './application/use-cases/get-save.js';
 import { getStatus } from './application/use-cases/get-status.js';
 import { issueInvite } from './application/use-cases/issue-invite.js';
 import { listAccounts } from './application/use-cases/list-accounts.js';
 import { listInvites } from './application/use-cases/list-invites.js';
+import { listMyTickets } from './application/use-cases/list-my-tickets.js';
 import { listLeaderboard } from './application/use-cases/list-leaderboard.js';
 import { listProgress } from './application/use-cases/list-progress.js';
 import { login } from './application/use-cases/login.js';
 import { logout } from './application/use-cases/logout.js';
+import { markTicketRead } from './application/use-cases/mark-ticket-read.js';
 import { putSave } from './application/use-cases/put-save.js';
 import { regenerateRecoveryCode } from './application/use-cases/regenerate-recovery-code.js';
 import { register } from './application/use-cases/register.js';
@@ -65,6 +76,8 @@ import { requestAccountDeletion } from './application/use-cases/request-account-
 import { purgeExpiredAccounts } from './application/use-cases/purge-expired-accounts.js';
 import { submitProgress } from './application/use-cases/submit-progress.js';
 import { submitRun } from './application/use-cases/submit-run.js';
+import { submitTicket } from './application/use-cases/submit-ticket.js';
+import { updateSettings } from './application/use-cases/update-settings.js';
 
 // Identity adapter (infrastructure/crypto), exposed as the IdentityProvider port shape
 const identity = {
@@ -75,12 +88,13 @@ const identity = {
   createSessionToken,
   createUid,
   createInviteCode,
+  createTicketId,
   hashToken,
   hexTokensEqual,
 };
 
-export function createApplication({ env = process.env } = {}) {
-  const config = loadConfig(env);
+export function createApplication({ argv = process.argv.slice(2), config: configOverride = null } = {}) {
+  const config = configOverride ?? loadConfig(argv);
   fs.mkdirSync(config.dataDir, { recursive: true });
 
   const db = new SqliteDatabase(path.join(config.dataDir, 'balatro.db'));
@@ -94,6 +108,9 @@ export function createApplication({ env = process.env } = {}) {
     const saves = new SqliteSaveRepository({ db });
     const users = new SqliteUserRepository({ db });
     const sessions = new SqliteSessionRepository({ db });
+    const settings = new SqliteSettingsRepository({ db });
+    const tickets = new SqliteTicketRepository({ db });
+    const mailer = createSmtpMailer({ settings });
     const invites = new SqliteInviteRepository({ db });
     const userRuns = new SqliteUserRunRepository({ db });
     const userProgress = new SqliteUserProgressRepository({ db });
@@ -101,19 +118,26 @@ export function createApplication({ env = process.env } = {}) {
 
     // Use cases (depend on ports, not concrete implementations)
     const useCases = {
-      getStatus: (args = {}) => getStatus({ version: config.version, regMode: config.regMode, graceDays: config.deleteGraceDays, ...args }),
+      getStatus: (args = {}) => getStatus({
+        version: config.version,
+        regMode: settings.get('reg_mode'),
+        graceDays: Number(settings.get('delete_grace_days')),
+        ticketEmailEnabled: settings.get('ticket_email_enabled') === '1',
+        smtpConfigured: mailer.isConfigured(),
+        ...args,
+      }),
       listLeaderboard: (args = {}) => listLeaderboard({ ...args, runs, userRuns }),
       submitRun: (args) => submitRun({ ...args, runs, userRuns }),
       listProgress: (args = {}) => listProgress({ ...args, progress, userProgress }),
       submitProgress: (args) => submitProgress({ ...args, progress, userProgress }),
       getSave: (args = {}) => getSave({ ...args, saves, userSaves }),
       putSave: (args) => putSave({ ...args, saves, userSaves }),
-      register: (args) => register({ ...args, users, sessions, invites, identity, regMode: config.regMode }),
+      register: (args) => register({ ...args, users, sessions, invites, identity, regMode: settings.get('reg_mode') }),
       login: (args) => login({ ...args, users, sessions, identity }),
       getSession: (args) => getSession({ ...args, users, sessions, identity }),
       logout: (args) => logout({ ...args, sessions, identity }),
       regenerateRecoveryCode: (args) => regenerateRecoveryCode({ ...args, users, identity }),
-      requestAccountDeletion: (args) => requestAccountDeletion({ ...args, users, sessions, graceDays: config.deleteGraceDays }),
+      requestAccountDeletion: (args) => requestAccountDeletion({ ...args, users, sessions, graceDays: Number(settings.get('delete_grace_days')) }),
       cancelAccountDeletion: (args) => cancelAccountDeletion({ ...args, users }),
       purgeExpiredAccounts: (args) => purgeExpiredAccounts({ ...args, users }),
       listInvites: (args) => listInvites({ ...args, invites }),
@@ -122,6 +146,15 @@ export function createApplication({ env = process.env } = {}) {
       adminPurgeAccount: (args) => adminPurgeAccount({ ...args, users }),
       adminListScores: (args) => adminListScores({ ...args, runs, progress, userRuns, userProgress }),
       adminDeleteScore: (args) => adminDeleteScore({ ...args, runs, progress, userRuns, userProgress }),
+      getSettings: (args) => getSettings({ ...args, settings }),
+      updateSettings: (args) => updateSettings({ ...args, settings }),
+      adminListTickets: (args) => adminListTickets({ ...args, tickets }),
+      adminReplyTicket: (args) => adminReplyTicket({ ...args, tickets, mailer, logger }),
+      adminDeleteTicket: (args) => adminDeleteTicket({ ...args, tickets }),
+      listMyTickets: (args) => listMyTickets({ ...args, tickets }),
+      countUnreadTickets: (args) => countUnreadTickets({ ...args, tickets }),
+      submitTicket: (args) => submitTicket({ ...args, tickets, settings, identity }),
+      markTicketRead: (args) => markTicketRead({ ...args, tickets }),
     };
 
     // Interface adapters: framework-agnostic controllers
@@ -129,8 +162,6 @@ export function createApplication({ env = process.env } = {}) {
       useCases,
       clock,
       logger,
-      regMode: config.regMode,
-      graceDays: config.deleteGraceDays,
     });
     const adminControllers = createAdminApiController({
       useCases,

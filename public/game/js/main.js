@@ -14,9 +14,10 @@ import './idb-patch.js';
 import { setupClipboardBridge, registerBridgeCommand } from './clipboard.js';
 import { getLbName } from './player.js';
 import { openLeaderboard, submitScore, syncStats } from './leaderboard.js';
-import { openAbout, showFb } from './about.js';
+import { openAbout } from './about.js';
 import { openProfile } from './account.js';
 import { openAdmin } from './admin.js';
+import { openTicketForm, openTickets } from './tickets.js';
 import { showPrivacy } from './privacy.js';
 import { openSave } from './save-backup.js';
 import { IS_TOUCH } from './pointer-fix.js';
@@ -27,18 +28,22 @@ window.__getLbNameForTest = getLbName;
 window.__balSubmit = submitScore;
 window.__balProfile = openProfile;
 window.__balAdmin = openAdmin;
+window.__balTickets = openTickets;
+window.__balTicketForm = openTicketForm;
 
 // Bridge commands dispatched from the game via web-balatro:<command> URLs
 registerBridgeCommand('leaderboard', openLeaderboard);
 registerBridgeCommand('about', openAbout);
 registerBridgeCommand('profile', openProfile);
 registerBridgeCommand('admin', openAdmin);
+registerBridgeCommand('tickets', openTickets);
+registerBridgeCommand('feedback', openTicketForm);
 registerBridgeCommand('lb-sync', syncStats);
 registerBridgeCommand('score-submit', submitScore);
 
 // Rebuild visible DOM popups on language change (the in-game language menu notifies via the web-balatro:lang bridge)
 function applyUiLanguage() {
-  var ids = ['lb-backdrop', 'about-backdrop', 'fb-backdrop', 'privacy-backdrop', 'save-backdrop', 'lb-optin-backdrop', 'profile-backdrop', 'admin-backdrop'];
+  var ids = ['lb-backdrop', 'about-backdrop', 'tickets-backdrop', 'privacy-backdrop', 'save-backdrop', 'lb-optin-backdrop', 'profile-backdrop', 'admin-backdrop'];
   var open = {};
   ids.forEach(function (id) {
     var el = document.getElementById(id);
@@ -49,7 +54,7 @@ function applyUiLanguage() {
   });
   if (open['lb-backdrop']) openLeaderboard();
   else if (open['about-backdrop']) openAbout();
-  else if (open['fb-backdrop']) showFb();
+  else if (open['tickets-backdrop']) openTickets();
   else if (open['privacy-backdrop']) showPrivacy();
   else if (open['save-backdrop']) openSave();
   else if (open['profile-backdrop']) openProfile();

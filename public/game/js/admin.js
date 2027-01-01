@@ -70,12 +70,18 @@ function daysUntil(iso) {
 }
 
 function showErr(panel, message) {
+  showStatus(panel, message, false);
+}
+
+function showStatus(panel, message, ok) {
+  if (!panel) return;
   var el = panel.querySelector('.adm-err');
   if (el) {
     el.textContent = message;
-    el.hidden = false;
+    el.hidden = !message;
+    el.className = 'adm-err' + (ok ? ' adm-ok' : '');
   }
-  record('error', ['admin:', message]);
+  if (!ok && message) record('error', ['admin:', message]);
 }
 
 function errText(err) {
@@ -161,7 +167,9 @@ function renderPanel() {
   var panel = frame(
     '<div class="lb-ptitle">' + esc(t('adm.title')) + '</div>' +
     '<div id="adm-tabs">' +
-      '<button class="lb-tab active" data-tab="invites">' + esc(t('adm.tabInvites')) + '</button>' +
+      '<button class="lb-tab active" data-tab="settings">' + esc(t('adm.tabSettings')) + '</button>' +
+      '<button class="lb-tab" data-tab="tickets">' + esc(t('adm.tabTickets')) + '</button>' +
+      '<button class="lb-tab" data-tab="invites">' + esc(t('adm.tabInvites')) + '</button>' +
       '<button class="lb-tab" data-tab="accounts">' + esc(t('adm.tabAccounts')) + '</button>' +
       '<button class="lb-tab" data-tab="scores">' + esc(t('adm.tabScores')) + '</button>' +
     '</div>' +
@@ -171,11 +179,14 @@ function renderPanel() {
   );
 
   var body = panel.querySelector('#adm-body');
-  var active = 'invites';
+  var active = 'settings';
 
   function load() {
+    showStatus(panel, '', true);
     body.innerHTML = '<div class="pf-lead">' + esc(t('common.loading')) + '</div>';
-    if (active === 'invites') loadInvites(body);
+    if (active === 'settings') loadSettings(body);
+    else if (active === 'tickets') loadTickets(body);
+    else if (active === 'invites') loadInvites(body);
     else if (active === 'accounts') loadAccounts(body);
     else loadScores(body);
   }
@@ -374,6 +385,124 @@ function loadScores(body) {
   }).catch(function (err) {
     body.innerHTML = '';
     showErr(panelOf(body), errText(err));
+  });
+}
+
+// ---------- settings tab (all values live in the database) ----------
+
+function loadSettings(body) {
+  jsonRequest('GET', '/settings').then(function (res) {
+    var s = res.settings || {};
+    body.innerHTML =
+      '<div class="adm-group">' + esc(t('adm.setGeneral')) + '</div>' +
+      '<div class="adm-field"><label for="adm-reg-mode">' + esc(t('adm.setRegMode')) + '</label>' +
+        '<select class="pf-input" id="adm-reg-mode">' +
+          '<option value="open"' + (s.reg_mode === 'open' ? ' selected' : '') + '>' + esc(t('adm.setOpen')) + '</option>' +
+          '<option value="invite"' + (s.reg_mode === 'invite' ? ' selected' : '') + '>' + esc(t('adm.setInvite')) + '</option>' +
+        '</select></div>' +
+      '<div class="adm-field"><label for="adm-grace">' + esc(t('adm.setGrace')) + '</label>' +
+        '<input class="pf-input" id="adm-grace" type="number" min="1" max="365" value="' + esc(String(s.delete_grace_days)) + '"></div>' +
+      '<div class="adm-field"><label><input type="checkbox" id="adm-tk-email"' + (s.ticket_email_enabled ? ' checked' : '') + '> ' + esc(t('adm.setEmail')) + '</label></div>' +
+      '<div class="adm-group">' + esc(t('adm.setSmtp')) + '</div>' +
+      '<div class="adm-field"><label for="adm-smtp-host">' + esc(t('adm.setSmtpHost')) + '</label>' +
+        '<input class="pf-input" id="adm-smtp-host" type="text" maxlength="200" value="' + esc(s.smtp_host || '') + '"></div>' +
+      '<div class="adm-field"><label for="adm-smtp-port">' + esc(t('adm.setSmtpPort')) + '</label>' +
+        '<input class="pf-input" id="adm-smtp-port" type="number" min="1" max="65535" value="' + esc(String(s.smtp_port || 587)) + '"></div>' +
+      '<div class="adm-field"><label><input type="checkbox" id="adm-smtp-secure"' + (s.smtp_secure ? ' checked' : '') + '> ' + esc(t('adm.setSmtpSecure')) + '</label></div>' +
+      '<div class="adm-field"><label for="adm-smtp-user">' + esc(t('adm.setSmtpUser')) + '</label>' +
+        '<input class="pf-input" id="adm-smtp-user" type="text" maxlength="200" value="' + esc(s.smtp_user || '') + '"></div>' +
+      '<div class="adm-field"><label for="adm-smtp-pass">' + esc(t('adm.setSmtpPass')) + (s.smtp_pass_set ? ' (' + esc(t('adm.setPassSet')) + ')' : '') + '</label>' +
+        '<input class="pf-input" id="adm-smtp-pass" type="password" maxlength="300" autocomplete="new-password"></div>' +
+      '<div class="adm-field"><label for="adm-smtp-from">' + esc(t('adm.setSmtpFrom')) + '</label>' +
+        '<input class="pf-input" id="adm-smtp-from" type="email" maxlength="200" value="' + esc(s.smtp_from || '') + '"></div>' +
+      '<div class="pf-btns"><button class="pf-btn pf-primary" id="adm-save">' + esc(t('adm.setSave')) + '</button></div>' +
+      '<div class="pf-lead">' + esc(t('adm.setNote')) + '</div>';
+
+    body.querySelector('#adm-save').addEventListener('click', function () {
+      var btn = body.querySelector('#adm-save');
+      var payload = {
+        reg_mode: body.querySelector('#adm-reg-mode').value,
+        delete_grace_days: body.querySelector('#adm-grace').value,
+        ticket_email_enabled: body.querySelector('#adm-tk-email').checked,
+        smtp_host: (body.querySelector('#adm-smtp-host').value || '').trim(),
+        smtp_port: body.querySelector('#adm-smtp-port').value,
+        smtp_secure: body.querySelector('#adm-smtp-secure').checked,
+        smtp_user: (body.querySelector('#adm-smtp-user').value || '').trim(),
+        smtp_pass: body.querySelector('#adm-smtp-pass').value,
+        smtp_from: (body.querySelector('#adm-smtp-from').value || '').trim(),
+      };
+      btn.disabled = true;
+      jsonRequest('PUT', '/settings', payload).then(function () {
+        loadSettings(body);
+        showStatus(panelOf(body), t('adm.setSaved'), true);
+      }).catch(function (err) {
+        btn.disabled = false;
+        showStatus(panelOf(body), err.status === 400 ? t('adm.setInvalid') : t('adm.errGeneric'), false);
+      });
+    });
+  }).catch(function (err) {
+    body.innerHTML = '';
+    showStatus(panelOf(body), errText(err), false);
+  });
+}
+
+// ---------- tickets tab ----------
+
+function ticketItem(item, isPending) {
+  var head = '<div class="adm-row">' +
+    '<span class="adm-nick">' + esc(item.name) + '</span>' +
+    '<span class="adm-meta">' + esc(fmtDate(item.created_at)) + (item.email ? ' · ' + esc(item.email) : '') + '</span>' +
+    '<button class="adm-mini adm-danger" data-tk-del="' + esc(item.id) + '">' + esc(t('adm.delete')) + '</button>' +
+  '</div>';
+  var form = '<div class="adm-reply">' +
+    '<textarea class="tk-textarea" rows="2" maxlength="2000" data-tk-text="' + esc(item.id) + '" placeholder="' + esc(t('adm.replyPh')) + '">' + esc(item.reply || '') + '</textarea>' +
+    '<div class="pf-btns"><button class="adm-mini" data-tk-reply="' + esc(item.id) + '">' + esc(t('adm.replySend')) + '</button></div>' +
+  '</div>';
+  return '<div class="adm-ticket' + (isPending ? ' adm-ticket-pending' : '') + '">' + head +
+    '<div class="tk-msg">' + esc(item.message) + '</div>' + form + '</div>';
+}
+
+function loadTickets(body) {
+  jsonRequest('GET', '/tickets').then(function (res) {
+    var list = res.tickets || [];
+    var pending = list.filter(function (x) { return !x.reply; });
+    var replied = list.filter(function (x) { return !!x.reply; });
+    body.innerHTML =
+      '<div class="adm-group">' + esc(t('adm.pendingTickets')) + ' (' + pending.length + ')</div>' +
+      (pending.map(function (x) { return ticketItem(x, true); }).join('') || '<div class="pf-lead">' + esc(t('adm.noTickets')) + '</div>') +
+      '<div class="adm-group">' + esc(t('adm.repliedTickets')) + ' (' + replied.length + ')</div>' +
+      (replied.map(function (x) { return ticketItem(x, false); }).join('') || '<div class="pf-lead">' + esc(t('adm.noTickets')) + '</div>');
+
+    var replies = body.querySelectorAll('[data-tk-reply]');
+    for (var i = 0; i < replies.length; i++) {
+      replies[i].addEventListener('click', function (e) {
+        var id = e.currentTarget.getAttribute('data-tk-reply');
+        var text = body.querySelector('[data-tk-text="' + id + '"]').value;
+        e.currentTarget.disabled = true;
+        jsonRequest('POST', '/tickets/reply', { id: id, reply: text })
+          .then(function (r) {
+            showStatus(panelOf(body), r.mailError ? t('adm.mailFailed') : t('adm.replyOk'), !r.mailError);
+            loadTickets(body);
+          })
+          .catch(function (err) {
+            e.currentTarget.disabled = false;
+            showStatus(panelOf(body), errText(err), false);
+          });
+      });
+    }
+    var dels = body.querySelectorAll('[data-tk-del]');
+    for (var j = 0; j < dels.length; j++) {
+      dels[j].addEventListener('click', function (e) {
+        var btn = e.currentTarget;
+        if (!armButton(btn, t('adm.confirmPurge'))) return;
+        jsonRequest('POST', '/tickets/delete', { id: btn.getAttribute('data-tk-del') })
+          .then(function () { loadTickets(body); })
+          .catch(function (err) { showStatus(panelOf(body), errText(err), false); });
+      });
+    }
+  }).catch(function (err) {
+    body.innerHTML = '';
+    showStatus(panelOf(body), errText(err), false);
   });
 }
 

@@ -84,12 +84,7 @@ describe('admin use cases (in-memory fakes)', () => {
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'balatro-admin-test-'));
 const app = createApplication({
-  env: {
-    BALATRO_DATA_DIR: dataDir,
-    BALATRO_LISTEN: '127.0.0.1',
-    BALATRO_PORT: '0',
-    BALATRO_REG_MODE: 'invite',
-  },
+  argv: ['--data-dir', dataDir, '--host', '127.0.0.1', '--port', '0'],
 });
 const { port } = await app.server.start();
 const base = `http://127.0.0.1:${port}`;
@@ -136,7 +131,15 @@ describe('admin API (first account bootstraps as admin)', () => {
     assert.deepEqual(anonInvites.json, { ok: false, error: 'unauthorized' });
   });
 
-  test('invite mode: later registrations need a code; non-admin sessions are forbidden (403)', async () => {
+  test('settings: switch reg_mode to invite in the database; later registrations need a code; non-admin sessions are forbidden (403)', async () => {
+    const setMode = await call('PUT', '/api/local/admin/settings', {
+      headers: { Cookie: adminCookie }, json: { reg_mode: 'invite' },
+    });
+    assert.equal(setMode.status, 200);
+    assert.equal(setMode.json.settings.reg_mode, 'invite');
+    const status = await call('GET', '/api/local/status');
+    assert.equal(status.json.reg_mode, 'invite');
+
     // invite mode with an admin present: registration without a code fails again
     const noInvite = await call('POST', '/api/local/session/register', { json: { nickname: 'NoCode' } });
     assert.equal(noInvite.status, 400);

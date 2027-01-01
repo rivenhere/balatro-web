@@ -15,6 +15,8 @@ const LOGIN_WINDOW_MS = 10 * 60_000;
 const LOGIN_MAX_ATTEMPTS = 10;
 const REGISTER_WINDOW_MS = 60 * 60_000;
 const REGISTER_MAX_ATTEMPTS = 10;
+const TICKET_WINDOW_MS = 10 * 60_000;
+const TICKET_MAX_ATTEMPTS = 20;
 
 /** Parse a raw request body into a JSON object; return null for non-UTF-8, invalid JSON, or non-objects. */
 function parseJsonObject(buffer) {
@@ -51,9 +53,10 @@ function clearedSessionCookie(secure) {
  * Takes normalized requests (raw body, headers, session token, client ip) and returns response
  * DTOs; Express routes, body reading and cookie transmission live in infrastructure/http.
  */
-export function createLocalApiController({ useCases, clock, logger, regMode, graceDays }) {
+export function createLocalApiController({ useCases, clock, logger }) {
   const loginLimiter = createRateLimiter({ windowMs: LOGIN_WINDOW_MS, max: LOGIN_MAX_ATTEMPTS });
   const registerLimiter = createRateLimiter({ windowMs: REGISTER_WINDOW_MS, max: REGISTER_MAX_ATTEMPTS });
+  const ticketLimiter = createRateLimiter({ windowMs: TICKET_WINDOW_MS, max: TICKET_MAX_ATTEMPTS });
 
   async function resolveUid(sessionToken) {
     const account = await useCases.getSession({ sessionToken, now: clock.nowIso() });
@@ -179,7 +182,7 @@ export function createLocalApiController({ useCases, clock, logger, regMode, gra
       requestDeletion: async ({ sessionToken, secure }) => {
         const uid = await resolveUid(sessionToken);
         if (uid === null) return failResponse(401, 'unauthorized');
-        const result = await useCases.requestAccountDeletion({ uid, now: clock.nowIso(), graceDays });
+        const result = await useCases.requestAccountDeletion({ uid, now: clock.nowIso() });
         return jsonResponse(
           { ok: true, purge_at: result.purgeAt },
           200,
@@ -263,6 +266,42 @@ export function createLocalApiController({ useCases, clock, logger, regMode, gra
           body: null,
         };
       },
+    },
+
+    tickets: {
+      list: async ({ sessionToken, query }) => {
+        const uid = await resolveUid(sessionToken);
+        const cid = cleanText(query?.cid, 64);
+        return jsonResponse(await useCases.listMyTickets({ uid, cid }));
+      },
+
+      unread: async ({ sessionToken, query }) => {
+        const uid = await resolveUid(sessionToken);
+        const cid = cleanText(query?.cid, 64);
+        return jsonResponse(await useCases.countUnreadTickets({ uid, cid }));
+      },
+
+      submit: ({ body, ip, sessionToken }) => guardedAction({
+        body,
+        ip,
+        limiter: ticketLimiter,
+        limitLabel: 'ticket',
+        run: async (input) => {
+          const uid = await resolveUid(sessionToken);
+          const cid = cleanText(input.cid, 64);
+          return jsonResponse(await useCases.submitTicket({ input, uid, cid, now: clock.nowIso() }), 201);
+        },
+      }),
+
+      read: ({ body, sessionToken }) => guardedAction({
+        body,
+        run: async (input) => {
+          const uid = await resolveUid(sessionToken);
+          const cid = cleanText(input.cid, 64);
+          if (typeof input.id !== 'string' || input.id === '') return failResponse(400, 'invalid json');
+          return jsonResponse(await useCases.markTicketRead({ id: input.id, uid, cid, now: clock.nowIso() }));
+        },
+      }),
     },
   };
 }

@@ -101,6 +101,10 @@ export function createInviteCode() {
   return `INV-${group()}-${group()}-${group()}`;
 }
 
+export function createTicketId() {
+  return randomUUID();
+}
+
 /** Constant-time comparison of two same-length hex strings (admin token cookies). */
 export function hexTokensEqual(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;

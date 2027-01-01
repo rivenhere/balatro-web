@@ -21,13 +21,12 @@ COPY package.json bun.lock ./
 COPY src ./src
 
 # Static site (the repo's public/ directory is the site root)
-COPY public /app/web
+COPY public /app/public
 
-# Saves and leaderboard data (single SQLite file balatro.db) live in /data, mounted for persistence in container deployments
-ENV NODE_ENV=production \
-    BALATRO_WEB_DIR=/app/web \
-    BALATRO_DATA_DIR=/data
+# Saves, leaderboard, tickets and all settings (single SQLite file balatro.db) live in /data,
+# mounted for persistence in container deployments. Application settings are stored in this DB,
+# not in environment variables.
 VOLUME ["/data"]
 EXPOSE 3000
 
-CMD ["bun", "src/main.js"]
+CMD ["bun", "src/main.js", "--data-dir", "/data"]
