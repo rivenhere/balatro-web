@@ -322,69 +322,235 @@
     }).catch(fail);
   }
 
-  // ---------- tickets tab ----------
+  // ---------- tickets tab (mail-style inbox: folders / message list / reading pane) ----------
 
-  function ticketCard(item, pending) {
-    // Deleted accounts keep only their original uid (nicknames are released and can be reused);
-    // existing accounts show the current nickname with the uid next to it; guests show their label.
-    var who = item.uid && !item.name
-      ? '<b class="adm-nick mono">' + esc(item.uid) + '</b>'
-      : '<b class="adm-nick">' + esc(item.name || '') + '</b>' + (item.uid ? ' <span class="mono dim">' + esc(item.uid) + '</span>' : '');
-    return '<div class="msg-card adm-ticket' + (pending ? ' adm-pending' : '') + '">' +
-      '<div class="msg-meta">' +
-        '<span>' + who + ' · ' + esc(fmtDate(item.created_at)) + (item.email ? ' · ' + esc(item.email) : '') + '</span>' +
-        '<span class="row-actions"><button class="btn danger" data-tk-del="' + esc(item.id) + '">' + esc(t('adm.delete')) + '</button></span>' +
+  var tk = { folder: 'all', selected: null, tickets: [], drafts: {}, shell: null };
+
+  function tkFiltered() {
+    if (tk.folder === 'pending') return tk.tickets.filter(function (x) { return !x.reply; });
+    if (tk.folder === 'replied') return tk.tickets.filter(function (x) { return !!x.reply; });
+    return tk.tickets;
+  }
+
+  function tkCount(folder) {
+    return tk.tickets.filter(function (x) {
+      if (folder === 'pending') return !x.reply;
+      if (folder === 'replied') return !!x.reply;
+      return true;
+    }).length;
+  }
+
+  function tkCurrent() {
+    for (var i = 0; i < tk.tickets.length; i++) {
+      if (tk.tickets[i].id === tk.selected) return tk.tickets[i];
+    }
+    return null;
+  }
+
+  function tkPreview(text) {
+    return String(text || '').replace(/\s+/g, ' ').trim();
+  }
+
+  // Deleted accounts keep only their original uid (nicknames are released and can be reused);
+  // existing accounts show the current nickname with the uid underneath; guests show their label.
+  function tkSender(item) {
+    if (item.uid && !item.name) return { name: item.uid, sub: '', mono: true };
+    return { name: item.name || '', sub: item.uid || '', mono: false };
+  }
+
+  function tkInitial(name) {
+    var s = String(name || '').trim();
+    return s ? s.charAt(0).toUpperCase() : '?';
+  }
+
+  function tkShortDate(iso) {
+    if (typeof iso !== 'string' || iso.length < 16) return '';
+    var now = new Date();
+    var today = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+    return (iso.slice(0, 10) === today ? '' : iso.slice(5, 10) + ' ') + iso.slice(11, 16);
+  }
+
+  function tkFolderBtn(folder, labelKey) {
+    return '<button class="tk-folder' + (tk.folder === folder ? ' active' : '') + '" type="button" data-tk-folder="' + folder + '">' +
+      '<span>' + esc(t(labelKey)) + '</span><i>' + tkCount(folder) + '</i></button>';
+  }
+
+  function tkRenderFolders() {
+    var el = tk.shell && tk.shell.querySelector('.tk-folders');
+    if (!el) return;
+    el.innerHTML =
+      '<div class="tk-folders-title">' + esc(t('adm.tkInbox')) + '</div>' +
+      tkFolderBtn('all', 'adm.tkAll') +
+      tkFolderBtn('pending', 'adm.pendingTickets') +
+      tkFolderBtn('replied', 'adm.repliedTickets');
+  }
+
+  function tkRenderList() {
+    var el = tk.shell && tk.shell.querySelector('.tk-list');
+    if (!el) return;
+    var vis = tkFiltered();
+    if (!vis.length) {
+      el.innerHTML = '<div class="tk-list-empty">' + esc(t('adm.noTickets')) + '</div>';
+      return;
+    }
+    el.innerHTML = vis.map(function (item) {
+      var s = tkSender(item);
+      var pending = !item.reply;
+      return '<button class="tk-item' + (item.id === tk.selected ? ' selected' : '') + (pending ? ' pending' : '') + '" type="button" data-tk-id="' + esc(item.id) + '">' +
+        '<span class="tk-item-top">' +
+          '<b class="tk-item-name' + (s.mono ? ' mono' : '') + '">' + esc(s.name) + '</b>' +
+          '<span class="tk-item-time">' + esc(tkShortDate(item.created_at)) + '</span>' +
+        '</span>' +
+        '<span class="tk-item-top2">' +
+          '<span class="tk-item-sub">' + esc(tkPreview(item.message)) + '</span>' +
+          (pending ? '<i class="tk-dot" title="' + esc(t('adm.pendingTickets')) + '"></i>' : '') +
+        '</span>' +
+      '</button>';
+    }).join('');
+  }
+
+  function tkRenderRead() {
+    var el = tk.shell && tk.shell.querySelector('.tk-read');
+    if (!el) return;
+    var item = tkCurrent();
+    if (!item) {
+      el.innerHTML = '<div class="tk-read-empty">' + esc(t('adm.tkPick')) + '</div>';
+      return;
+    }
+    var s = tkSender(item);
+    var adminName = (state.account && state.account.nickname) || t('adm.adminTag');
+    var draft = Object.prototype.hasOwnProperty.call(tk.drafts, item.id) ? tk.drafts[item.id] : (item.reply || '');
+    el.innerHTML =
+      '<div class="tk-read-scroll">' +
+        '<div class="tk-letter">' +
+          '<div class="tk-letter-head">' +
+            '<span class="tk-avatar' + (s.mono ? ' mono' : '') + '">' + esc(tkInitial(s.name)) + '</span>' +
+            '<div class="tk-letter-who">' +
+              '<div class="tk-letter-line"><b' + (s.mono ? ' class="mono"' : '') + '>' + esc(s.name) + '</b><span class="tk-role">' + esc(t('adm.tkPlayer')) + '</span></div>' +
+              '<div class="tk-letter-meta">' + (s.sub ? '<span class="mono">' + esc(s.sub) + '</span> · ' : '') + esc(fmtDate(item.created_at)) + (item.email ? ' · ' + esc(item.email) : '') + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="tk-letter-body">' + esc(item.message) + '</div>' +
+        '</div>' +
+        (item.reply
+          ? '<div class="tk-letter tk-reply-letter">' +
+              '<div class="tk-letter-head">' +
+                '<span class="tk-avatar admin">' + esc(tkInitial(adminName)) + '</span>' +
+                '<div class="tk-letter-who">' +
+                  '<div class="tk-letter-line"><b>' + esc(adminName) + '</b><span class="tk-role">' + esc(t('adm.tkAdminReply')) + '</span></div>' +
+                  '<div class="tk-letter-meta">' + esc(fmtDate(item.replied_at)) + '</div>' +
+                '</div>' +
+              '</div>' +
+              '<div class="tk-letter-body">' + esc(item.reply) + '</div>' +
+            '</div>'
+          : '') +
       '</div>' +
-      '<div class="msg-body">' + esc(item.message) + '</div>' +
-      '<div class="adm-reply">' +
-        '<textarea rows="2" maxlength="2000" data-tk-text="' + esc(item.id) + '" placeholder="' + esc(t('adm.replyPh')) + '">' + esc(item.reply || '') + '</textarea>' +
-        '<div class="adm-reply-actions"><button class="btn" data-tk-reply="' + esc(item.id) + '">' + esc(t('adm.replySend')) + '</button></div>' +
-      '</div>' +
-    '</div>';
+      '<div class="tk-composer">' +
+        '<textarea rows="3" maxlength="2000" data-tk-text="' + esc(item.id) + '" placeholder="' + esc(t('adm.replyPh')) + '">' + esc(draft) + '</textarea>' +
+        '<div class="tk-composer-actions">' +
+          '<button class="btn danger" type="button" data-tk-del="' + esc(item.id) + '">' + esc(t('adm.delete')) + '</button>' +
+          '<button class="btn primary" type="button" data-tk-reply="' + esc(item.id) + '">' + esc(t('adm.replySend')) + '</button>' +
+        '</div>' +
+      '</div>';
+  }
+
+  function tkRenderAll() {
+    tkRenderFolders();
+    tkRenderList();
+    tkRenderRead();
+  }
+
+  function tkEnsureSelection() {
+    var vis = tkFiltered();
+    for (var i = 0; i < vis.length; i++) {
+      if (vis[i].id === tk.selected) return;
+    }
+    tk.selected = vis.length ? vis[0].id : null;
+  }
+
+  function tkFetch(selectId, folder) {
+    return api('GET', '/tickets').then(function (res) {
+      tk.tickets = res.tickets || [];
+      if (folder) tk.folder = folder;
+      if (selectId !== undefined) tk.selected = selectId;
+      tkEnsureSelection();
+      tkRenderAll();
+    }).catch(fail);
   }
 
   function loadTickets() {
-    api('GET', '/tickets').then(function (res) {
-      var list = res.tickets || [];
-      var pending = list.filter(function (x) { return !x.reply; });
-      var replied = list.filter(function (x) { return !!x.reply; });
-      bodyEl.innerHTML =
-        '<div class="adm-h3">' + esc(t('adm.pendingTickets')) + ' (' + pending.length + ')</div>' +
-        (pending.map(function (x) { return ticketCard(x, true); }).join('') || '<div class="adm-empty">' + esc(t('adm.noTickets')) + '</div>') +
-        '<div class="adm-h3">' + esc(t('adm.repliedTickets')) + ' (' + replied.length + ')</div>' +
-        (replied.map(function (x) { return ticketCard(x, false); }).join('') || '<div class="adm-empty">' + esc(t('adm.noTickets')) + '</div>');
+    bodyEl.innerHTML =
+      '<div class="tk-app">' +
+        '<aside class="tk-folders"></aside>' +
+        '<section class="tk-list"></section>' +
+        '<section class="tk-read"></section>' +
+      '</div>';
+    tk.shell = bodyEl.querySelector('.tk-app');
+    tk.drafts = {};
+    tk.folder = 'all';
+    tk.selected = null;
 
-      var replies = bodyEl.querySelectorAll('[data-tk-reply]');
-      for (var i = 0; i < replies.length; i++) {
-        replies[i].addEventListener('click', function (e) {
-          var btn = e.currentTarget;
-          var id = btn.getAttribute('data-tk-reply');
-          var text = bodyEl.querySelector('[data-tk-text="' + id + '"]').value;
-          btn.disabled = true;
-          api('POST', '/tickets/reply', { id: id, reply: text }).then(function (r) {
-            loadTickets();
-            setStatus(r.mailError ? t('adm.mailFailed') : t('adm.replyOk'), !r.mailError);
-          }).catch(function (err) {
-            btn.disabled = false;
-            setStatus(errText(err), false);
-          });
+    tk.shell.addEventListener('click', function (e) {
+      var fb = e.target.closest('[data-tk-folder]');
+      if (fb) {
+        var folder = fb.getAttribute('data-tk-folder');
+        if (folder === tk.folder) return;
+        tk.folder = folder;
+        tk.selected = null;
+        tkEnsureSelection();
+        tkRenderAll();
+        return;
+      }
+      var it = e.target.closest('[data-tk-id]');
+      if (it) {
+        var id = it.getAttribute('data-tk-id');
+        if (id !== tk.selected) {
+          tk.selected = id;
+          tkRenderList();
+          tkRenderRead();
+        }
+        return;
+      }
+      var send = e.target.closest('[data-tk-reply]');
+      if (send) {
+        var sid = send.getAttribute('data-tk-reply');
+        var area = tk.shell.querySelector('[data-tk-text="' + sid + '"]');
+        send.disabled = true;
+        api('POST', '/tickets/reply', { id: sid, reply: area ? area.value : '' }).then(function (r) {
+          delete tk.drafts[sid];
+          setStatus(r.mailError ? t('adm.mailFailed') : t('adm.replyOk'), !r.mailError);
+          // After sending, follow the ticket into the replied folder (like a mail client's Sent).
+          tkFetch(sid, 'replied');
+        }).catch(function (err) {
+          send.disabled = false;
+          setStatus(errText(err), false);
+        });
+        return;
+      }
+      var del = e.target.closest('[data-tk-del]');
+      if (del) {
+        if (!armButton(del, t('adm.confirmPurge'))) return;
+        var did = del.getAttribute('data-tk-del');
+        del.disabled = true;
+        api('POST', '/tickets/delete', { id: did }).then(function () {
+          delete tk.drafts[did];
+          if (tk.selected === did) tk.selected = null;
+          tkFetch();
+        }).catch(function (err) {
+          del.disabled = false;
+          setStatus(errText(err), false);
         });
       }
-      var dels = bodyEl.querySelectorAll('[data-tk-del]');
-      for (var j = 0; j < dels.length; j++) {
-        dels[j].addEventListener('click', function (e) {
-          var btn = e.currentTarget;
-          if (!armButton(btn, t('adm.confirmPurge'))) return;
-          btn.disabled = true;
-          api('POST', '/tickets/delete', { id: btn.getAttribute('data-tk-del') }).then(function () {
-            loadTickets();
-          }).catch(function (err) {
-            btn.disabled = false;
-            setStatus(errText(err), false);
-          });
-        });
-      }
-    }).catch(fail);
+    });
+
+    tk.shell.addEventListener('input', function (e) {
+      var area = e.target.closest('[data-tk-text]');
+      if (!area) return;
+      tk.drafts[area.getAttribute('data-tk-text')] = area.value;
+    });
+
+    tkRenderAll();
+    tkFetch();
   }
 
   // ---------- invites tab ----------

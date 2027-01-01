@@ -71,7 +71,7 @@ select option { background: var(--inset); color: #fff; }
 .adm-table .score { white-space: nowrap; }
 .adm-table .actions { white-space: nowrap; text-align: right; }
 .adm-table .actions .btn + .btn { margin-left: 6px; }
-.adm-table .actions .btn.armed, .adm-ticket .btn.armed { background: var(--red); }
+.adm-table .actions .btn.armed { background: var(--red); }
 
 .adm-nick { color: #fff; font-size: 14px; }
 .badge.admin { background: var(--orange); color: #4a2f00; }
@@ -101,19 +101,174 @@ select option { background: var(--inset); color: #fff; }
 .adm-modal .adm-actions { margin-top: 16px; }
 .adm-note { color: var(--muted); font-size: 12px; margin-top: 12px; }
 
-/* feedback cards */
-.adm-ticket { margin-bottom: 12px; padding: 14px 16px; }
-.msg-card.adm-pending {
-  box-shadow:
-    inset 0 2px 0 rgba(255, 255, 255, 0.06),
-    0 2px 0 rgba(0, 0, 0, 0.22),
-    0 0 0 2px var(--red);
+/* feedback: mail-style inbox (folders / message list / reading pane) */
+.tk-app {
+  display: grid;
+  grid-template-columns: 156px minmax(220px, 300px) minmax(0, 1fr);
+  height: min(68vh, 620px);
+  min-height: 420px;
+  background: var(--inset-deep);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: inset 0 3px 0 rgba(0, 0, 0, 0.25), 0 2px 0 rgba(0, 0, 0, 0.2);
 }
-.adm-ticket .msg-meta { align-items: center; margin-bottom: 10px; }
-.adm-ticket .msg-meta .row-actions .btn { padding: 4px 10px; font-size: 12px; }
-.adm-reply { margin-top: 12px; }
-.adm-reply textarea { min-height: 64px; display: block; }
-.adm-reply-actions { margin-top: 8px; display: flex; justify-content: flex-end; }
+.tk-folders {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 10px;
+  background: rgba(0, 0, 0, 0.16);
+  border-right: 2px solid rgba(0, 0, 0, 0.2);
+  overflow-y: auto;
+}
+.tk-folders-title { color: var(--gold); font-size: 13px; letter-spacing: 0.5px; margin: 2px 6px 8px; }
+.tk-folder {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.3);
+}
+.tk-folder:hover { background: rgba(255, 255, 255, 0.07); color: #fff; }
+.tk-folder.active {
+  background: var(--inset);
+  color: #fff;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.06), inset 3px 0 0 var(--gold);
+}
+.tk-folder i { font-style: normal; font-size: 12px; color: var(--gold); font-variant-numeric: tabular-nums; }
+
+.tk-list {
+  overflow-y: auto;
+  border-right: 2px solid rgba(0, 0, 0, 0.2);
+  background: rgba(0, 0, 0, 0.05);
+}
+.tk-list-empty { padding: 26px 14px; color: var(--muted); font-size: 13px; text-align: center; }
+.tk-item {
+  display: block;
+  width: 100%;
+  cursor: pointer;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  padding: 11px 12px 10px;
+  font: inherit;
+  border-bottom: 2px solid rgba(0, 0, 0, 0.14);
+  box-shadow: none;
+}
+.tk-item:hover { background: rgba(255, 255, 255, 0.06); }
+.tk-item.selected { background: var(--inset); box-shadow: inset 3px 0 0 var(--blue); }
+.tk-item-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.tk-item-name {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tk-item.pending .tk-item-name { color: #fff; font-weight: 700; }
+.tk-item-name.mono { font-family: 'm6x11plus', monospace; letter-spacing: 0.3px; }
+.tk-item-time { flex: none; font-size: 11px; color: var(--muted2); font-variant-numeric: tabular-nums; }
+.tk-item-top2 { display: flex; align-items: center; gap: 8px; margin-top: 3px; }
+.tk-item-sub { flex: 1; min-width: 0; font-size: 12px; color: var(--muted2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 0 2px rgba(255, 210, 87, 0.25); }
+
+.tk-read { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.tk-read-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+.tk-read-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 16px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.tk-letter {
+  background: var(--inset);
+  border-radius: 10px;
+  padding: 12px 14px 13px;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.05), 0 2px 0 rgba(0, 0, 0, 0.18);
+}
+.tk-reply-letter {
+  background: rgba(0, 157, 253, 0.10);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.05), 0 2px 0 rgba(0, 0, 0, 0.18), inset 3px 0 0 var(--blue);
+}
+.tk-letter-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.tk-avatar {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--gold);
+  font-size: 15px;
+  line-height: 1;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.3);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.08);
+}
+.tk-avatar.admin { background: var(--blue); color: #fff; }
+.tk-avatar.mono { font-family: 'm6x11plus', monospace; font-size: 14px; }
+.tk-letter-who { min-width: 0; }
+.tk-letter-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; color: #fff; }
+.tk-letter-line b { font-weight: 400; overflow-wrap: anywhere; }
+.tk-letter-line b.mono { font-family: 'm6x11plus', monospace; letter-spacing: 0.3px; }
+.tk-role { font-size: 11px; color: var(--gold); background: rgba(0, 0, 0, 0.22); border-radius: 5px; padding: 1px 6px; }
+.tk-letter-meta { font-size: 12px; color: var(--muted2); margin-top: 2px; overflow-wrap: anywhere; }
+.tk-letter-meta .mono { font-family: 'm6x11plus', monospace; letter-spacing: 0.3px; }
+.tk-letter-body { white-space: pre-wrap; word-break: break-word; font-size: 14px; line-height: 1.65; color: #fff; }
+
+.tk-composer {
+  flex: none;
+  padding: 10px 16px 14px;
+  border-top: 2px solid rgba(0, 0, 0, 0.22);
+  background: rgba(0, 0, 0, 0.12);
+}
+.tk-composer textarea { min-height: 74px; display: block; resize: vertical; }
+.tk-composer-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 8px; }
+.tk-composer .btn.armed { background: var(--red); }
+
+@media (max-width: 860px) {
+  .tk-app { grid-template-columns: 1fr; height: auto; min-height: 0; }
+  .tk-folders {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    border-right: none;
+    border-bottom: 2px solid rgba(0, 0, 0, 0.2);
+    padding: 10px;
+  }
+  .tk-folders-title { width: 100%; margin: 0 4px 2px; }
+  .tk-folder { flex: 1 1 auto; justify-content: center; }
+  .tk-folder.active { box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.06), inset 0 -3px 0 var(--gold); }
+  .tk-list { max-height: 240px; border-right: none; border-bottom: 2px solid rgba(0, 0, 0, 0.2); }
+  .tk-read { min-height: 300px; }
+  .tk-read-scroll { max-height: 340px; }
+  .tk-read-empty { min-height: 160px; }
+}
 
 @media (max-width: 640px) {
   .adm-form { grid-template-columns: 1fr; }

@@ -116,6 +116,12 @@ classic one-way form that posts the message and a required email to the official
 `/api/feedback` together with the device cloud ID. The `rivenhere` credit in About also links to
 the official site (`https://www.025060.xyz`).
 
+The admin panel's **Feedback** tab is laid out like a mail inbox: folders on the left (All / Awaiting
+reply / Replied, with counts), the message list in the middle (sender, time, preview, gold dot for
+awaiting reply), and a reading pane on the right showing the player's message and the admin's reply as
+a thread, with a reply box and delete button pinned below. Unsent drafts are kept while switching
+between messages; after sending a reply the ticket moves to the Replied folder and stays selected.
+
 ## Getting game.love and the build script
 
 This project's `game.love` is based on the web port package from [`W0W53R/web-balatro`](https://github.com/W0W53R/web-balatro) (with the `web_patches.lua` web bridge), plus the necessary web patches applied by this project. Neither the port package itself nor the patched output is included in this repository.
