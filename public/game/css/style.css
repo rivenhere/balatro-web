@@ -1129,6 +1129,18 @@ html, body {
 .pf-actions .pf-btn { min-width: 0; white-space: nowrap; padding-left: 6px; padding-right: 6px; }
 .pf-actions .pf-danger { grid-column: 1 / -1; }
 
+/* Inline edit of nickname / email: pencil icon beside the value, click turns the row into an input */
+.pf-editable { cursor: pointer; }
+.pf-editable:hover .pf-edit-btn { color: #fff; }
+.pf-edit-btn { color: rgba(255, 255, 255, 0.45); display: inline-flex; vertical-align: baseline; margin-left: 6px; }
+.pf-ico { display: block; }
+.pf-inline { display: flex; gap: 6px; align-items: center; min-width: 0; }
+.pf-inline .pf-edit-input { flex: 1; min-width: 0; margin: 0; }
+.pf-inline-btn { flex: none; padding: 4px 9px; line-height: 1; }
+.pf-inline-note { color: rgba(255, 255, 255, 0.55); font-size: 12px; margin-top: 5px; }
+.pf-inline-warn { color: #ffd23f; font-size: 12px; margin-top: 5px; }
+.pf-ok { color: #4ade80; }
+
 /* ---------- tickets / inbox + database settings ---------- */
 #tickets-backdrop {
   position: fixed;

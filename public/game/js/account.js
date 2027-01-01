@@ -246,21 +246,106 @@ function renderDone(message) {
   });
 }
 
-function renderAccount(status) {
+// ---------- inline editors (nickname / email) ----------
+// Small SVG icons: the game CJK font has no pencil/check/cross glyphs, so no text glyphs are used.
+var ICON_PEN = '<svg class="pf-ico" viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M11.2 1.6l3.2 3.2L5 14.2l-4 1 1-4 9.2-9.6z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>';
+var ICON_OK = '<svg class="pf-ico" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M2.5 8.5l4 4 7-9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+var ICON_NO = '<svg class="pf-ico" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+
+function inlineButtons() {
+  return '<button class="pf-btn pf-primary pf-inline-btn" type="submit" title="' + esc(t('pf.confirm')) + '">' + ICON_OK + '</button>' +
+    '<button class="pf-btn pf-inline-btn" type="button" data-pf-cancel title="' + esc(t('common.cancel')) + '">' + ICON_NO + '</button>';
+}
+
+function afterAccountSave(status, message) {
+  statusCache = null;
+  return fetchStatus(true).then(function (st) {
+    if (st && st.account) renderAccount(st, message);
+    else renderGuest(st, { loginMode: true });
+  });
+}
+
+function startNickEdit(panel, status) {
+  var acc = status.account;
+  var row = panel.querySelector('#pf-nick-row');
+  if (!row || row.querySelector('form')) return;
+  var left = renameCooldownDaysLeft(status);
+  row.innerHTML =
+    '<form class="pf-inline" id="pf-nick-inline">' +
+    '<input class="pf-input pf-edit-input" id="pf-new-nick" type="text" maxlength="20" autocomplete="off" value="' + esc(acc.nickname) + '">' +
+    inlineButtons() +
+    '</form>' +
+    (left > 0 ? '<div class="pf-inline-warn">' + esc(t('pf.renameCooldown', { d: left })) + '</div>' : '') +
+    '<div class="pf-inline-note">' + esc(t('pf.renameLead')) + '</div>';
+  var input = row.querySelector('#pf-new-nick');
+  input.focus();
+  input.select();
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') renderAccount(status);
+  });
+  row.querySelector('[data-pf-cancel]').addEventListener('click', function () { renderAccount(status); });
+  row.querySelector('#pf-nick-inline').addEventListener('submit', function (e) {
+    e.preventDefault();
+    setBusy(panel, true);
+    post('/session/nickname', { nickname: (input.value || '').trim() })
+      .then(function () { return afterAccountSave(status, t('pf.renameDone')); })
+      .catch(function (err) {
+        setBusy(panel, false);
+        showErr(panel, errText(err.code, err.data));
+      });
+  });
+}
+
+function startEmailEdit(panel, status) {
+  var acc = status.account;
+  var row = panel.querySelector('#pf-email-val');
+  if (!row || row.querySelector('form')) return;
+  row.innerHTML =
+    '<form class="pf-inline" id="pf-email-inline">' +
+    '<input class="pf-input pf-edit-input" id="pf-new-email" type="email" maxlength="254" autocomplete="email" spellcheck="false" placeholder="' + esc(t('pf.emailPh')) + '" value="' + esc(acc.email || '') + '">' +
+    inlineButtons() +
+    '</form>';
+  var input = row.querySelector('#pf-new-email');
+  input.focus();
+  input.select();
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') renderAccount(status);
+  });
+  row.querySelector('[data-pf-cancel]').addEventListener('click', function () { renderAccount(status); });
+  row.querySelector('#pf-email-inline').addEventListener('submit', function (e) {
+    e.preventDefault();
+    setBusy(panel, true);
+    post('/session/email', { email: (input.value || '').trim() })
+      .then(function () { return afterAccountSave(status, t('pf.emailDone')); })
+      .catch(function (err) {
+        setBusy(panel, false);
+        showErr(panel, errText(err.code, err.data));
+      });
+  });
+}
+
+function renderAccount(status, notice) {
   var acc = status.account;
   var purge = acc && acc.purge_at ? new Date(acc.purge_at) : null;
   // The site owner (main admin) can never delete its account: the site must always keep an owner.
   var ownerAccount = !!(acc && (acc.is_owner || acc.role === 'owner'));
+  var editTip = ' title="' + esc(t('pf.tapEdit')) + '"';
   var html =
     '<div class="lb-ptitle">' + esc(t('pf.title')) + '</div>' +
-    '<div class="pf-nick">' + esc(acc.nickname) + '</div>' +
+    '<div class="pf-nick pf-editable" id="pf-nick-row" data-pf-edit="nick"' + editTip + '>' +
+      esc(acc.nickname) + '<span class="pf-edit-btn">' + ICON_PEN + '</span>' +
+    '</div>' +
     '<div class="pf-info">' +
       '<span class="pf-key">' + esc(t('pf.usernameLabel')) + '</span><span class="pf-val pf-mono">' + esc(acc.username || '—') + '</span>' +
       '<span class="pf-key">' + esc(t('pf.uid')) + '</span><span class="pf-val pf-mono">' + esc(acc.uid) + '</span>' +
-      '<span class="pf-key">' + esc(t('pf.emailLabel')) + '</span><span class="pf-val">' + esc(acc.email || '—') + '</span>' +
+      '<span class="pf-key">' + esc(t('pf.emailLabel')) + '</span><span class="pf-val pf-editable" id="pf-email-val" data-pf-edit="email"' + editTip + '>' +
+        esc(acc.email || '—') + '<span class="pf-edit-btn">' + ICON_PEN + '</span></span>' +
     '</div>' +
     '<div class="pf-note">' + esc(t('pf.usernameNote')) + '</div>' +
     '<div class="pf-note">' + esc(t('pf.boardNick')) + '</div>';
+  if (notice) {
+    html += '<div class="pf-note pf-ok">' + esc(notice) + '</div>';
+  }
   if (ownerAccount) {
     html += '<div class="pf-note">' + esc(t('pf.ownerNoDelete')) + '</div>';
   }
@@ -275,8 +360,6 @@ function renderAccount(status) {
   html +=
     '<div class="pf-err" hidden></div>' +
     '<div class="pf-actions">' +
-    '<button class="pf-btn" id="pf-rename" type="button">' + esc(t('pf.changeNickname')) + '</button>' +
-    '<button class="pf-btn" id="pf-email" type="button">' + esc(t('pf.changeEmail')) + '</button>' +
     '<button class="pf-btn" id="pf-password" type="button">' + esc(t('pf.changePassword')) + '</button>' +
     '<button class="pf-btn" id="pf-logout" type="button">' + esc(t('pf.logout')) + '</button>' +
     '<button class="pf-btn pf-danger" id="pf-delete" type="button"' +
@@ -284,6 +367,13 @@ function renderAccount(status) {
     '</div>';
 
   var panel = frame(html, false);
+  panel.querySelectorAll('[data-pf-edit]').forEach(function (wrap) {
+    wrap.addEventListener('click', function () {
+      if (wrap.querySelector('form')) return; // already editing
+      if (wrap.getAttribute('data-pf-edit') === 'nick') startNickEdit(panel, status);
+      else startEmailEdit(panel, status);
+    });
+  });
   var adminBtn = panel.querySelector('#pf-admin');
   if (adminBtn) {
     adminBtn.addEventListener('click', function () {
@@ -299,12 +389,6 @@ function renderAccount(status) {
       });
     });
   }
-  panel.querySelector('#pf-rename').addEventListener('click', function () {
-    renderRename(status);
-  });
-  panel.querySelector('#pf-email').addEventListener('click', function () {
-    renderEmail(status);
-  });
   panel.querySelector('#pf-password').addEventListener('click', function () {
     renderChangePassword(status);
   });
@@ -363,73 +447,6 @@ function renameCooldownDaysLeft(status) {
   if (!acc || !acc.last_rename_at || days <= 0) return 0;
   var until = Date.parse(acc.last_rename_at) + days * 86400000;
   return Math.max(0, Math.ceil((until - Date.now()) / 86400000));
-}
-
-function renderRename(status) {
-  var acc = status.account;
-  var left = renameCooldownDaysLeft(status);
-  var panel = frame(
-    '<div class="lb-ptitle">' + esc(t('pf.changeNickname')) + '</div>' +
-    '<div class="pf-lead">' + esc(t('pf.renameLead')) + '</div>' +
-    (left > 0 ? '<div class="pf-lead pf-warn">' + esc(t('pf.renameCooldown', { d: left })) + '</div>' : '') +
-    '<div class="pf-err" hidden></div>' +
-    '<form id="pf-nick-form">' +
-    '<label class="pf-label">' + esc(t('pf.newNickname')) + '</label>' +
-    '<input class="pf-input" id="pf-new-nick" type="text" maxlength="20" autocomplete="off" value="' + esc(acc.nickname) + '">' +
-    '<div class="pf-btns">' +
-    '<button class="pf-btn" id="pf-back" type="button">' + esc(t('common.cancel')) + '</button>' +
-    '<button class="pf-btn pf-primary" type="submit">' + esc(t('pf.changeNickname')) + '</button>' +
-    '</div>' +
-    '</form>',
-    false,
-  );
-  panel.querySelector('#pf-back').addEventListener('click', function () { renderAccount(status); });
-  panel.querySelector('#pf-nick-form').addEventListener('submit', function (e) {
-    e.preventDefault();
-    setBusy(panel, true);
-    post('/session/nickname', {
-      nickname: (panel.querySelector('#pf-new-nick').value || '').trim(),
-    }).then(function (res) {
-      statusCache = null;
-      if (res && res.account) setLbName(res.account.nickname);
-      renderDone(t('pf.renameDone'));
-    }).catch(function (err) {
-      setBusy(panel, false);
-      showErr(panel, errText(err.code, err.data));
-    });
-  });
-}
-
-/** Change (or clear) the account email: the address is optional and also a login identifier. */
-function renderEmail(status) {
-  var acc = status.account;
-  var panel = frame(
-    '<div class="lb-ptitle">' + esc(t('pf.changeEmail')) + '</div>' +
-    '<div class="pf-err" hidden></div>' +
-    '<form id="pf-email-form">' +
-    '<label class="pf-label">' + esc(t('pf.newEmail')) + '</label>' +
-    '<input class="pf-input" id="pf-new-email" type="email" maxlength="254" autocomplete="email" placeholder="' + esc(t('pf.emailPh')) + '" value="' + esc(acc.email || '') + '">' +
-    '<div class="pf-btns">' +
-    '<button class="pf-btn" id="pf-back" type="button">' + esc(t('common.cancel')) + '</button>' +
-    '<button class="pf-btn pf-primary" type="submit">' + esc(t('pf.changeEmail')) + '</button>' +
-    '</div>' +
-    '</form>',
-    false,
-  );
-  panel.querySelector('#pf-back').addEventListener('click', function () { renderAccount(status); });
-  panel.querySelector('#pf-email-form').addEventListener('submit', function (e) {
-    e.preventDefault();
-    setBusy(panel, true);
-    post('/session/email', {
-      email: (panel.querySelector('#pf-new-email').value || '').trim(),
-    }).then(function () {
-      statusCache = null;
-      renderDone(t('pf.emailDone'));
-    }).catch(function (err) {
-      setBusy(panel, false);
-      showErr(panel, errText(err.code, err.data));
-    });
-  });
 }
 
 function renderChangePassword(status) {
