@@ -33,6 +33,7 @@ var SHELL = [
   "/game/js/site_feedback.js",
   "/game/js/tickets.js",
   "/game/js/ui_lang.js",
+  "/game/js/sw-register.js",
   "/shared/fonts/balatro-cjk.ttf",
   "/shared/fonts/m6x11plus.ttf",
   "/shared/fonts/OFL.txt"
