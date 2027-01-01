@@ -270,4 +270,30 @@ describe('use cases (in-memory fake repositories, verifying dependency inversion
     );
     assert.equal(userSaves.writes, 2);
   });
+
+  test('deleting a game profile clears its account slot (empty snapshot) without touching other slots', async () => {
+    const uid = 'uid-del';
+    const put = (args) => putSave({ now: NOW, saves, userSaves, uid, ...args });
+    const p1 = encode({ 'profile.jkr': b64('p1') });
+    const p2 = encode({ 'profile.jkr': b64('p2') });
+    await put({ slot: 1, expectedRevision: revisionOf(EMPTY_SAVE), payload: p1 });
+    await put({ slot: 2, expectedRevision: revisionOf(EMPTY_SAVE), payload: p2 });
+
+    // The frontend uploads the emptied slot (game deleted the profile's .jkr files) with its ETag.
+    assert.deepEqual(
+      await put({ slot: 2, expectedRevision: revisionOf(p2), payload: EMPTY_SAVE }),
+      { status: 'saved', revision: revisionOf(EMPTY_SAVE) },
+    );
+
+    // Next boot reads slot 2 back as an empty file map, so the deleted profile stays deleted.
+    const slots = await getSave({ saves, userSaves, uid });
+    assert.deepEqual(slots[2].files, {});
+    assert.deepEqual(slots[1].files, { 'profile.jkr': b64('p1') });
+
+    // A stale page still holding the old ETag cannot resurrect or overwrite the deleted slot.
+    assert.deepEqual(
+      await put({ slot: 2, expectedRevision: revisionOf(p2), payload: p2 }),
+      { status: 'conflict' },
+    );
+  });
 });
