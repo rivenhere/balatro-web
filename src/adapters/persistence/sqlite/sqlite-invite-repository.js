@@ -9,6 +9,7 @@ export class SqliteInviteRepository extends InviteRepository {
       byCode: db.prepare('SELECT code, used_by, used_at FROM invites WHERE code = ?'),
       markUsed: db.prepare('UPDATE invites SET used_by = ?, used_at = ? WHERE code = ?'),
       insert: db.prepare('INSERT INTO invites(code, created_at) VALUES(?,?)'),
+      list: db.prepare('SELECT code, created_at, used_by, used_at FROM invites ORDER BY created_at DESC, code ASC'),
     };
   }
 
@@ -23,5 +24,14 @@ export class SqliteInviteRepository extends InviteRepository {
 
   create(code, nowIso) {
     this.statements.insert.run(code, nowIso);
+  }
+
+  list() {
+    return this.statements.list.all().map((row) => ({
+      code: row.code,
+      createdAt: row.created_at,
+      usedBy: row.used_by || null,
+      usedAt: row.used_at || null,
+    }));
   }
 }

@@ -28,6 +28,12 @@ export class SqliteUserRunRepository extends UserRunRepository {
       betterBests: db.prepare(
         'SELECT COUNT(*) AS n FROM (SELECT uid, MAX(score) AS m FROM user_runs GROUP BY uid) WHERE m > ?',
       ),
+      all: db.prepare(
+        'SELECT r.uid, r.slot, u.nickname, r.score, r.ante, r.dollars, r.rounds, r.deck, r.win, '
+        + 'r.date, r.profile_name, r.updated_at FROM user_runs r '
+        + 'LEFT JOIN users u ON u.uid = r.uid ORDER BY r.updated_at DESC',
+      ),
+      remove: db.prepare('DELETE FROM user_runs WHERE uid = ? AND slot = ?'),
     };
   }
 
@@ -73,5 +79,26 @@ export class SqliteUserRunRepository extends UserRunRepository {
 
   count() {
     return Number(this.statements.players.get().n);
+  }
+
+  listAll() {
+    return this.statements.all.all().map((row) => ({
+      uid: row.uid,
+      nickname: row.nickname,
+      slot: row.slot,
+      score: row.score,
+      ante: row.ante,
+      dollars: row.dollars,
+      rounds: row.rounds,
+      deck: row.deck,
+      win: Number(row.win) === 1 ? 1 : 0,
+      date: row.date,
+      profileName: row.profile_name,
+      updatedAt: row.updated_at,
+    }));
+  }
+
+  remove(uid, slot) {
+    this.statements.remove.run(uid, slot);
   }
 }

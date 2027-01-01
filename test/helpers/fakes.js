@@ -42,6 +42,14 @@ export class InMemoryRunRepository extends RunRepository {
   count() {
     return this.runs.size;
   }
+
+  listAll() {
+    return [...this.runs.values()].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
+  }
+
+  remove(name) {
+    this.runs.delete(name);
+  }
 }
 
 export class InMemoryProgressRepository extends ProgressRepository {
@@ -56,6 +64,14 @@ export class InMemoryProgressRepository extends ProgressRepository {
 
   listPayloads() {
     return [...this.records.values()].map((record) => record.payload);
+  }
+
+  listAll() {
+    return [...this.records.values()].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
+  }
+
+  remove(name) {
+    this.records.delete(name);
   }
 }
 
@@ -130,6 +146,16 @@ export class InMemoryUserRunRepository extends UserRunRepository {
   count() {
     return new Set([...this.runs.values()].map((run) => run.uid)).size;
   }
+
+  listAll() {
+    return [...this.runs.values()]
+      .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))
+      .map((run) => ({ ...run, nickname: this.nicknames.get(run.uid) ?? run.uid }));
+  }
+
+  remove(uid, slot) {
+    this.runs.delete(`${uid}:${slot}`);
+  }
 }
 
 export class InMemoryUserProgressRepository extends UserProgressRepository {
@@ -144,10 +170,13 @@ export class InMemoryUserProgressRepository extends UserProgressRepository {
   }
 
   listAll() {
-    return [...this.records.values()].map((record) => ({
-      nickname: this.nicknames.get(record.uid) ?? record.uid,
-      payload: record.payload,
-    }));
+    return [...this.records.values()]
+      .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))
+      .map((record) => ({ ...record, nickname: this.nicknames.get(record.uid) ?? record.uid }));
+  }
+
+  remove(uid, slot) {
+    this.records.delete(`${uid}:${slot}`);
   }
 }
 
@@ -215,6 +244,12 @@ export class InMemoryUserRepository extends UserRepository {
   purge(uid) {
     this.users.delete(uid);
   }
+
+  listAll() {
+    return [...this.users.values()].map(({ uid, nickname, email, purgeAt, createdAt }) => ({
+      uid, nickname, email: email ?? null, purgeAt: purgeAt ?? null, createdAt: createdAt ?? null,
+    }));
+  }
 }
 
 export class InMemorySessionRepository extends SessionRepository {
@@ -266,6 +301,10 @@ export class InMemoryInviteRepository extends InviteRepository {
   create(code, nowIso) {
     this.invites.set(code, { code, createdAt: nowIso, usedBy: null, usedAt: null });
   }
+
+  list() {
+    return [...this.invites.values()].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+  }
 }
 
 /** Identity fake: deterministic Ed25519-free identity (seed bytes are just counters/hashes). */
@@ -308,6 +347,11 @@ export class InMemoryIdentity {
   createUid() {
     this.counter += 1;
     return `uid-${this.counter}`;
+  }
+
+  createInviteCode() {
+    this.counter += 1;
+    return `INV-CODE-${String(this.counter).padStart(4, '0')}`;
   }
 
   hashToken(token) {

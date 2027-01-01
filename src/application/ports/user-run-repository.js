@@ -14,4 +14,14 @@ export class UserRunRepository {
   count() {
     throw new Error('UserRunRepository.count is not implemented');
   }
+
+  /** Every account best for the admin panel: [{ uid, slot, nickname, ...run }]. */
+  listAll() {
+    throw new Error('UserRunRepository.listAll is not implemented');
+  }
+
+  /** Delete one account best (admin score management). */
+  remove(_uid, _slot) {
+    throw new Error('UserRunRepository.remove is not implemented');
+  }
 }

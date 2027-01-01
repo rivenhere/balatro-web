@@ -38,4 +38,14 @@ export class IdentityProvider {
   hashToken(_token) {
     throw new Error('IdentityProvider.hashToken is not implemented');
   }
+
+  /** One-time registration invite code (admin panel). */
+  createInviteCode() {
+    throw new Error('IdentityProvider.createInviteCode is not implemented');
+  }
+
+  /** Constant-time comparison of two token hashes (admin cookie check). */
+  hexTokensEqual(_a, _b) {
+    throw new Error('IdentityProvider.hexTokensEqual is not implemented');
+  }
 }

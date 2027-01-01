@@ -30,21 +30,30 @@ import { SqliteUserRunRepository } from './adapters/persistence/sqlite/sqlite-us
 import { SqliteUserSaveRepository } from './adapters/persistence/sqlite/sqlite-user-save-repository.js';
 
 import { createLocalApiController } from './adapters/http/controllers/local-api-controller.js';
+import { createAdminApiController } from './adapters/http/controllers/admin-api-controller.js';
 
 import {
+  createInviteCode,
   createSessionToken,
   createUid,
   decryptSeed,
   encryptSeed,
   generateIdentity,
   hashToken,
+  hexTokensEqual,
   publicKeyOf,
 } from './infrastructure/crypto/identity.js';
 
 import { cancelAccountDeletion } from './application/use-cases/cancel-account-deletion.js';
+import { adminDeleteScore } from './application/use-cases/admin-delete-score.js';
+import { adminListScores } from './application/use-cases/admin-list-scores.js';
+import { adminPurgeAccount } from './application/use-cases/admin-purge-account.js';
 import { getSession } from './application/use-cases/get-session.js';
 import { getSave } from './application/use-cases/get-save.js';
 import { getStatus } from './application/use-cases/get-status.js';
+import { issueInvite } from './application/use-cases/issue-invite.js';
+import { listAccounts } from './application/use-cases/list-accounts.js';
+import { listInvites } from './application/use-cases/list-invites.js';
 import { listLeaderboard } from './application/use-cases/list-leaderboard.js';
 import { listProgress } from './application/use-cases/list-progress.js';
 import { login } from './application/use-cases/login.js';
@@ -65,7 +74,9 @@ const identity = {
   decryptSeed,
   createSessionToken,
   createUid,
+  createInviteCode,
   hashToken,
+  hexTokensEqual,
 };
 
 export function createApplication({ env = process.env } = {}) {
@@ -105,6 +116,12 @@ export function createApplication({ env = process.env } = {}) {
       requestAccountDeletion: (args) => requestAccountDeletion({ ...args, users, sessions, graceDays: config.deleteGraceDays }),
       cancelAccountDeletion: (args) => cancelAccountDeletion({ ...args, users }),
       purgeExpiredAccounts: (args) => purgeExpiredAccounts({ ...args, users }),
+      listInvites: (args) => listInvites({ ...args, invites }),
+      issueInvite: (args) => issueInvite({ ...args, invites, identity }),
+      listAccounts: (args) => listAccounts({ ...args, users }),
+      adminPurgeAccount: (args) => adminPurgeAccount({ ...args, users }),
+      adminListScores: (args) => adminListScores({ ...args, runs, progress, userRuns, userProgress }),
+      adminDeleteScore: (args) => adminDeleteScore({ ...args, runs, progress, userRuns, userProgress }),
     };
 
     // Interface adapters: framework-agnostic controllers
@@ -115,9 +132,16 @@ export function createApplication({ env = process.env } = {}) {
       regMode: config.regMode,
       graceDays: config.deleteGraceDays,
     });
+    const adminControllers = createAdminApiController({
+      useCases,
+      identity,
+      clock,
+      logger,
+      adminToken: config.adminToken,
+    });
 
     // Infrastructure: Express app (API + static site) and HTTP server
-    const app = createExpressApp({ controllers, webDir: config.webDir, logger });
+    const app = createExpressApp({ controllers, adminControllers, webDir: config.webDir, logger });
     const server = new HttpServer({ app, host: config.host, port: config.port });
 
     // Periodic sweep: purge accounts whose deletion grace period expired (boot + every 6h)

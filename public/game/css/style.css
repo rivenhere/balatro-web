@@ -1044,3 +1044,47 @@ html, body {
 .pf-mono { font-family: 'm6x11plus', monospace; }
 .pf-note { color: rgba(255, 255, 255, 0.55); font-size: 12px; margin: 8px 0 2px; }
 .pf-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+
+/* ---------- admin panel (BALATRO_ADMIN_TOKEN deployments; opened from About) ---------- */
+#admin-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 20;
+  font-family: 'BalatroCJK', 'm6x11plus', sans-serif;
+}
+#admin-backdrop.show { display: flex; }
+#admin-backdrop .adm-panel { width: min(560px, 94vw); max-height: 86vh; overflow-y: auto; }
+.adm-err { color: #ff8a80; font-size: 13px; margin: 0 0 8px; }
+#admin-backdrop #adm-tabs { display: flex; gap: 8px; margin: 0 0 10px; }
+.adm-group { color: #ffd23f; font-size: 14px; margin: 14px 0 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.15); padding-bottom: 4px; }
+.adm-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.28);
+  margin: 4px 0;
+}
+.adm-row .adm-nick { color: #fff; font-size: 14px; flex: none; }
+.adm-row .adm-code { color: #00e0c0; font-family: 'm6x11plus', monospace; font-size: 14px; flex: none; }
+.adm-row .adm-meta { color: rgba(255, 255, 255, 0.55); font-size: 12px; flex: 1 1 auto; word-break: break-all; }
+.adm-mini {
+  flex: none;
+  font-family: inherit;
+  font-size: 12px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 4px;
+  padding: 3px 8px;
+  cursor: pointer;
+}
+.adm-mini:hover { background: rgba(0, 0, 0, 0.6); }
+.adm-mini:disabled { opacity: 0.5; cursor: default; }
+.adm-mini.adm-danger { border-color: rgba(255, 95, 85, 0.65); color: #ff9a90; }
+.adm-mini.adm-armed { background: #fe5f55; color: #fff; border-color: #fe5f55; }

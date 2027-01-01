@@ -59,7 +59,7 @@ bun install
 bun run build:love -- <base-game.love>
 
 bun run dev      # http://127.0.0.1:3000
-bun test         # 47 test cases
+bun test         # 74 test cases
 ```
 
 Production mode: `bun start`. Environment variables:
@@ -70,6 +70,9 @@ Production mode: `bun start`. Environment variables:
 | `BALATRO_DATA_DIR` | `<repo>/data` | SQLite data directory (`balatro.db`) |
 | `BALATRO_LISTEN` | `0.0.0.0` | listen address |
 | `BALATRO_PORT` | `3000` | listen port (`0` picks a random port) |
+| `BALATRO_REG_MODE` | `open` | registration mode: `open` / `invite` (one-time invite codes) |
+| `BALATRO_DELETE_GRACE_DAYS` | `7` | account deletion grace period in days (1–365) |
+| `BALATRO_ADMIN_TOKEN` | (unset) | admin panel access token; when unset the admin API and its About entry stay disabled (404) |
 
 ## Getting game.love and the build script
 

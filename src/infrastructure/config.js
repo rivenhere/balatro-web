@@ -14,6 +14,7 @@ const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
  *   BALATRO_PORT              listen port (default 3000; 0 means a random port)
  *   BALATRO_REG_MODE          account registration mode: open (default) | invite
  *   BALATRO_DELETE_GRACE_DAYS account deletion grace period in days (default 7, min 1, max 365)
+ *   BALATRO_ADMIN_TOKEN       admin panel access token (optional; the admin API stays 404 when unset)
  */
 export function loadConfig(env = process.env) {
   const webDir = path.resolve(env.BALATRO_WEB_DIR || path.join(PROJECT_ROOT, 'public'));
@@ -30,5 +31,8 @@ export function loadConfig(env = process.env) {
     : Number(env.BALATRO_DELETE_GRACE_DAYS);
   if (!Number.isFinite(rawGrace)) throw new Error(`invalid BALATRO_DELETE_GRACE_DAYS: ${env.BALATRO_DELETE_GRACE_DAYS}`);
   const deleteGraceDays = Math.max(1, Math.min(365, Math.floor(rawGrace)));
-  return Object.freeze({ version: VERSION, webDir, dataDir, host, port, regMode, deleteGraceDays });
+  const adminToken = typeof env.BALATRO_ADMIN_TOKEN === 'string' && env.BALATRO_ADMIN_TOKEN.trim() !== ''
+    ? env.BALATRO_ADMIN_TOKEN.trim()
+    : null;
+  return Object.freeze({ version: VERSION, webDir, dataDir, host, port, regMode, deleteGraceDays, adminToken });
 }

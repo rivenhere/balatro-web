@@ -41,6 +41,7 @@ export class SqliteUserRepository extends UserRepository {
       deleteProgress: db.prepare('DELETE FROM user_progress WHERE uid = ?'),
       deleteSaves: db.prepare('DELETE FROM user_saves WHERE uid = ?'),
       deleteUser: db.prepare('DELETE FROM users WHERE uid = ?'),
+      listAll: db.prepare('SELECT uid, nickname, email, purge_at, created_at FROM users ORDER BY created_at ASC'),
     };
   }
 
@@ -102,5 +103,15 @@ export class SqliteUserRepository extends UserRepository {
       this.statements.deleteSaves.run(uid);
       this.statements.deleteUser.run(uid);
     });
+  }
+
+  listAll() {
+    return this.statements.listAll.all().map((row) => ({
+      uid: row.uid,
+      nickname: row.nickname,
+      email: row.email || null,
+      purgeAt: row.purge_at || null,
+      createdAt: row.created_at,
+    }));
   }
 }

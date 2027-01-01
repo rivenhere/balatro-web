@@ -11,9 +11,10 @@ export class SqliteUserProgressRepository extends UserProgressRepository {
         + 'ON CONFLICT(uid, slot) DO UPDATE SET payload=excluded.payload, updated_at=excluded.updated_at',
       ),
       all: db.prepare(
-        'SELECT u.nickname AS nickname, p.payload FROM user_progress p '
-        + 'JOIN users u ON u.uid = p.uid ORDER BY p.updated_at ASC',
+        'SELECT u.nickname AS nickname, p.uid, p.slot, p.payload, p.updated_at FROM user_progress p '
+        + 'LEFT JOIN users u ON u.uid = p.uid ORDER BY p.updated_at DESC',
       ),
+      remove: db.prepare('DELETE FROM user_progress WHERE uid = ? AND slot = ?'),
     };
   }
 
@@ -22,6 +23,16 @@ export class SqliteUserProgressRepository extends UserProgressRepository {
   }
 
   listAll() {
-    return this.statements.all.all().map((row) => ({ nickname: row.nickname, payload: row.payload }));
+    return this.statements.all.all().map((row) => ({
+      nickname: row.nickname,
+      uid: row.uid,
+      slot: row.slot,
+      payload: row.payload,
+      updatedAt: row.updated_at,
+    }));
+  }
+
+  remove(uid, slot) {
+    this.statements.remove.run(uid, slot);
   }
 }

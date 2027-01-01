@@ -9,4 +9,9 @@ export class UserProgressRepository {
   listAll() {
     throw new Error('UserProgressRepository.listAll is not implemented');
   }
+
+  /** Delete one account snapshot (admin score management). */
+  remove(_uid, _slot) {
+    throw new Error('UserProgressRepository.remove is not implemented');
+  }
 }

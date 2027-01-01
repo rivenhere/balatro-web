@@ -59,7 +59,7 @@ bun install
 bun run build:love -- <base-game.love>
 
 bun run dev      # http://127.0.0.1:3000
-bun test         # 47 个用例
+bun test         # 74 个用例
 ```
 
 生产模式：`bun start`。可用环境变量：
@@ -70,6 +70,9 @@ bun test         # 47 个用例
 | `BALATRO_DATA_DIR` | `<repo>/data` | SQLite 数据目录（`balatro.db`） |
 | `BALATRO_LISTEN` | `0.0.0.0` | 监听地址 |
 | `BALATRO_PORT` | `3000` | 监听端口（`0` 为随机端口） |
+| `BALATRO_REG_MODE` | `open` | 注册模式：`open` 开放 / `invite` 邀请码 |
+| `BALATRO_DELETE_GRACE_DAYS` | `7` | 删号冷静期天数（1–365） |
+| `BALATRO_ADMIN_TOKEN` | （未设置） | 管理员面板访问令牌；不设置则管理 API 与面板入口完全关闭（404） |
 
 ## 获取 game.love 与构建脚本
 

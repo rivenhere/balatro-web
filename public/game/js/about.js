@@ -1,10 +1,12 @@
 /*
  * about.js — About popup (Discord icon slot) + feedback popup (goes straight to the site owner;
- * email required, channel marked src:'balatro'). "Save management" button opens the save-backup popup.
+ * email required, channel marked src:'balatro'). "Save management" button opens the save-backup
+ * popup; the admin button appears only when the server exposes the admin API (BALATRO_ADMIN_TOKEN).
  */
-import { t, uiRoot } from './core.js';
-import { deviceCid, LB_API } from './player.js';
+import { t, esc, uiRoot } from './core.js';
+import { deviceCid, LB_LOCAL_BASE, LB_API } from './player.js';
 import { openSave } from './save-backup.js';
+import { openAdmin } from './admin.js';
 
 function ensureAboutUI() {
   if (document.getElementById('about-backdrop')) return;
@@ -22,6 +24,7 @@ function ensureAboutUI() {
           '<span class="lb-pval">rivenhere</span></div>' +
         '<button id="about-fb">' + t('about.fb') + '</button>' +
         '<button id="about-save">' + t('about.save') + '</button>' +
+        '<button id="about-admin" hidden>' + esc(t('adm.title')) + '</button>' +
         '<button id="about-back">' + t('common.back') + '</button>' +
       '</div>' +
     '</div>';
@@ -34,6 +37,17 @@ function ensureAboutUI() {
     hideAbout();
     openSave();
   });
+  document.getElementById('about-admin').addEventListener('click', function () {
+    hideAbout();
+    openAdmin();
+  });
+
+  // The admin entry is only relevant when the server ships the admin API; it 404s otherwise.
+  fetch(LB_LOCAL_BASE + '/api/local/admin/session', { cache: 'no-cache' })
+    .then(function (r) {
+      if (r.ok) document.getElementById('about-admin').hidden = false;
+    })
+    .catch(function () { });
 }
 
 function ensureFbUI() {

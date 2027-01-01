@@ -37,4 +37,9 @@ export class UserRepository {
   purge(_uid) {
     throw new Error('UserRepository.purge is not implemented');
   }
+
+  /** Every account for the admin panel: [{ uid, nickname, email, createdAt, purgeAt }]. */
+  listAll() {
+    throw new Error('UserRepository.listAll is not implemented');
+  }
 }

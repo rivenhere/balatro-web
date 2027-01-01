@@ -1,4 +1,6 @@
-import { createCipheriv, createDecipheriv, createHash, createPrivateKey, createPublicKey, generateKeyPairSync, pbkdf2Sync, randomBytes, randomUUID } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createPrivateKey, createPublicKey, generateKeyPairSync, pbkdf2Sync, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+
+import { RECOVERY_ALPHABET } from '../../domain/recovery-code.js';
 
 /**
  * Ed25519 identity + recovery-code encryption (infrastructure detail, node:crypto only).
@@ -84,4 +86,27 @@ export function createUid() {
 /** Stored session key: SHA256(token), hex — the raw token is only ever held by the client cookie. */
 export function hashToken(token) {
   return createHash('sha256').update(String(token)).digest('hex');
+}
+
+/** One-time registration invite code: INV-XXXXX-XXXXX-XXXXX (Crockford alphabet, no I L O U). */
+export function createInviteCode() {
+  const group = () => {
+    const chars = [];
+    while (chars.length < 5) {
+      const byte = randomBytes(1)[0];
+      if (byte < 248) chars.push(RECOVERY_ALPHABET[byte % 32]); // rejection keeps the distribution uniform
+    }
+    return chars.join('');
+  };
+  return `INV-${group()}-${group()}-${group()}`;
+}
+
+/** Constant-time comparison of two same-length hex strings (admin token cookies). */
+export function hexTokensEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  try {
+    return timingSafeEqual(Buffer.from(a, 'hex'), Buffer.from(b, 'hex'));
+  } catch {
+    return false;
+  }
 }

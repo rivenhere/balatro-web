@@ -17,4 +17,14 @@ export class RunRepository {
   count() {
     throw new Error('RunRepository.count is not implemented');
   }
+
+  /** Every stored run for the admin panel (guest rows, keyed by name). */
+  listAll() {
+    throw new Error('RunRepository.listAll is not implemented');
+  }
+
+  /** Delete one guest run (admin score management). */
+  remove(_name) {
+    throw new Error('RunRepository.remove is not implemented');
+  }
 }
