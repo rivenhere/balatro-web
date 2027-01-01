@@ -12,11 +12,10 @@
 import { canvas, spinner, t, fail, record, loadInfoShow, loadInfoHide, fmtMB } from './core.js';
 import './idb-patch.js';
 import { setupClipboardBridge, registerBridgeCommand } from './clipboard.js';
-import { getLbName } from './player.js';
+import { LB_LOCAL_BASE, getLbName } from './player.js';
 import { openLeaderboard, submitScore, syncStats } from './leaderboard.js';
 import { openAbout } from './about.js';
 import { openProfile, ensureAuthenticated } from './account.js';
-import { openAdmin } from './admin.js';
 import { openTicketForm, openTickets } from './tickets.js';
 import { showPrivacy } from './privacy.js';
 import { openSave } from './save-backup.js';
@@ -27,7 +26,6 @@ import './debug.js';
 window.__getLbNameForTest = getLbName;
 window.__balSubmit = submitScore;
 window.__balProfile = openProfile;
-window.__balAdmin = openAdmin;
 window.__balTickets = openTickets;
 window.__balTicketForm = openTicketForm;
 
@@ -35,7 +33,7 @@ window.__balTicketForm = openTicketForm;
 registerBridgeCommand('leaderboard', openLeaderboard);
 registerBridgeCommand('about', openAbout);
 registerBridgeCommand('profile', openProfile);
-registerBridgeCommand('admin', openAdmin);
+registerBridgeCommand('admin', function () { window.open(LB_LOCAL_BASE + '/admin.html', '_blank'); });
 registerBridgeCommand('tickets', openTickets);
 registerBridgeCommand('feedback', openTicketForm);
 registerBridgeCommand('lb-sync', syncStats);
@@ -43,7 +41,7 @@ registerBridgeCommand('score-submit', submitScore);
 
 // Rebuild visible DOM popups on language change (the in-game language menu notifies via the web-balatro:lang bridge)
 function applyUiLanguage() {
-  var ids = ['lb-backdrop', 'about-backdrop', 'tickets-backdrop', 'privacy-backdrop', 'save-backdrop', 'lb-optin-backdrop', 'profile-backdrop', 'admin-backdrop'];
+  var ids = ['lb-backdrop', 'about-backdrop', 'tickets-backdrop', 'privacy-backdrop', 'save-backdrop', 'lb-optin-backdrop', 'profile-backdrop'];
   var open = {};
   ids.forEach(function (id) {
     var el = document.getElementById(id);
@@ -58,7 +56,6 @@ function applyUiLanguage() {
   else if (open['privacy-backdrop']) showPrivacy();
   else if (open['save-backdrop']) openSave();
   else if (open['profile-backdrop']) openProfile();
-  else if (open['admin-backdrop']) openAdmin();
 }
 window.addEventListener('balatro-lang-change', applyUiLanguage);
 

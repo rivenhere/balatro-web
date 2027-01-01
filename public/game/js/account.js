@@ -212,7 +212,7 @@ function renderDone(message) {
   panel.querySelector('#pf-close').addEventListener('click', function () {
     fetchStatus(true).then(function (st) {
       if (st && st.account) renderAccount(st);
-      else renderGuest(st, { locked: true });
+      else renderGuest(st, { locked: true, loginMode: true });
     });
   });
 }
@@ -254,8 +254,12 @@ function renderAccount(status) {
   });
   panel.querySelector('#pf-logout').addEventListener('click', function () {
     renderConfirm(t('pf.logoutWarn'), function () {
+      // Identity switch: the game must not keep running under a stale identity (its autosaves
+      // would hit the wrong storage and trip the 412 conflict notice). Reload like login/register;
+      // ensureAuthenticated() then shows the login gate.
       post('/session/logout').then(function () {
-        renderGuest(status, { loginMode: true, locked: true });
+        statusCache = null;
+        switchIdentity();
       }).catch(function (err) {
         showErr(panel, errText(err.code));
       });
@@ -287,7 +291,7 @@ function renderConfirm(message, onYes) {
   panel.querySelector('#pf-no').addEventListener('click', function () {
     fetchStatus(true).then(function (st) {
       if (st && st.account) renderAccount(st);
-      else renderGuest(st);
+      else renderGuest(st, { loginMode: true });
     });
   });
   panel.querySelector('#pf-yes').addEventListener('click', function () {
@@ -333,7 +337,8 @@ export function ensureAuthenticated() {
   return fetchStatus(true).then(function (status) {
     if (!status) return true; // no local server: browser IndexedDB only, no gate
     if (status.account) return true;
-    renderGuest(status, { locked: true });
+    // The gate opens in login mode by default; "no account yet?" switches to register.
+    renderGuest(status, { locked: true, loginMode: true });
     return false;
   });
 }

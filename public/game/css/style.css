@@ -1043,23 +1043,13 @@ html, body {
 .pf-val { color: #fff; word-break: break-all; }
 .pf-mono { font-family: 'm6x11plus', monospace; }
 .pf-note { color: rgba(255, 255, 255, 0.55); font-size: 12px; margin: 8px 0 2px; }
-.pf-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.pf-actions { display: flex; gap: 8px; margin-top: 14px; }
+/* Action row buttons share the full panel width evenly (matches the full-width popup buttons) */
+.pf-actions .pf-btn { flex: 1 1 0; min-width: 0; white-space: nowrap; }
 
-/* ---------- admin panel (admin-account sessions; opened from About) ---------- */
-#admin-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.55);
-  display: none;
-  align-items: center;
-  justify-content: center;
-  z-index: 20;
-  font-family: 'BalatroCJK', 'm6x11plus', sans-serif;
-}
-#admin-backdrop.show { display: flex; }
-#admin-backdrop .adm-panel { width: min(560px, 94vw); max-height: 86vh; overflow-y: auto; }
+/* ---------- admin panel (standalone /admin.html page, opened from About) ---------- */
 .adm-err { color: #ff8a80; font-size: 13px; margin: 0 0 8px; }
-#admin-backdrop #adm-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
+#adm-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
 .adm-group { color: #ffd23f; font-size: 14px; margin: 14px 0 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.15); padding-bottom: 4px; }
 .adm-row {
   display: flex;

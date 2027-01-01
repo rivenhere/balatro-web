@@ -1,12 +1,12 @@
 /*
  * about.js — About popup (Discord icon slot). "Save management" opens the save-backup popup;
- * "Feedback" and "Inbox" open the local ticket popups; the admin button appears only when the
- * current session belongs to an admin account (the first registered account).
+ * "Feedback" and "Inbox" open the local ticket popups; the admin button opens the standalone
+ * /admin.html page in a new tab and appears only when the current session belongs to an admin
+ * account (the first registered account).
  */
 import { t, esc, uiRoot } from './core.js';
 import { LB_LOCAL_BASE } from './player.js';
 import { openSave } from './save-backup.js';
-import { openAdmin } from './admin.js';
 import { openTicketForm, openTickets, refreshTicketBadge } from './tickets.js';
 
 function ensureAboutUI() {
@@ -48,7 +48,7 @@ function ensureAboutUI() {
   });
   document.getElementById('about-admin').addEventListener('click', function () {
     hideAbout();
-    openAdmin();
+    window.open(LB_LOCAL_BASE + '/admin.html', '_blank');
   });
 }
 

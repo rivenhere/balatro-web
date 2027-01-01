@@ -1,14 +1,13 @@
 /*
- * admin.js — server admin panel popup (admin-account deployments only).
- * Opened from the About popup; the entry is shown when the current session belongs to an admin
- * (the first registered account). Auth is the regular account session: anonymous → "log in with
- * the admin account", non-admin → "not an admin". Views: notice screens → tabs (invites /
- * accounts / scores). Nothing sensitive is rendered — no identity material, only nicknames, uids
- * and board rows.
+ * admin.js — standalone admin panel page (admin-account deployments only).
+ * Served as /admin.html and opened in its own tab from the About popup (or the admin bridge);
+ * the entry is shown when the current session belongs to an admin (the first registered account).
+ * Auth is the regular account session: anonymous → "log in with the admin account", non-admin →
+ * "not an admin". Views: notice screens → tabs (settings / tickets / invites / accounts / scores).
+ * Nothing sensitive is rendered — no identity material, only nicknames, uids and board rows.
  */
-import { t, esc, uiRoot, record } from './core.js';
+import { t, esc, record } from './core.js';
 import { LB_LOCAL_BASE } from './player.js';
-import { openProfile } from './account.js';
 
 const API = LB_LOCAL_BASE + '/api/local/admin';
 const SESSION_API = LB_LOCAL_BASE + '/api/local/session';
@@ -90,37 +89,20 @@ function errText(err) {
   return t('adm.errGeneric');
 }
 
-// ---------- popup scaffold ----------
-
-function ensureBackdrop() {
-  var bd = document.getElementById('admin-backdrop');
-  if (!bd) {
-    bd = document.createElement('div');
-    bd.id = 'admin-backdrop';
-    bd.addEventListener('pointerdown', function (e) { bd._pressOnSelf = e.target === bd; });
-    bd.addEventListener('click', function (e) {
-      if (e.target === bd && bd._pressOnSelf && document.elementFromPoint(e.clientX, e.clientY) === bd) {
-        bd.classList.remove('show');
-      }
-    });
-    uiRoot().appendChild(bd);
-  }
-  return bd;
-}
+// ---------- page scaffold (standalone /admin.html host) ----------
 
 function frame(html) {
-  var bd = ensureBackdrop();
-  bd.innerHTML = '<div class="lb-frame"><div class="lb-panel adm-panel">' + html + '</div></div>';
-  bd.classList.add('show');
-  return bd.querySelector('.adm-panel');
+  var root = document.getElementById('admin-root');
+  if (!root) {
+    root = document.createElement('div');
+    root.id = 'admin-root';
+    document.body.appendChild(root);
+  }
+  root.innerHTML = '<div class="lb-frame"><div class="lb-panel adm-panel">' + html + '</div></div>';
+  return root.querySelector('.adm-panel');
 }
 
 // ---------- views ----------
-
-export function hideAdmin() {
-  var bd = document.getElementById('admin-backdrop');
-  if (bd) bd.classList.remove('show');
-}
 
 export function openAdmin() {
   frame('<div class="pf-lead">' + esc(t('common.loading')) + '</div>');
@@ -151,8 +133,8 @@ function renderNeedLogin() {
     '<div class="pf-btns"><button class="pf-btn pf-primary" id="adm-login">' + esc(t('adm.openProfile')) + '</button></div>'
   );
   panel.querySelector('#adm-login').addEventListener('click', function () {
-    hideAdmin();
-    openProfile();
+    // Standalone page: send the visitor to the game page, where the login gate opens.
+    location.href = LB_LOCAL_BASE + '/';
   });
 }
 
@@ -174,8 +156,7 @@ function renderPanel() {
       '<button class="lb-tab" data-tab="scores">' + esc(t('adm.tabScores')) + '</button>' +
     '</div>' +
     '<div class="adm-err" hidden></div>' +
-    '<div id="adm-body"><div class="pf-lead">' + esc(t('common.loading')) + '</div></div>' +
-    '<div class="pf-btns"><button class="pf-btn" id="adm-close">' + esc(t('common.back')) + '</button></div>'
+    '<div id="adm-body"><div class="pf-lead">' + esc(t('common.loading')) + '</div></div>'
   );
 
   var body = panel.querySelector('#adm-body');
@@ -201,8 +182,6 @@ function renderPanel() {
       load();
     });
   }
-
-  panel.querySelector('#adm-close').addEventListener('click', hideAdmin);
 
   load();
 }
@@ -509,15 +488,14 @@ function loadTickets(body) {
 // ---------- small plumbing ----------
 
 function panelOf(body) {
-  var bd = document.getElementById('admin-backdrop');
-  return bd ? bd.querySelector('.adm-panel') : null;
+  return body ? body.closest('.adm-panel') : null;
 }
 
 /** Returns a refresh callback for the tab list the body belongs to. */
 function loadParent(body) {
   return function () {
-    var bd = document.getElementById('admin-backdrop');
-    var tabs = bd ? bd.querySelectorAll('#adm-tabs .lb-tab') : [];
+    var panel = panelOf(body);
+    var tabs = panel ? panel.querySelectorAll('#adm-tabs .lb-tab') : [];
     for (var i = 0; i < tabs.length; i++) {
       if (tabs[i].classList.contains('active')) {
         tabs[i].click();
@@ -526,3 +504,7 @@ function loadParent(body) {
     }
   };
 }
+
+// Standalone page bootstrap: /admin.html loads this module directly, so render immediately
+// (the in-game popup path is gone — About and the admin bridge open this page in a new tab).
+if (document.getElementById('admin-root')) openAdmin();
