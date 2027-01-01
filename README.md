@@ -59,7 +59,7 @@ bun install
 bun run build:love -- <base-game.love>
 
 bun run dev      # http://127.0.0.1:3000
-bun test         # 77 test cases
+bun test         # 82 test cases
 ```
 
 Production mode: `bun start`. **No environment variables are used** — startup paths come from CLI flags, and every application setting is stored in the SQLite `settings` table:

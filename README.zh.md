@@ -59,7 +59,7 @@ bun install
 bun run build:love -- <base-game.love>
 
 bun run dev      # http://127.0.0.1:3000
-bun test         # 77 个用例
+bun test         # 82 个用例
 ```
 
 生产模式：`bun start`。**不使用任何环境变量**——启动路径由命令行参数给出，所有应用设置都保存在 SQLite 的 `settings` 表中：
