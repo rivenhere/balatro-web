@@ -17,6 +17,7 @@ import { openLeaderboard, submitScore, syncStats } from './leaderboard.js';
 import { openAbout } from './about.js';
 import { openProfile, ensureAuthenticated } from './account.js';
 import { openFeedback } from './tickets.js';
+import { showSiteFeedback } from './site_feedback.js';
 import { showPrivacy } from './privacy.js';
 import { openSave } from './save-backup.js';
 import { IS_TOUCH } from './pointer-fix.js';
@@ -28,6 +29,7 @@ window.__balSubmit = submitScore;
 window.__balProfile = openProfile;
 window.__balTickets = openFeedback;
 window.__balTicketForm = openFeedback;
+window.__balSiteFeedback = showSiteFeedback;
 
 // Bridge commands dispatched from the game via web-balatro:<command> URLs
 registerBridgeCommand('leaderboard', openLeaderboard);
@@ -36,12 +38,13 @@ registerBridgeCommand('profile', openProfile);
 registerBridgeCommand('admin', function () { window.open(LB_LOCAL_BASE + '/admin/', '_blank'); });
 registerBridgeCommand('tickets', openFeedback);
 registerBridgeCommand('feedback', openFeedback);
+registerBridgeCommand('site-feedback', showSiteFeedback);
 registerBridgeCommand('lb-sync', syncStats);
 registerBridgeCommand('score-submit', submitScore);
 
 // Rebuild visible DOM popups on language change (the in-game language menu notifies via the web-balatro:lang bridge)
 function applyUiLanguage() {
-  var ids = ['lb-backdrop', 'about-backdrop', 'tickets-backdrop', 'privacy-backdrop', 'save-backdrop', 'lb-optin-backdrop', 'profile-backdrop'];
+  var ids = ['lb-backdrop', 'about-backdrop', 'tickets-backdrop', 'fb-backdrop', 'privacy-backdrop', 'save-backdrop', 'lb-optin-backdrop', 'profile-backdrop'];
   var open = {};
   ids.forEach(function (id) {
     var el = document.getElementById(id);
@@ -53,6 +56,7 @@ function applyUiLanguage() {
   if (open['lb-backdrop']) openLeaderboard();
   else if (open['about-backdrop']) openAbout();
   else if (open['tickets-backdrop']) openFeedback();
+  else if (open['fb-backdrop']) showSiteFeedback();
   else if (open['privacy-backdrop']) showPrivacy();
   else if (open['save-backdrop']) openSave();
   else if (open['profile-backdrop']) openProfile();

@@ -443,6 +443,10 @@ describe('static site', () => {
     assert.equal(script.status, 200);
     assert.equal(script.headers.get('content-type'), 'text/javascript; charset=utf-8');
 
+    const siteFeedback = await call('GET', '/game/js/site_feedback.js');
+    assert.equal(siteFeedback.status, 200);
+    assert.equal(siteFeedback.headers.get('content-type'), 'text/javascript; charset=utf-8');
+
     const main = await call('GET', '/game/js/main.js');
     assert.equal(main.status, 200);
     assert.equal(main.headers.get('content-type'), 'text/javascript; charset=utf-8');

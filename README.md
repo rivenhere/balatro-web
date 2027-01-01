@@ -84,10 +84,12 @@ a new tab. In `invite` mode that first registration is exempt from
 the invite requirement. If the admin account is deleted, the next registration becomes the admin.
 
 The admin panel's **Settings** tab edits the database directly (effective immediately): registration
-mode (`open` / `invite`), deletion grace period, whether feedback forms collect an email address,
-and optional SMTP settings for email notifications on ticket replies. Player feedback and replies
-live in the `tickets` table; players leave a message for the server admin and read replies in the
-About popup's **Feedback** panel, and unread replies show a red dot on the Feedback button.
+mode (`open` / `invite`), deletion grace period, whether the admin feedback form collects an email
+address, and optional SMTP settings for email notifications on ticket replies. The About popup has
+two feedback channels: **Message the admin** opens the local inbox panel backed by the `tickets`
+table (players leave a message for the server admin, read replies below, and unread replies show a
+red dot on the button); **Message the site owner** opens the classic one-way form that posts the
+message and a required email to the official site's `/api/feedback` together with the device cloud ID.
 
 ## Getting game.love and the build script
 
