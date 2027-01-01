@@ -13,3 +13,16 @@ export function ticketDto(ticket) {
     unread: ticket.reply !== null && ticket.readAt === null,
   };
 }
+
+/**
+ * Resolve the sender label for display against the live account table:
+ *   - an existing account shows its current nickname;
+ *   - a deleted account has no nickname any more (nicknames are unique and get released, so
+ *     showing the old one would be misleading) — only the original uid identifies the ticket;
+ *   - guest tickets (no uid) keep the sender label stored at submission.
+ * `accounts` is a Map(uid → nickname); when omitted the stored label is returned as-is.
+ */
+export function senderLabel(ticket, accounts) {
+  if (ticket.uid === null || ticket.uid === undefined || !accounts) return ticket.name;
+  return accounts.get(ticket.uid) ?? null;
+}

@@ -151,9 +151,17 @@ describe('ticket use cases (in-memory fakes)', () => {
     assert.equal(t.guestCid, null);
     assert.equal(t.name, 'Alice');
 
-    const listed = await adminListTickets({ tickets });
+    const listed = await adminListTickets({ tickets, users });
     assert.equal(listed.tickets[0].uid, 'uid-tk');
     assert.equal(listed.tickets[0].name, 'Alice');
+
+    // Deleted accounts keep their tickets, but only the original uid is shown — the stored
+    // nickname must not linger because nicknames are unique and get released on purge.
+    users.purge('uid-tk');
+    const afterPurge = await adminListTickets({ tickets, users });
+    assert.equal(afterPurge.tickets.length, 1);
+    assert.equal(afterPurge.tickets[0].uid, 'uid-tk');
+    assert.equal(afterPurge.tickets[0].name, null);
   });
 });
 
@@ -277,6 +285,43 @@ describe('settings and tickets over HTTP', () => {
     });
     assert.equal(deleted.status, 200);
     assert.equal((await call('GET', '/api/local/tickets?cid=bal-cid-001')).json.tickets.length, 0);
+  });
+
+  test('admin tickets show the current nickname and fall back to the uid after the account is purged', async () => {
+    const issued = await call('POST', '/api/local/admin/invites', { headers: { Cookie: adminCookie } });
+    assert.equal(issued.status, 200);
+    const bob = await call('POST', '/api/local/session/register', {
+      json: { nickname: 'TicketUser', password: 'ticket-password-123', invite: issued.json.code },
+    });
+    assert.equal(bob.status, 201);
+    assert.equal(bob.json.account.nickname, 'TicketUser');
+    const bobCookie = bob.headers.get('set-cookie').split(';')[0];
+    const bobUid = bob.json.account.uid;
+
+    const posted = await call('POST', '/api/local/tickets', {
+      headers: { Cookie: bobCookie }, json: { message: 'Hi from an account' },
+    });
+    assert.equal(posted.status, 201);
+
+    const before = await call('GET', '/api/local/admin/tickets', { headers: { Cookie: adminCookie } });
+    const beforeTicket = before.json.tickets.find((t) => t.id === posted.json.id);
+    assert.equal(beforeTicket.uid, bobUid);
+    assert.equal(beforeTicket.name, 'TicketUser');
+
+    const purge = await call('POST', '/api/local/admin/accounts/purge', {
+      headers: { Cookie: adminCookie }, json: { uid: bobUid },
+    });
+    assert.equal(purge.status, 200);
+
+    // Ticket survives the purge; only its original uid identifies the sender now.
+    const after = await call('GET', '/api/local/admin/tickets', { headers: { Cookie: adminCookie } });
+    const afterTicket = after.json.tickets.find((t) => t.id === posted.json.id);
+    assert.equal(afterTicket.uid, bobUid);
+    assert.equal(afterTicket.name, null);
+
+    await call('POST', '/api/local/admin/tickets/delete', {
+      headers: { Cookie: adminCookie }, json: { id: posted.json.id },
+    });
   });
 
   test('settings persist across restart (no env vars involved)', async () => {

@@ -299,9 +299,14 @@
   // ---------- tickets tab ----------
 
   function ticketCard(item, pending) {
+    // Deleted accounts keep only their original uid (nicknames are released and can be reused);
+    // existing accounts show the current nickname with the uid next to it; guests show their label.
+    var who = item.uid && !item.name
+      ? '<b class="adm-nick mono">' + esc(item.uid) + '</b>'
+      : '<b class="adm-nick">' + esc(item.name || '') + '</b>' + (item.uid ? ' <span class="mono dim">' + esc(item.uid) + '</span>' : '');
     return '<div class="msg-card adm-ticket' + (pending ? ' adm-pending' : '') + '">' +
       '<div class="msg-meta">' +
-        '<span><b class="adm-nick">' + esc(item.name) + '</b>' + (item.uid ? ' <span class="mono dim">' + esc(item.uid) + '</span>' : '') + ' · ' + esc(fmtDate(item.created_at)) + (item.email ? ' · ' + esc(item.email) : '') + '</span>' +
+        '<span>' + who + ' · ' + esc(fmtDate(item.created_at)) + (item.email ? ' · ' + esc(item.email) : '') + '</span>' +
         '<span class="row-actions"><button class="btn danger" data-tk-del="' + esc(item.id) + '">' + esc(t('adm.delete')) + '</button></span>' +
       '</div>' +
       '<div class="msg-body">' + esc(item.message) + '</div>' +
