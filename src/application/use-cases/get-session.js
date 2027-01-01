@@ -20,6 +20,7 @@ export async function getSession({ sessionToken, users, sessions, identity, now 
   const role = roleOf(user);
   return {
     uid: user.uid,
+    username: user.username,
     nickname: user.nickname,
     email: user.email,
     isAdmin: role !== 'player',

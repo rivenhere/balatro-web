@@ -36,9 +36,9 @@ function makeRepos() {
   };
 }
 
-async function reg(repos, nickname, email) {
+async function reg(repos, nickname, email, username = nickname.toLowerCase()) {
   const res = await register({
-    input: { nickname, email, password: PASS },
+    input: { username, nickname, email, password: PASS },
     now: NOW,
     users: repos.users,
     sessions: repos.sessions,
@@ -125,11 +125,40 @@ describe('admin account edit use case (in-memory fakes)', () => {
     // the old session is gone; the old password no longer works, the new one does
     assert.equal(await getSession({ sessionToken: alice.token, users: repos.users, sessions: repos.sessions, identity: repos.identity, now: NOW }), null);
     await assert.rejects(
-      () => login({ input: { account: 'Alicia', password: PASS }, now: NOW, users: repos.users, sessions: repos.sessions, identity: repos.identity }),
+      () => login({ input: { account: 'alice', password: PASS }, now: NOW, users: repos.users, sessions: repos.sessions, identity: repos.identity }),
       UnauthorizedError,
     );
     const byEmail = await login({ input: { account: 'alicia@example.com', password: NEW_PASS }, now: NOW, users: repos.users, sessions: repos.sessions, identity: repos.identity });
     assert.equal(byEmail.account.nickname, 'Alicia');
+  });
+
+  test('admin can change the username; it is validated and unique; login follows the new handle', async () => {
+    await update(alice.account.uid, { username: 'alice_new' });
+    assert.equal(repos.users.findByUid(alice.account.uid).username, 'alice_new');
+    assert.equal(repos.users.findByUid(alice.account.uid).nickname, 'Alice');
+    // old username no longer logs in; the new one does (case-insensitively) with the same password
+    await assert.rejects(
+      () => login({ input: { account: 'alice', password: PASS }, now: NOW, users: repos.users, sessions: repos.sessions, identity: repos.identity }),
+      UnauthorizedError,
+    );
+    const back = await login({ input: { account: 'ALICE_NEW', password: PASS }, now: NOW, users: repos.users, sessions: repos.sessions, identity: repos.identity });
+    assert.equal(back.account.uid, alice.account.uid);
+    assert.equal(back.account.username, 'alice_new');
+    // uniqueness is case-insensitive and format is enforced before anything is written
+    await assert.rejects(
+      () => update(alice.account.uid, { username: 'BOB' }),
+      (e) => e instanceof ConflictError && e.code === 'username taken',
+    );
+    await assert.rejects(
+      () => update(alice.account.uid, { username: '1bad' }),
+      (e) => e instanceof ValidationError && e.code === 'invalid username',
+    );
+    await assert.rejects(() => update(alice.account.uid, { email: 'ok@example.com', username: 'x' }), ValidationError);
+    assert.equal(repos.users.findByUid(alice.account.uid).email, 'alice@example.com');
+    assert.equal(repos.users.findByUid(alice.account.uid).username, 'alice_new');
+    // changing only the casing of your own username is allowed
+    await update(alice.account.uid, { username: 'Alice_New' });
+    assert.equal(repos.users.findByUid(alice.account.uid).username, 'Alice_New');
   });
 
   test('admin rename bypasses the self-service cooldown and does not stamp a new one', async () => {
@@ -207,17 +236,17 @@ describe('admin account lock use case (in-memory fakes)', () => {
 
     // correct password → account locked (403); wrong password stays a uniform invalid-credentials failure
     await assert.rejects(
-      () => login({ input: { account: 'Alice', password: PASS }, now: NOW, users: repos.users, sessions: repos.sessions, identity: repos.identity }),
+      () => login({ input: { account: 'alice', password: PASS }, now: NOW, users: repos.users, sessions: repos.sessions, identity: repos.identity }),
       (e) => e instanceof DomainError && e.code === 'account locked' && e.status === 403,
     );
     await assert.rejects(
-      () => login({ input: { account: 'Alice', password: 'wrong password' }, now: NOW, users: repos.users, sessions: repos.sessions, identity: repos.identity }),
+      () => login({ input: { account: 'alice', password: 'wrong password' }, now: NOW, users: repos.users, sessions: repos.sessions, identity: repos.identity }),
       UnauthorizedError,
     );
 
     assert.deepEqual(await lock(false), { ok: true, locked: false });
     assert.equal(repos.users.findByUid(alice.account.uid).lockedAt, null);
-    const back = await login({ input: { account: 'Alice', password: PASS }, now: NOW, users: repos.users, sessions: repos.sessions, identity: repos.identity });
+    const back = await login({ input: { account: 'alice', password: PASS }, now: NOW, users: repos.users, sessions: repos.sessions, identity: repos.identity });
     assert.equal(back.ok, true);
   });
 
@@ -315,16 +344,16 @@ describe('HTTP: account edit, lock and self-service email', () => {
   let aliceCookie;
 
   test('admin edits an account: nickname, email and password reset', async () => {
-    const admin = await call('POST', '/api/local/session/register', { json: { nickname: 'Admin', password: PASS } });
+    const admin = await call('POST', '/api/local/session/register', { json: { username: 'admin', nickname: 'Admin', password: PASS } });
     adminCookie = cookieOf(admin);
     adminUid = admin.json.account.uid;
     const alice = await call('POST', '/api/local/session/register', {
-      json: { nickname: 'Alice', email: 'alice@example.com', password: PASS },
+      json: { username: 'alice', nickname: 'Alice', email: 'alice@example.com', password: PASS },
     });
     aliceUid = alice.json.account.uid;
     aliceCookie = cookieOf(alice);
     const bob = await call('POST', '/api/local/session/register', {
-      json: { nickname: 'Bob', email: 'bob@example.com', password: PASS },
+      json: { username: 'bob', nickname: 'Bob', email: 'bob@example.com', password: PASS },
     });
     assert.equal(bob.status, 201);
 
@@ -343,23 +372,26 @@ describe('HTTP: account edit, lock and self-service email', () => {
     assert.equal((await call('GET', '/api/local/status', { cookie: aliceCookie })).json.account.email, null);
     await call('POST', '/api/local/session/email', { cookie: aliceCookie, json: { email: 'alice2@example.com' } });
 
-    // --- admin edit: nickname + email + password reset ---
+    // --- admin edit: username + nickname + email + password reset ---
     assert.equal((await call('POST', '/api/local/admin/accounts/update', { json: { uid: aliceUid, nickname: 'X' } })).status, 401);
     const edited = await call('POST', '/api/local/admin/accounts/update', {
       cookie: adminCookie,
-      json: { uid: aliceUid, nickname: 'Alicia', email: 'alicia@example.com', password: NEW_PASS },
+      json: { uid: aliceUid, username: 'alice_x', nickname: 'Alicia', email: 'alicia@example.com', password: NEW_PASS },
     });
     assert.equal(edited.status, 200);
     assert.deepEqual(edited.json, { ok: true });
 
     // every session of the account is dead and the old password is rejected
     assert.equal((await call('GET', '/api/local/status', { cookie: aliceCookie })).json.account, null);
-    assert.equal((await call('POST', '/api/local/session/login', { json: { account: 'Alicia', password: PASS } })).status, 401);
+    assert.equal((await call('POST', '/api/local/session/login', { json: { account: 'alice', password: PASS } })).status, 401);
 
-    // new email or new nickname + new password both work
-    const byNick = await call('POST', '/api/local/session/login', { json: { account: 'Alicia', password: NEW_PASS } });
+    // the new username or the new email + new password both work; the old username and the nickname do not
+    const byNick = await call('POST', '/api/local/session/login', { json: { account: 'alice_x', password: NEW_PASS } });
     assert.equal(byNick.status, 200);
     assert.equal(byNick.json.account.email, 'alicia@example.com');
+    assert.equal(byNick.json.account.username, 'alice_x');
+    assert.equal((await call('POST', '/api/local/session/login', { json: { account: 'alice', password: NEW_PASS } })).status, 401);
+    assert.equal((await call('POST', '/api/local/session/login', { json: { account: 'Alicia', password: NEW_PASS } })).status, 401);
     const byEmail = await call('POST', '/api/local/session/login', { json: { account: 'alicia@example.com', password: NEW_PASS } });
     assert.equal(byEmail.status, 200);
     aliceCookie = cookieOf(byEmail);
@@ -383,19 +415,26 @@ describe('HTTP: account edit, lock and self-service email', () => {
     const takenEmail = await call('POST', '/api/local/admin/accounts/update', { cookie: adminCookie, json: { uid: aliceUid, email: 'bob@example.com' } });
     assert.equal(takenEmail.status, 409);
     assert.equal(takenEmail.json.error, 'email taken');
+    const takenUsername = await call('POST', '/api/local/admin/accounts/update', { cookie: adminCookie, json: { uid: aliceUid, username: 'BOB' } });
+    assert.equal(takenUsername.status, 409);
+    assert.equal(takenUsername.json.error, 'username taken');
+    const badUsername = await call('POST', '/api/local/admin/accounts/update', { cookie: adminCookie, json: { uid: aliceUid, username: '9x' } });
+    assert.equal(badUsername.status, 400);
+    assert.equal(badUsername.json.error, 'invalid username');
 
     // clearing the email from the panel
     const clearedByAdmin = await call('POST', '/api/local/admin/accounts/update', { cookie: adminCookie, json: { uid: aliceUid, email: '' } });
     assert.equal(clearedByAdmin.status, 200);
     const listed = await call('GET', '/api/local/admin/accounts', { cookie: adminCookie });
     const alicia = listed.json.accounts.find((a) => a.uid === aliceUid);
+    assert.equal(alicia.username, 'alice_x');
     assert.equal(alicia.nickname, 'Alicia');
     assert.equal(alicia.email, null);
     assert.equal(alicia.lockedAt, null);
   });
 
   test('admin locks and unlocks an account; self-lock is refused', async () => {
-    const carl = await call('POST', '/api/local/session/register', { json: { nickname: 'Carl', password: PASS } });
+    const carl = await call('POST', '/api/local/session/register', { json: { username: 'carl', nickname: 'Carl', password: PASS } });
     assert.equal(carl.status, 201);
     const carlUid = carl.json.account.uid;
     const carlCookie = cookieOf(carl);
@@ -417,10 +456,10 @@ describe('HTTP: account edit, lock and self-service email', () => {
 
     // existing session is dead; correct password is refused as locked, wrong password stays uniform 401
     assert.equal((await call('GET', '/api/local/session', { cookie: carlCookie })).json.account, null);
-    const blocked = await call('POST', '/api/local/session/login', { json: { account: 'Carl', password: PASS } });
+    const blocked = await call('POST', '/api/local/session/login', { json: { account: 'carl', password: PASS } });
     assert.equal(blocked.status, 403);
     assert.equal(blocked.json.error, 'account locked');
-    const wrong = await call('POST', '/api/local/session/login', { json: { account: 'Carl', password: 'wrong password' } });
+    const wrong = await call('POST', '/api/local/session/login', { json: { account: 'carl', password: 'wrong password' } });
     assert.equal(wrong.status, 401);
     assert.equal(wrong.json.error, 'invalid credentials');
 
@@ -433,7 +472,7 @@ describe('HTTP: account edit, lock and self-service email', () => {
     assert.deepEqual(unlocked.json, { ok: true, locked: false });
     const after = await call('GET', '/api/local/admin/accounts', { cookie: adminCookie });
     assert.equal(after.json.accounts.find((a) => a.uid === carlUid).lockedAt, null);
-    const back = await call('POST', '/api/local/session/login', { json: { account: 'Carl', password: PASS } });
+    const back = await call('POST', '/api/local/session/login', { json: { account: 'carl', password: PASS } });
     assert.equal(back.status, 200);
     assert.equal(back.json.account.nickname, 'Carl');
   });
@@ -445,7 +484,7 @@ describe('HTTP: account edit, lock and self-service email', () => {
     const me = await call('GET', '/api/local/session', { cookie: adminCookie });
     assert.equal(me.json.account.uid, adminUid);
 
-    const dave = await call('POST', '/api/local/session/register', { json: { nickname: 'Dave', password: PASS } });
+    const dave = await call('POST', '/api/local/session/register', { json: { username: 'dave', nickname: 'Dave', password: PASS } });
     assert.equal(dave.status, 201);
     const daveUid = dave.json.account.uid;
     const daveCookie = cookieOf(dave);

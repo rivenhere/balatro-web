@@ -85,11 +85,12 @@ describe('account use cases (in-memory fakes)', () => {
   const doRegister = (input) => register({ input, now: NOW, users, sessions, invites, identity, regMode: 'open' });
 
   test('register creates the account with a password hash and opens a session', async () => {
-    const result = await doRegister({ nickname: 'Alice', email: 'a@b.co', password: PASS });
+    const result = await doRegister({ username: 'alice_01', nickname: 'Alice', email: 'a@b.co', password: PASS });
     assert.equal(result.ok, true);
     assert.equal('recoveryCode' in result, false);
     assert.deepEqual(result.account, {
       uid: result.account.uid,
+      username: 'alice_01',
       nickname: 'Alice',
       email: 'a@b.co',
       isAdmin: true,
@@ -98,50 +99,78 @@ describe('account use cases (in-memory fakes)', () => {
     });
     const user = users.findByUid(result.account.uid);
     assert.equal(user.passHash, `hash(${PASS})`);
-    assert.equal(await getSession({ sessionToken: result.token, users, sessions, identity, now: NOW }).then((s) => s.nickname), 'Alice');
+    assert.equal(user.username, 'alice_01');
+    const session = await getSession({ sessionToken: result.token, users, sessions, identity, now: NOW });
+    assert.equal(session.nickname, 'Alice');
+    assert.equal(session.username, 'alice_01');
   });
 
-  test('register rejects duplicate nicknames/emails, weak passwords and invalid emails', async () => {
-    await doRegister({ nickname: 'Alice', email: 'a@b.co', password: PASS });
-    await assert.rejects(() => doRegister({ nickname: 'alice', password: PASS }), ConflictError);
-    await assert.rejects(() => doRegister({ nickname: 'Bob', email: 'A@B.CO', password: PASS }), ConflictError);
-    await assert.rejects(() => doRegister({ nickname: 'Bob', email: 'not-an-email', password: PASS }), ValidationError);
-    await assert.rejects(() => doRegister({ nickname: 'Bob', password: 'short' }), ValidationError);
-    await assert.rejects(() => doRegister({ nickname: '', password: PASS }), ValidationError);
-    await assert.rejects(() => doRegister({ nickname: 'Evil<nick', password: PASS }), ValidationError);
+  test('register rejects duplicate usernames/nicknames/emails, weak passwords and invalid fields', async () => {
+    await doRegister({ username: 'alice', nickname: 'Alice', email: 'a@b.co', password: PASS });
+    // username uniqueness is case-insensitive; nickname uniqueness is case-insensitive too
+    await assert.rejects(
+      () => doRegister({ username: 'ALICE', nickname: 'Other', password: PASS }),
+      (e) => e instanceof ConflictError && e.code === 'username taken',
+    );
+    await assert.rejects(
+      () => doRegister({ username: 'bob', nickname: 'alice', password: PASS }),
+      (e) => e instanceof ConflictError && e.code === 'nickname taken',
+    );
+    await assert.rejects(() => doRegister({ username: 'bob', nickname: 'Bob', email: 'A@B.CO', password: PASS }), ConflictError);
+    await assert.rejects(() => doRegister({ username: 'bob', nickname: 'Bob', email: 'not-an-email', password: PASS }), ValidationError);
+    await assert.rejects(() => doRegister({ username: 'bob', nickname: 'Bob', password: 'short' }), ValidationError);
+    await assert.rejects(() => doRegister({ username: 'bob', nickname: '', password: PASS }), ValidationError);
+    await assert.rejects(() => doRegister({ username: 'bob', nickname: 'Evil<nick', password: PASS }), ValidationError);
+    // username: 3-20 chars, starts with a letter, letters/digits/underscore only
+    for (const bad of [undefined, '', 'ab', '1bob', 'bob!', 'b o b', 'a'.repeat(21), '中文名']) {
+      await assert.rejects(
+        () => doRegister({ username: bad, nickname: 'Bob', password: PASS }),
+        (e) => e instanceof ValidationError && e.code === 'invalid username',
+        String(bad),
+      );
+    }
   });
 
   test('invite mode requires a fresh one-time invite code (the bootstrap admin is exempt)', async () => {
-    const bootstrap = await register({ input: { nickname: 'Owner', password: PASS }, now: NOW, users, sessions, invites, identity, regMode: 'invite' });
+    const bootstrap = await register({ input: { username: 'owner', nickname: 'Owner', password: PASS }, now: NOW, users, sessions, invites, identity, regMode: 'invite' });
     assert.equal(bootstrap.account.isAdmin, true);
 
     invites.create('INVITE-1', NOW);
     await assert.rejects(
-      () => register({ input: { nickname: 'Alice', password: PASS }, now: NOW, users, sessions, invites, identity, regMode: 'invite' }),
+      () => register({ input: { username: 'alice', nickname: 'Alice', password: PASS }, now: NOW, users, sessions, invites, identity, regMode: 'invite' }),
       (error) => error instanceof ValidationError && error.message === 'invite required',
     );
     await assert.rejects(
-      () => register({ input: { nickname: 'Alice', password: PASS, invite: 'NO-SUCH-CODE' }, now: NOW, users, sessions, invites, identity, regMode: 'invite' }),
+      () => register({ input: { username: 'alice', nickname: 'Alice', password: PASS, invite: 'NO-SUCH-CODE' }, now: NOW, users, sessions, invites, identity, regMode: 'invite' }),
       (error) => error instanceof ValidationError && error.message === 'invalid invite',
     );
-    const ok = await register({ input: { nickname: 'Alice', password: PASS, invite: 'INVITE-1' }, now: NOW, users, sessions, invites, identity, regMode: 'invite' });
+    const ok = await register({ input: { username: 'alice', nickname: 'Alice', password: PASS, invite: 'INVITE-1' }, now: NOW, users, sessions, invites, identity, regMode: 'invite' });
     assert.equal(ok.ok, true);
     assert.equal(ok.account.isAdmin, false);
     await assert.rejects(
-      () => register({ input: { nickname: 'Bob', password: PASS, invite: 'INVITE-1' }, now: NOW, users, sessions, invites, identity, regMode: 'invite' }),
+      () => register({ input: { username: 'bob', nickname: 'Bob', password: PASS, invite: 'INVITE-1' }, now: NOW, users, sessions, invites, identity, regMode: 'invite' }),
       (error) => error instanceof ValidationError && error.message === 'invalid invite',
     );
   });
 
-  test('login by nickname or email + password; wrong passwords are uniform failures', async () => {
-    const reg = await doRegister({ nickname: 'Alice', email: 'a@b.co', password: PASS });
-    const ok = await login({ input: { account: 'Alice', password: PASS }, now: NOW, users, sessions, identity });
+  test('login by username or email + password; nickname no longer logs in; wrong passwords are uniform failures', async () => {
+    await doRegister({ username: 'alice', nickname: 'AliceNick', email: 'a@b.co', password: PASS });
+    const ok = await login({ input: { account: 'alice', password: PASS }, now: NOW, users, sessions, identity });
     assert.equal(ok.ok, true);
     assert.equal(ok.deletionCancelled, false);
+    assert.equal(ok.account.username, 'alice');
+    assert.equal(ok.account.nickname, 'AliceNick');
+    const byCase = await login({ input: { account: 'ALICE', password: PASS }, now: NOW, users, sessions, identity });
+    assert.equal(byCase.account.uid, ok.account.uid);
     const byEmail = await login({ input: { account: 'A@B.CO', password: PASS }, now: NOW, users, sessions, identity });
     assert.equal(byEmail.account.uid, ok.account.uid);
+    // the display nickname is player-changeable and is not a login identifier
     await assert.rejects(
-      () => login({ input: { account: 'Alice', password: 'wrong password' }, now: NOW, users, sessions, identity }),
+      () => login({ input: { account: 'AliceNick', password: PASS }, now: NOW, users, sessions, identity }),
+      UnauthorizedError,
+    );
+    await assert.rejects(
+      () => login({ input: { account: 'alice', password: 'wrong password' }, now: NOW, users, sessions, identity }),
       UnauthorizedError,
     );
     await assert.rejects(
@@ -149,13 +178,13 @@ describe('account use cases (in-memory fakes)', () => {
       UnauthorizedError,
     );
     await assert.rejects(
-      () => login({ input: { account: 'Alice' }, now: NOW, users, sessions, identity }),
+      () => login({ input: { account: 'alice' }, now: NOW, users, sessions, identity }),
       ValidationError,
     );
   });
 
   test('logout removes only the caller session', async () => {
-    const reg = await doRegister({ nickname: 'Alice', password: PASS });
+    const reg = await doRegister({ username: 'alice', nickname: 'Alice', password: PASS });
     await logout({ sessionToken: reg.token, sessions, identity });
     assert.equal(await getSession({ sessionToken: reg.token, users, sessions, identity, now: NOW }), null);
     await assert.rejects(() => logout({ sessionToken: reg.token, sessions, identity }), UnauthorizedError);
@@ -163,7 +192,7 @@ describe('account use cases (in-memory fakes)', () => {
   });
 
   test('change password requires the old password and invalidates it', async () => {
-    const reg = await doRegister({ nickname: 'Alice', password: PASS });
+    const reg = await doRegister({ username: 'alice', nickname: 'Alice', password: PASS });
     await assert.rejects(
       () => changePassword({ uid: reg.account.uid, input: { old_password: 'wrong password', new_password: 'new password' }, now: NOW, users, identity }),
       UnauthorizedError,
@@ -174,25 +203,25 @@ describe('account use cases (in-memory fakes)', () => {
     );
     await changePassword({ uid: reg.account.uid, input: { old_password: PASS, new_password: 'new password' }, now: NOW, users, identity });
     await assert.rejects(
-      () => login({ input: { account: 'Alice', password: PASS }, now: NOW, users, sessions, identity }),
+      () => login({ input: { account: 'alice', password: PASS }, now: NOW, users, sessions, identity }),
       UnauthorizedError,
     );
-    assert.equal((await login({ input: { account: 'Alice', password: 'new password' }, now: NOW, users, sessions, identity })).ok, true);
+    assert.equal((await login({ input: { account: 'alice', password: 'new password' }, now: NOW, users, sessions, identity })).ok, true);
   });
 
   test('deletion grace period: schedule, cancel by login, purge when due', async () => {
     // The owner account can never be deleted; the flow is exercised with a regular account.
-    const owner = await doRegister({ nickname: 'Owner', password: PASS });
+    const owner = await doRegister({ username: 'owner', nickname: 'Owner', password: PASS });
     await assert.rejects(
       () => requestAccountDeletion({ uid: owner.account.uid, now: NOW, users, sessions, graceDays: 7 }),
       (error) => error instanceof ConflictError && error.code === 'cannot delete owner',
     );
-    const reg = await doRegister({ nickname: 'Alice', password: PASS });
+    const reg = await doRegister({ username: 'alice', nickname: 'Alice', password: PASS });
     const deletion = await requestAccountDeletion({ uid: reg.account.uid, now: NOW, users, sessions, graceDays: 7 });
     assert.equal(deletion.purgeAt, new Date(Date.parse(NOW) + 7 * DAY_MS).toISOString());
     assert.equal(await getSession({ sessionToken: reg.token, users, sessions, identity, now: NOW }), null);
     assert.deepEqual(await purgeExpiredAccounts({ now: NOW, users }), { ok: true, purged: 0 });
-    const back = await login({ input: { account: 'Alice', password: PASS }, now: NOW, users, sessions, identity });
+    const back = await login({ input: { account: 'alice', password: PASS }, now: NOW, users, sessions, identity });
     assert.equal(back.deletionCancelled, true);
     assert.equal(users.findByUid(reg.account.uid).purgeAt, null);
     await requestAccountDeletion({ uid: reg.account.uid, now: NOW, users, sessions, graceDays: 7 });
@@ -203,8 +232,8 @@ describe('account use cases (in-memory fakes)', () => {
   });
 
   test('cancelAccountDeletion clears the deadline directly', async () => {
-    await doRegister({ nickname: 'Owner', password: PASS });
-    const reg = await doRegister({ nickname: 'Alice', password: PASS });
+    await doRegister({ username: 'owner', nickname: 'Owner', password: PASS });
+    const reg = await doRegister({ username: 'alice', nickname: 'Alice', password: PASS });
     await requestAccountDeletion({ uid: reg.account.uid, now: NOW, users, sessions, graceDays: 7 });
     await assert.deepEqual(await cancelAccountDeletion({ uid: reg.account.uid, now: NOW, users }), { ok: true });
     assert.equal(users.findByUid(reg.account.uid).purgeAt, null);
@@ -253,7 +282,7 @@ describe('legacy recovery-code database migration', () => {
         assert.equal(db.prepare('SELECT COUNT(*) AS n FROM user_saves').get().n, 0);
         // First password registration now bootstraps as admin with the freed nickname
         const reg = await register({
-          input: { nickname: 'LegacyOwner', password: PASS },
+          input: { username: 'legacyowner', nickname: 'LegacyOwner', password: PASS },
           now: NOW, users, sessions, invites, identity, regMode: 'open',
         });
         assert.equal(reg.account.isAdmin, true);

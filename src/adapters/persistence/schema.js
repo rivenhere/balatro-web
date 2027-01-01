@@ -27,11 +27,13 @@ CREATE TABLE IF NOT EXISTS saves (
   updated_at TEXT NOT NULL
 );
 -- ---------- v1 accounts ----------
--- Local account: nickname/email + password (PBKDF2-SHA256 salt + hash); login opens a session.
--- Recovery codes belong to the online leaderboard, never to this local server.
+-- Local account: username (login handle, chosen at registration, only admins may change it) +
+-- nickname (unique display name, player-changeable) + optional email + password (PBKDF2-SHA256 salt + hash);
+-- login opens a session. Recovery codes belong to the online leaderboard, never to this local server.
 -- purge_at marks a pending account deletion (grace period).
 CREATE TABLE IF NOT EXISTS users (
   uid TEXT PRIMARY KEY,
+  username TEXT NOT NULL COLLATE NOCASE,
   nickname TEXT NOT NULL UNIQUE,
   email TEXT UNIQUE,
   -- The first registered account becomes the admin (bootstrap); 0 = regular player

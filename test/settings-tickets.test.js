@@ -208,7 +208,7 @@ describe('settings and tickets over HTTP', () => {
   let adminCookie = null;
 
   test('first account is admin and settings are stored in the database', async () => {
-    const reg = await call('POST', '/api/local/session/register', { json: { nickname: 'CfgOwner', password: 'cfg-password-123' } });
+    const reg = await call('POST', '/api/local/session/register', { json: { username: 'cfgowner', nickname: 'CfgOwner', password: 'cfg-password-123' } });
     assert.equal(reg.status, 201);
     adminCookie = reg.headers.get('set-cookie').split(';')[0];
 
@@ -301,7 +301,7 @@ describe('settings and tickets over HTTP', () => {
     const issued = await call('POST', '/api/local/admin/invites', { headers: { Cookie: adminCookie } });
     assert.equal(issued.status, 200);
     const bob = await call('POST', '/api/local/session/register', {
-      json: { nickname: 'TicketUser', password: 'ticket-password-123', invite: issued.json.code },
+      json: { username: 'ticketuser', nickname: 'TicketUser', password: 'ticket-password-123', invite: issued.json.code },
     });
     assert.equal(bob.status, 201);
     assert.equal(bob.json.account.nickname, 'TicketUser');

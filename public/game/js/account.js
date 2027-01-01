@@ -69,6 +69,8 @@ function errText(code, data) {
     return t('pf.renameCooldown', { d: (data && data.remain_days) || 1 });
   }
   var map = {
+    'username taken': 'pf.errUsernameTaken',
+    'invalid username': 'pf.errInvalidUsername',
     'nickname taken': 'pf.errTaken',
     'online name taken': 'pf.errOnlineTaken',
     'online unavailable': 'pf.errOnlineDown',
@@ -165,6 +167,8 @@ function renderGuest(status, opts) {
     '<form id="pf-form">';
   if (!loginMode) {
     html +=
+      '<label class="pf-label">' + esc(t('pf.usernameLabel')) + '</label>' +
+      '<input class="pf-input" id="pf-username" type="text" maxlength="20" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="' + esc(t('pf.usernamePh')) + '">' +
       '<label class="pf-label">' + esc(t('pf.nick')) + '</label>' +
       '<input class="pf-input" id="pf-nick" type="text" maxlength="20" value="' + esc(getLbName()) + '" placeholder="' + esc(t('pf.nickPh')) + '">' +
       '<label class="pf-label">' + esc(t('pf.emailLabel')) + '</label>' +
@@ -209,6 +213,7 @@ function renderGuest(status, opts) {
       });
     } else {
       var input = {
+        username: (panel.querySelector('#pf-username').value || '').trim(),
         nickname: (panel.querySelector('#pf-nick').value || '').trim(),
         email: (panel.querySelector('#pf-email') ? panel.querySelector('#pf-email').value : '').trim(),
         password: panel.querySelector('#pf-password').value || '',
@@ -250,9 +255,11 @@ function renderAccount(status) {
     '<div class="lb-ptitle">' + esc(t('pf.title')) + '</div>' +
     '<div class="pf-nick">' + esc(acc.nickname) + '</div>' +
     '<div class="pf-info">' +
+      '<span class="pf-key">' + esc(t('pf.usernameLabel')) + '</span><span class="pf-val pf-mono">' + esc(acc.username || '—') + '</span>' +
       '<span class="pf-key">' + esc(t('pf.uid')) + '</span><span class="pf-val pf-mono">' + esc(acc.uid) + '</span>' +
       '<span class="pf-key">' + esc(t('pf.emailLabel')) + '</span><span class="pf-val">' + esc(acc.email || '—') + '</span>' +
     '</div>' +
+    '<div class="pf-note">' + esc(t('pf.usernameNote')) + '</div>' +
     '<div class="pf-note">' + esc(t('pf.boardNick')) + '</div>';
   if (ownerAccount) {
     html += '<div class="pf-note">' + esc(t('pf.ownerNoDelete')) + '</div>';

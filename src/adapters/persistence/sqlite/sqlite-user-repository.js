@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { UserRepository } from '../../../application/ports/user-repository.js';
 
-const COLUMNS = 'uid, nickname, email, is_admin, role, permissions, pass_salt, pass_hash, purge_at, last_rename_at, online_cid, locked_at, created_at, updated_at';
+const COLUMNS = 'uid, username, nickname, email, is_admin, role, permissions, pass_salt, pass_hash, purge_at, last_rename_at, online_cid, locked_at, created_at, updated_at';
 
 function parsePermissions(raw) {
   if (!raw) return [];
@@ -24,6 +24,7 @@ function toDomain(row) {
   const role = roleOfRow(row);
   return {
     uid: row.uid,
+    username: row.username || '',
     nickname: row.nickname,
     email: row.email || null,
     role,
@@ -47,18 +48,21 @@ export class SqliteUserRepository extends UserRepository {
     this.db = db;
     this.statements = {
       insert: db.prepare(
-        'INSERT INTO users(uid, nickname, email, is_admin, role, permissions, pass_salt, pass_hash, purge_at, last_rename_at, online_cid, created_at, updated_at) '
-        + 'VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        'INSERT INTO users(uid, username, nickname, email, is_admin, role, permissions, pass_salt, pass_hash, purge_at, last_rename_at, online_cid, created_at, updated_at) '
+        + 'VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
       ),
       countAdmins: db.prepare("SELECT COUNT(*) AS n FROM users WHERE role <> 'player'"),
+      existsUsername: db.prepare('SELECT 1 FROM users WHERE username = ? COLLATE NOCASE'),
       existsNickname: db.prepare('SELECT 1 FROM users WHERE nickname = ? COLLATE NOCASE'),
       existsEmail: db.prepare('SELECT 1 FROM users WHERE email = ? COLLATE NOCASE'),
+      byUsername: db.prepare(`SELECT ${COLUMNS} FROM users WHERE username = ? COLLATE NOCASE`),
       byNickname: db.prepare(`SELECT ${COLUMNS} FROM users WHERE nickname = ? COLLATE NOCASE`),
       byEmail: db.prepare(`SELECT ${COLUMNS} FROM users WHERE email = ? COLLATE NOCASE`),
       byUid: db.prepare(`SELECT ${COLUMNS} FROM users WHERE uid = ?`),
       updatePassword: db.prepare(
         'UPDATE users SET pass_salt = ?, pass_hash = ?, updated_at = ? WHERE uid = ?',
       ),
+      updateUsername: db.prepare('UPDATE users SET username = ?, updated_at = ? WHERE uid = ?'),
       updateNickname: db.prepare(
         'UPDATE users SET nickname = ?, last_rename_at = ?, updated_at = ? WHERE uid = ?',
       ),
@@ -74,7 +78,7 @@ export class SqliteUserRepository extends UserRepository {
       deleteProgress: db.prepare('DELETE FROM user_progress WHERE uid = ?'),
       deleteSaves: db.prepare('DELETE FROM user_saves WHERE uid = ?'),
       deleteUser: db.prepare('DELETE FROM users WHERE uid = ?'),
-      listAll: db.prepare('SELECT uid, nickname, email, is_admin, role, permissions, purge_at, locked_at, created_at FROM users ORDER BY created_at ASC'),
+      listAll: db.prepare('SELECT uid, username, nickname, email, is_admin, role, permissions, purge_at, locked_at, created_at FROM users ORDER BY created_at ASC'),
     };
   }
 
@@ -86,6 +90,7 @@ export class SqliteUserRepository extends UserRepository {
     const permissions = role === 'admin' && Array.isArray(user.permissions) ? user.permissions : [];
     this.statements.insert.run(
       id,
+      user.username,
       user.nickname,
       user.email,
       role !== 'player' ? 1 : 0,
@@ -106,6 +111,12 @@ export class SqliteUserRepository extends UserRepository {
     return Number(this.statements.countAdmins.get().n);
   }
 
+  existsUsername(username) {
+    if (!username) return false;
+    const row = this.statements.existsUsername.get(username);
+    return row !== null && row !== undefined;
+  }
+
   existsNickname(nickname) {
     const row = this.statements.existsNickname.get(nickname);
     return row !== null && row !== undefined;
@@ -115,6 +126,11 @@ export class SqliteUserRepository extends UserRepository {
     if (!email) return false;
     const row = this.statements.existsEmail.get(email);
     return row !== null && row !== undefined;
+  }
+
+  findByUsername(username) {
+    if (!username) return null;
+    return toDomain(this.statements.byUsername.get(username));
   }
 
   findByNickname(nickname) {
@@ -132,6 +148,10 @@ export class SqliteUserRepository extends UserRepository {
 
   updatePassword({ uid, passSalt, passHash, updatedAt }) {
     this.statements.updatePassword.run(passSalt, passHash, updatedAt, uid);
+  }
+
+  updateUsername({ uid, username, updatedAt }) {
+    this.statements.updateUsername.run(username, updatedAt, uid);
   }
 
   updateNickname({ uid, nickname, renamedAt, updatedAt }) {
@@ -183,6 +203,7 @@ export class SqliteUserRepository extends UserRepository {
       const role = roleOfRow(row);
       return {
         uid: row.uid,
+        username: row.username || '',
         nickname: row.nickname,
         email: row.email || null,
         role,

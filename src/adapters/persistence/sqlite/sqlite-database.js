@@ -1,6 +1,7 @@
 import { Database } from 'bun:sqlite';
 
 import { PERMISSIONS } from '../../../domain/roles.js';
+import { isValidUsername } from '../../../domain/username.js';
 import { SCHEMA } from '../schema.js';
 
 /**
@@ -88,6 +89,29 @@ export class SqliteDatabase {
     } else if (!columns.includes('permissions')) {
       this.connection.exec('ALTER TABLE users ADD COLUMN permissions TEXT');
     }
+    // Login handle separated from the display nickname. Databases from before this split get the
+    // column added and backfilled: the nickname is reused when it is a valid username, otherwise a
+    // stable handle is derived from the uid (dots/dashes stripped).
+    if (!columns.includes('username')) {
+      this.connection.exec('ALTER TABLE users ADD COLUMN username TEXT COLLATE NOCASE');
+      const taken = (candidate) => this.prepare('SELECT 1 FROM users WHERE username = ? COLLATE NOCASE').get(candidate) !== null;
+      const rows = this.prepare('SELECT uid, nickname FROM users WHERE username IS NULL').all();
+      for (const row of rows) {
+        const nick = typeof row.nickname === 'string' ? row.nickname.trim() : '';
+        let candidate = isValidUsername(nick) ? nick : '';
+        if (!candidate || taken(candidate)) {
+          const stem = 'user_' + String(row.uid).replace(/[^A-Za-z0-9_]/g, '').slice(0, 12);
+          candidate = stem;
+          let n = 1;
+          while (taken(candidate)) {
+            n += 1;
+            candidate = `${stem.slice(0, 20 - String(n).length)}${n}`;
+          }
+        }
+        this.prepare('UPDATE users SET username = ? WHERE uid = ?').run(candidate, row.uid);
+      }
+    }
+    this.connection.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON users(username COLLATE NOCASE)');
     this.connection.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email IS NOT NULL');
     this.connection.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_online_cid ON users(online_cid) WHERE online_cid IS NOT NULL');
   }

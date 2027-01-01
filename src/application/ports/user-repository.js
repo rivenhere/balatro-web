@@ -1,6 +1,6 @@
 /** Port: account storage (users table). Only password salt + hash are stored, never plaintext. */
 export class UserRepository {
-  /** Create an account { uid, nickname, email, isAdmin, role, permissions, passSalt, passHash, purgeAt, createdAt, updatedAt }. */
+  /** Create an account { uid, username, nickname, email, isAdmin, role, permissions, passSalt, passHash, purgeAt, createdAt, updatedAt }. */
   create(_user) {
     throw new Error('UserRepository.create is not implemented');
   }
@@ -8,6 +8,11 @@ export class UserRepository {
   /** Number of admin accounts (owner or co-admin) — used to bootstrap the first registered account as owner. */
   countAdmins() {
     throw new Error('UserRepository.countAdmins is not implemented');
+  }
+
+  /** True when the login username is already taken (case-insensitive). */
+  existsUsername(_username) {
+    throw new Error('UserRepository.existsUsername is not implemented');
   }
 
   /** True when the nickname is already taken (case-insensitive per normalization upstream). */
@@ -18,6 +23,10 @@ export class UserRepository {
   /** True when the email is already bound to an account (case-insensitive). */
   existsEmail(_email) {
     throw new Error('UserRepository.existsEmail is not implemented');
+  }
+
+  findByUsername(_username) {
+    throw new Error('UserRepository.findByUsername is not implemented');
   }
 
   findByNickname(_nickname) {
@@ -35,6 +44,11 @@ export class UserRepository {
   /** Replace password verifier after a password change: { uid, passSalt, passHash, updatedAt }. */
   updatePassword(_change) {
     throw new Error('UserRepository.updatePassword is not implemented');
+  }
+
+  /** Change the login username (admin only): { uid, username, updatedAt }. */
+  updateUsername(_change) {
+    throw new Error('UserRepository.updateUsername is not implemented');
   }
 
   /** Change the display nickname: { uid, nickname, renamedAt, updatedAt }. */
@@ -82,7 +96,7 @@ export class UserRepository {
     throw new Error('UserRepository.purge is not implemented');
   }
 
-  /** Every account for the admin panel: [{ uid, nickname, email, role, permissions, isAdmin, createdAt, purgeAt, lockedAt }]. */
+  /** Every account for the admin panel: [{ uid, username, nickname, email, role, permissions, isAdmin, createdAt, purgeAt, lockedAt }]. */
   listAll() {
     throw new Error('UserRepository.listAll is not implemented');
   }

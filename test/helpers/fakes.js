@@ -210,6 +210,11 @@ export class InMemoryUserRepository extends UserRepository {
     return [...this.users.values()].filter((user) => (user.role ?? (user.isAdmin ? 'admin' : 'player')) !== 'player').length;
   }
 
+  existsUsername(username) {
+    if (!username) return false;
+    return [...this.users.values()].some((user) => String(user.username || '').toLowerCase() === username.toLowerCase());
+  }
+
   existsNickname(nickname) {
     return [...this.users.values()].some((user) => user.nickname.toLowerCase() === nickname.toLowerCase());
   }
@@ -217,6 +222,11 @@ export class InMemoryUserRepository extends UserRepository {
   existsEmail(email) {
     if (!email) return false;
     return [...this.users.values()].some((user) => user.email && user.email.toLowerCase() === email.toLowerCase());
+  }
+
+  findByUsername(username) {
+    if (!username) return null;
+    return [...this.users.values()].find((user) => String(user.username || '').toLowerCase() === username.toLowerCase()) ?? null;
   }
 
   findByNickname(nickname) {
@@ -235,6 +245,11 @@ export class InMemoryUserRepository extends UserRepository {
   updatePassword({ uid, passSalt, passHash, updatedAt }) {
     const user = this.users.get(uid);
     if (user) this.users.set(uid, { ...user, passSalt, passHash, updatedAt });
+  }
+
+  updateUsername({ uid, username, updatedAt }) {
+    const user = this.users.get(uid);
+    if (user) this.users.set(uid, { ...user, username, updatedAt });
   }
 
   updateNickname({ uid, nickname, renamedAt, updatedAt }) {
@@ -292,6 +307,7 @@ export class InMemoryUserRepository extends UserRepository {
       const role = user.role ?? (user.isAdmin ? 'admin' : 'player');
       return {
         uid: user.uid,
+        username: user.username ?? '',
         nickname: user.nickname,
         email: user.email ?? null,
         role,

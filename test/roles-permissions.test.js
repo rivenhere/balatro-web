@@ -43,7 +43,7 @@ function makeRepos() {
 
 async function reg(repos, nickname) {
   return register({
-    input: { nickname, password: PASS },
+    input: { username: nickname.toLowerCase(), nickname, password: PASS },
     now: NOW,
     users: repos.users,
     sessions: repos.sessions,
@@ -394,14 +394,14 @@ describe('HTTP: roles, permissions and owner protection', () => {
   let bobUid;
 
   test('owner grants co-admin permissions; endpoints enforce them; the owner cannot be touched', async () => {
-    const owner = await call('POST', '/api/local/session/register', { json: { nickname: 'Owner', password: PASS } });
+    const owner = await call('POST', '/api/local/session/register', { json: { username: 'owner', nickname: 'Owner', password: PASS } });
     assert.equal(owner.status, 201);
     ownerCookie = cookieOf(owner);
     ownerUid = owner.json.account.uid;
-    const alice = await call('POST', '/api/local/session/register', { json: { nickname: 'Alice', password: PASS } });
+    const alice = await call('POST', '/api/local/session/register', { json: { username: 'alice', nickname: 'Alice', password: PASS } });
     aliceCookie = cookieOf(alice);
     aliceUid = alice.json.account.uid;
-    const bob = await call('POST', '/api/local/session/register', { json: { nickname: 'Bob', password: PASS } });
+    const bob = await call('POST', '/api/local/session/register', { json: { username: 'bob', nickname: 'Bob', password: PASS } });
     bobCookie = cookieOf(bob);
     bobUid = bob.json.account.uid;
 
@@ -478,7 +478,7 @@ describe('HTTP: roles, permissions and owner protection', () => {
     assert.equal(lockTarget.status, 409);
     assert.equal(lockTarget.json.error, 'target unavailable');
     assert.equal((await call('POST', '/api/local/admin/accounts/lock', { cookie: ownerCookie, json: { uid: bobUid, locked: false } })).status, 200);
-    const relogin = await call('POST', '/api/local/session/login', { json: { account: 'Bob', password: PASS } });
+    const relogin = await call('POST', '/api/local/session/login', { json: { account: 'bob', password: PASS } });
     assert.equal(relogin.status, 200);
     bobCookie = cookieOf(relogin);
 

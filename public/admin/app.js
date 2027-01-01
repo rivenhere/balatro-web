@@ -108,6 +108,8 @@
     var code = err && err.message ? err.message : '';
     var data = (err && err.data) || {};
     if (code === 'rename cooldown') return t('pf.renameCooldown', { d: data.remain_days || 1 });
+    if (code === 'username taken') return t('pf.errUsernameTaken');
+    if (code === 'invalid username') return t('pf.errInvalidUsername');
     if (code === 'nickname taken') return t('pf.errTaken');
     if (code === 'online name taken') return t('pf.errOnlineTaken');
     if (code === 'email taken') return t('pf.errEmailTaken');
@@ -671,6 +673,8 @@
         '<h3>' + esc(t('adm.editTitle')) + ' · ' + esc(acc.nickname) + '</h3>' +
         '<div class="status err" id="adm-ed-err" hidden></div>' +
         '<div class="adm-form">' +
+          field('adm-ed-user', esc(t('pf.usernameLabel')),
+            '<input id="adm-ed-user" type="text" maxlength="20" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="' + esc(t('pf.usernamePh')) + '" value="' + esc(acc.username || '') + '">') +
           field('adm-ed-nick', esc(t('pf.nick')),
             '<input id="adm-ed-nick" type="text" maxlength="20" autocomplete="off" value="' + esc(acc.nickname) + '">') +
           field('adm-ed-email', esc(t('pf.emailLabel')),
@@ -694,6 +698,7 @@
     bd.addEventListener('click', function (e) {
       if (e.target === bd) closeAccountModal();
     });
+    var userInput = bd.querySelector('#adm-ed-user');
     var nickInput = bd.querySelector('#adm-ed-nick');
     var emailInput = bd.querySelector('#adm-ed-email');
     var pwInput = bd.querySelector('#adm-ed-pw');
@@ -703,13 +708,15 @@
     saveBtn.addEventListener('click', function () {
       errEl.hidden = true;
       var payload = { uid: acc.uid };
+      var uname = (userInput.value || '').trim();
       var nick = (nickInput.value || '').trim();
       var email = (emailInput.value || '').trim();
       var pw = pwInput.value || '';
+      if (uname !== (acc.username || '')) payload.username = uname;
       if (nick !== acc.nickname) payload.nickname = nick;
       if (email !== (acc.email || '')) payload.email = email;
       if (pw !== '') payload.password = pw;
-      if (!('nickname' in payload) && !('email' in payload) && !('password' in payload)) {
+      if (!('username' in payload) && !('nickname' in payload) && !('email' in payload) && !('password' in payload)) {
         closeAccountModal();
         return;
       }
@@ -725,6 +732,9 @@
         if (acc.uid === state.account.uid && payload.nickname) {
           state.account.nickname = payload.nickname;
           setHeader();
+        }
+        if (acc.uid === state.account.uid && payload.username) {
+          state.account.username = payload.username;
         }
         loadAccounts();
         setStatus(t('adm.edSaved'), true);
@@ -849,6 +859,7 @@
         };
         return '<tr>' +
           '<td><span class="adm-nick">' + esc(acc.nickname) + '</span>' + badge + '</td>' +
+          '<td><span class="mono">' + esc(acc.username || '—') + '</span></td>' +
           '<td><span class="mono">' + esc(acc.uid) + '</span></td>' +
           '<td class="dim">' + esc(acc.email || '—') + '</td>' +
           '<td>' + (statuses || '<span class="dim">—</span>') + '</td>' +
@@ -869,7 +880,7 @@
         '</tr>';
       }).join('');
       bodyEl.innerHTML = list.length
-        ? table([t('adm.colAccount'), t('adm.colUid'), t('adm.colEmail'), t('adm.colStatus'), t('adm.colCreated'), t('adm.colActions')], rows)
+        ? table([t('adm.colAccount'), t('pf.usernameLabel'), t('adm.colUid'), t('adm.colEmail'), t('adm.colStatus'), t('adm.colCreated'), t('adm.colActions')], rows)
         : '<div class="empty">' + esc(t('adm.noAccounts')) + '</div>';
 
       var edits = bodyEl.querySelectorAll('[data-edit]');

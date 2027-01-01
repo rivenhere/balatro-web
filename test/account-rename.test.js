@@ -38,8 +38,8 @@ describe('account rename use cases (in-memory fakes)', () => {
     invites = new InMemoryInviteRepository();
     identity = new InMemoryIdentity();
     online = new InMemoryOnlineBoard();
-    alice = await register({ input: { nickname: 'Alice', password: PASS }, now: NOW, users, sessions, invites, identity, regMode: 'open' });
-    await register({ input: { nickname: 'Bob', password: PASS }, now: NOW, users, sessions, invites, identity, regMode: 'open' });
+    alice = await register({ input: { username: 'alice', nickname: 'Alice', password: PASS }, now: NOW, users, sessions, invites, identity, regMode: 'open' });
+    await register({ input: { username: 'bob', nickname: 'Bob', password: PASS }, now: NOW, users, sessions, invites, identity, regMode: 'open' });
   });
 
   const rename = (input, overrides = {}) => renameAccount({
@@ -99,7 +99,7 @@ describe('account rename use cases (in-memory fakes)', () => {
     await rename({ nickname: 'LocalOnly' });
     assert.equal(online.calls.length, 0);
 
-    const other = await register({ input: { nickname: 'Carol', password: PASS }, now: NOW, users, sessions, invites, identity, regMode: 'open' });
+    const other = await register({ input: { username: 'carol', nickname: 'Carol', password: PASS }, now: NOW, users, sessions, invites, identity, regMode: 'open' });
     users.setOnlineCid({ uid: other.account.uid, onlineCid: 'bal-cccc-dddd-eeee', updatedAt: NOW });
 
     online.renameReply = { status: 200, data: { ok: false, error: 'rename cooldown', remainMs: 3 * DAY } };
@@ -138,8 +138,8 @@ describe('online cloud ID binding (in-memory fakes)', () => {
     sessions = new InMemorySessionRepository();
     invites = new InMemoryInviteRepository();
     identity = new InMemoryIdentity();
-    alice = await register({ input: { nickname: 'Alice', password: PASS }, now: NOW, users, sessions, invites, identity, regMode: 'open' });
-    bob = await register({ input: { nickname: 'Bob', password: PASS }, now: NOW, users, sessions, invites, identity, regMode: 'open' });
+    alice = await register({ input: { username: 'alice', nickname: 'Alice', password: PASS }, now: NOW, users, sessions, invites, identity, regMode: 'open' });
+    bob = await register({ input: { username: 'bob', nickname: 'Bob', password: PASS }, now: NOW, users, sessions, invites, identity, regMode: 'open' });
   });
 
   test('adopts a free browser cloud ID, never steals one bound to another account, and generates one otherwise', async () => {
@@ -155,7 +155,7 @@ describe('online cloud ID binding (in-memory fakes)', () => {
     assert.equal(users.findByUid(bob.account.uid).onlineCid, cid);
 
     // invalid candidate → generated bal-xxxx-xxxx-xxxx
-    const carol = await register({ input: { nickname: 'Carol', password: PASS }, now: NOW, users, sessions, invites, identity, regMode: 'open' });
+    const carol = await register({ input: { username: 'carol', nickname: 'Carol', password: PASS }, now: NOW, users, sessions, invites, identity, regMode: 'open' });
     const generated = ensureOnlineCid({ uid: carol.account.uid, candidateCid: 'bad cid!', now: NOW, users, identity });
     assert.match(generated, /^bal-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}$/);
   });
@@ -177,8 +177,8 @@ describe('account purge clears linked online records (in-memory fakes)', () => {
     online = new InMemoryOnlineBoard();
     // The first registered account is the owner (which can never be deleted), so the purge
     // target is a second, regular account.
-    await register({ input: { nickname: 'Owner', password: PASS }, now: NOW, users, sessions, invites, identity, regMode: 'open' });
-    alice = await register({ input: { nickname: 'Alice', password: PASS }, now: NOW, users, sessions, invites, identity, regMode: 'open' });
+    await register({ input: { username: 'owner', nickname: 'Owner', password: PASS }, now: NOW, users, sessions, invites, identity, regMode: 'open' });
+    alice = await register({ input: { username: 'alice', nickname: 'Alice', password: PASS }, now: NOW, users, sessions, invites, identity, regMode: 'open' });
     users.setOnlineCid({ uid: alice.account.uid, onlineCid: 'bal-aaaa-bbbb-cccc', updatedAt: NOW });
   });
 
@@ -258,11 +258,11 @@ describe('HTTP: rename nickname and online binding', () => {
     assert.equal((await call('POST', '/api/local/session/nickname', { json: { nickname: 'X1' } })).status, 401);
     assert.equal((await call('POST', '/api/local/online/bind', { json: { cid: 'bal-1111-2222-3333' } })).status, 401);
 
-    const admin = await call('POST', '/api/local/session/register', { json: { nickname: 'Admin', password: PASS } });
+    const admin = await call('POST', '/api/local/session/register', { json: { username: 'admin', nickname: 'Admin', password: PASS } });
     adminCookie = cookieOf(admin);
-    const alice = await call('POST', '/api/local/session/register', { json: { nickname: 'Alice', password: PASS } });
+    const alice = await call('POST', '/api/local/session/register', { json: { username: 'alice', nickname: 'Alice', password: PASS } });
     aliceCookie = cookieOf(alice);
-    const bob = await call('POST', '/api/local/session/register', { json: { nickname: 'Bob', password: PASS } });
+    const bob = await call('POST', '/api/local/session/register', { json: { username: 'bob', nickname: 'Bob', password: PASS } });
     bobCookie = cookieOf(bob);
 
     // binding adopts the browser cloud ID (repeat is idempotent); another account cannot claim it

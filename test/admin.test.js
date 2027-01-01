@@ -107,7 +107,7 @@ describe('admin API (first account bootstraps as admin)', () => {
   let playerCookie = null;
 
   test('the first registered account becomes the admin without an invite code', async () => {
-    const first = await call('POST', '/api/local/session/register', { json: { nickname: 'Owner', password: 'test-password-123' } });
+    const first = await call('POST', '/api/local/session/register', { json: { username: 'owner', nickname: 'Owner', password: 'test-password-123' } });
     assert.equal(first.status, 201);
     assert.equal(first.json.account.is_admin, true);
     adminCookie = first.headers.get('set-cookie').split(';')[0];
@@ -140,7 +140,7 @@ describe('admin API (first account bootstraps as admin)', () => {
     assert.equal(status.json.reg_mode, 'invite');
 
     // invite mode with an admin present: registration without a code fails again
-    const noInvite = await call('POST', '/api/local/session/register', { json: { nickname: 'NoCode', password: 'test-password-123' } });
+    const noInvite = await call('POST', '/api/local/session/register', { json: { username: 'nocode', nickname: 'NoCode', password: 'test-password-123' } });
     assert.equal(noInvite.status, 400);
 
     const issued = await call('POST', '/api/local/admin/invites', { headers: { Cookie: adminCookie } });
@@ -154,7 +154,7 @@ describe('admin API (first account bootstraps as admin)', () => {
     assert.equal(listed.json.invites[0].usedBy, null);
 
     const ok = await call('POST', '/api/local/session/register', {
-      json: { nickname: 'Alice', password: 'test-password-123', invite: issued.json.code },
+      json: { username: 'alice', nickname: 'Alice', password: 'test-password-123', invite: issued.json.code },
     });
     assert.equal(ok.status, 201);
     assert.equal(ok.json.account.is_admin, false);
@@ -162,7 +162,7 @@ describe('admin API (first account bootstraps as admin)', () => {
 
     // one-time: reuse fails
     const reuse = await call('POST', '/api/local/session/register', {
-      json: { nickname: 'Bob', password: 'test-password-123', invite: issued.json.code },
+      json: { username: 'bob', nickname: 'Bob', password: 'test-password-123', invite: issued.json.code },
     });
     assert.equal(reuse.status, 400);
 
@@ -181,7 +181,7 @@ describe('admin API (first account bootstraps as admin)', () => {
     // invite mode → issue a fresh code for the doomed account
     const invite = await call('POST', '/api/local/admin/invites', { headers: { Cookie: adminCookie } });
     const register = await call('POST', '/api/local/session/register', {
-      json: { nickname: 'Doomed', password: 'test-password-123', invite: invite.json.code },
+      json: { username: 'doomed', nickname: 'Doomed', password: 'test-password-123', invite: invite.json.code },
     });
     assert.equal(register.status, 201);
     const uid = register.json.account.uid;
@@ -257,7 +257,7 @@ describe('admin API (first account bootstraps as admin)', () => {
     // the admin registers one more regular user, then purges it through the panel
     const code = await call('POST', '/api/local/admin/invites', { headers: { Cookie: adminCookie } });
     const next = await call('POST', '/api/local/session/register', {
-      json: { nickname: 'Plain', password: 'test-password-123', invite: code.json.code },
+      json: { username: 'plain', nickname: 'Plain', password: 'test-password-123', invite: code.json.code },
     });
     assert.equal(next.status, 201);
     const nextUid = next.json.account.uid;

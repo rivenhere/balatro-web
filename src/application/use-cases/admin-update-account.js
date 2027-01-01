@@ -2,10 +2,13 @@ import { ConflictError, NotFoundError } from '../../domain/errors.js';
 import { requirePassword } from '../../domain/password.js';
 import { ROLE_OWNER, roleOf } from '../../domain/roles.js';
 import { optionalEmail, sameEmail } from '../../domain/text.js';
+import { requireUsername } from '../../domain/username.js';
 import { renameAccount } from './rename-account.js';
 
 /**
  * Use case: edit an account from the admin panel.
+ *   - username: the login handle; players can never change it themselves, only an admin here
+ *     (validated and unique case-insensitively, same rule as at registration).
  *   - nickname: delegated to the rename use case so a linked online board name stays in sync;
  *     the admin change bypasses the self-service cooldown and does not stamp a new one.
  *   - email: changed or cleared (null / '') with the same uniqueness rule as self-service.
@@ -35,8 +38,21 @@ export async function adminUpdateAccount({ uid, input, actor = null, now, users,
   const rawPassword = input?.password;
   const password = typeof rawPassword === 'string' && rawPassword !== '' ? requirePassword(rawPassword) : null;
 
+  let username = null;
+  if (input !== null && input !== undefined && input.username !== undefined) {
+    username = requireUsername(input.username);
+    if (username.toLowerCase() !== String(user.username || '').toLowerCase()) {
+      const other = users.findByUsername(username);
+      if (other && other.uid !== uid) throw new ConflictError('username taken', 'username taken');
+    }
+  }
+
   if (input !== null && input !== undefined && input.nickname !== undefined) {
     await renameAccount({ uid, input: { nickname: input.nickname }, now, users, online, admin: true });
+  }
+
+  if (username !== null && username !== user.username) {
+    users.updateUsername({ uid, username, updatedAt: now });
   }
 
   if (hasEmail && !sameEmail(email, user.email)) {

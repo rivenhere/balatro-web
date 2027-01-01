@@ -39,6 +39,7 @@ function accountDto(account) {
   const role = account.role || (account.isAdmin ? 'admin' : 'player');
   return {
     uid: account.uid,
+    username: account.username,
     nickname: account.nickname,
     email: account.email,
     is_admin: !!account.isAdmin || role !== 'player',

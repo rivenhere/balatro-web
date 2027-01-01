@@ -1,13 +1,16 @@
 import { ConflictError, ValidationError } from '../../domain/errors.js';
 import { requirePassword } from '../../domain/password.js';
 import { cleanText, normalizeName, requireEmail } from '../../domain/text.js';
+import { requireUsername } from '../../domain/username.js';
 
 /**
- * Use case: register a local account with nickname + optional email + password.
+ * Use case: register a local account with username (login handle) + nickname (unique display name)
+ * + optional email + password.
  * Owner bootstrap: when no admin exists the first account becomes the site owner — in invite mode
  * it is also exempt from the invite requirement (otherwise nobody could ever issue the first code).
  */
 export async function register({ input, now, users, sessions, invites, identity, regMode }) {
+  const username = requireUsername(input?.username);
   const nickname = normalizeName(input?.nickname);
   const hasEmail = input?.email !== undefined && input?.email !== null && input?.email !== '';
   const email = hasEmail ? requireEmail(input.email) : null;
@@ -25,6 +28,7 @@ export async function register({ input, now, users, sessions, invites, identity,
     }
   }
 
+  if (users.existsUsername(username)) throw new ConflictError('username taken', 'username taken');
   if (users.existsNickname(nickname)) throw new ConflictError('nickname taken', 'nickname taken');
   if (email && users.existsEmail(email)) throw new ConflictError('email taken', 'email taken');
 
@@ -33,6 +37,7 @@ export async function register({ input, now, users, sessions, invites, identity,
 
   users.create({
     uid,
+    username,
     nickname,
     email,
     isAdmin: bootstrapOwner,
@@ -53,6 +58,7 @@ export async function register({ input, now, users, sessions, invites, identity,
     ok: true,
     account: {
       uid,
+      username,
       nickname,
       email,
       isAdmin: bootstrapOwner,

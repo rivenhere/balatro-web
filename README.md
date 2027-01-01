@@ -12,6 +12,7 @@ A web version of Balatro powered by LÖVE wasm (love.js), bundled with a Bun + E
 - **15 official languages**: `en-us`, `de`, `es_419`, `es_ES`, `fr`, `id`, `it`, `ja`, `ko`, `nl`, `pl`, `pt_BR`, `ru`, `zh_CN`, `zh_TW`, switchable from the main menu; Chinese/Japanese/Korean use Noto Sans CJK fonts.
 - **Slot-based save sync**: the server's `saves` table stores slot `0` (root shared files such as `settings.jkr`, `metrics.jkr`) and slots `1/2/3` (profiles P1/P2/P3, each with its own ETag). Whoever plays a profile only writes that slot; `If-Match` optimistic locking returns 412 on conflict, never silently overwriting.
 - **Local PK leaderboards**: Ante Run leaderboard and progress leaderboard (`/api/local/leaderboard`, `/api/local/progress`); cheat profiles (`all_unlocked`) are excluded.
+- **Accounts: username + nickname**: every account has a login **username** (3–20 characters, starts with a letter, letters/digits/underscore, chosen at registration, unique case-insensitively) and a **nickname** (unique display name shown on boards and in tickets). Players can change their nickname in the personal center but never their username — only an admin can change a username in the admin panel. Login accepts the username or the email address plus the password; the nickname is not a login identifier.
 - **Rename in the personal center (with cooldown)**: renames are rate-limited (default 7 days, the admin can set 0 to disable) and the new name cannot collide with an existing account. Linked accounts rename on the online board first; an online cooldown, taken name or outage blocks the local rename so both names never drift apart.
 - **Self-service email change**: the personal center also lets you add, change or clear the email on your account (login email); email addresses stay unique across accounts.
 - **Roles and permissions (site owner / co-admins / players)**: every account is a `player`, a co-admin (`admin`) or the single **site owner** (`owner`). The first registered account automatically becomes the owner; only one owner exists at a time. There are six permissions — `accounts` (edit / lock / delete accounts), `invites`, `tickets` (feedback inbox), `scores` (leaderboards), `settings` and `admins` (grant / revoke co-admins) — and the owner holds all of them. The owner grants a co-admin a chosen subset in the **Permissions** dialog of the account row; the admin panel then only shows the tabs a caller has permission for, and every admin API enforces the permission server-side. Co-admins can never touch the owner: editing, locking, unlocking, deleting, changing the role of or transferring ownership from the owner are all refused (`409 cannot modify owner` / `cannot delete owner`), and nobody can change their own role. A co-admin with the `admins` permission may manage other co-admins but can only grant permissions they hold themselves (`409 cannot grant permission`). The owner can **transfer ownership** to any active account (double confirmation): the old owner becomes a player and the target becomes the protected owner. The owner's account cannot be deleted from the personal center either (`409 cannot delete owner`, the delete button is disabled with a note). If the database is ever left with no owner (e.g. an older database), on startup the earliest co-admin — or, when there is none, the earliest account — is promoted to owner so the site never loses its admin.
@@ -66,7 +67,7 @@ bun install
 bun run build:love -- <base-game.love>
 
 bun run dev      # http://127.0.0.1:3000
-bun test         # 119 test cases
+bun test         # 123 test cases
 ```
 
 Before starting, the server checks `public/game/love/` (or the `--web-dir` equivalent) for a non-empty `game.love`, or both non-empty `game.love.part1` and `game.love.part2`; if none is found it prints a hint and exits instead of serving a site without the game package.
@@ -81,13 +82,16 @@ Production mode: `bun start`. **No environment variables are used** — startup 
 | `--port <number>` | `3000` | listen port (`0` picks a random port) |
 
 **Register or log in before playing**: on page load the server session is checked; when signed out,
-a login/register gate blocks the game until authentication succeeds. Accounts use nickname
-(optional email) + password (salted PBKDF2-SHA256 hash in SQLite), with an HttpOnly `bl_session`
-cookie. Saves and local PK board scores are stored per account `(uid, slot)` and restore when you
+a login/register gate blocks the game until authentication succeeds. Accounts use a username (the
+login handle, chosen at registration) + a unique display nickname (prefilled with a random name that
+the player can edit) + optional email + password (salted PBKDF2-SHA256 hash in SQLite), with an
+HttpOnly `bl_session` cookie. Logging in accepts the username or the email address; the nickname is
+never a login identifier. Saves and local PK board scores are stored per account `(uid, slot)` and restore when you
 log in on another device. Recovery codes belong to the online leaderboard
 (`balatro.025060.xyz` / operator side) for encrypting browser private keys, not to local accounts.
 
-The personal center lets you change your password, **change your nickname**, **change your email**, log out
+The personal center shows your username (read-only for players: only an admin can change it), nickname,
+uid and email, and lets you change your password, **change your nickname**, **change your email**, log out
 or request account deletion. The **Delete account** button is disabled for the site owner (its request
 is refused with 409 `cannot delete owner`); to hand over the site, the owner transfers ownership to
 another account first. The email is optional and used as a login identifier; clearing the field
@@ -107,9 +111,11 @@ an older admin who is not the owner becomes a co-admin with the full permission 
 migration. If a database is left without any admin (e.g. restored from an old backup), startup
 promotes the earliest co-admin, or the earliest account, to owner.
 
-In the **Accounts** tab each row shows a badge for the owner or a co-admin, and offers **Edit**
-(change nickname, email or reset the password; empty password leaves it unchanged; every local
-field is validated before anything is applied), **Lock / Unlock** (locking requires a second click
+In the **Accounts** tab each row shows the nickname, username, uid, email, status and creation time, a badge
+for the owner or a co-admin, and offers **Edit** (change username, nickname, email or reset the password;
+empty password leaves it unchanged; every local field is validated before anything is applied — a
+username must be 3–20 letters/digits/underscores starting with a letter and stays unique
+case-insensitively), **Lock / Unlock** (locking requires a second click
 to confirm and immediately invalidates all sessions of that account), **Permissions** (pick
 `admin` / `player` and tick the allowed permissions; a non-owner caller can only grant permissions
 they hold), **Transfer ownership** (owner only, double confirmation; turns the caller into a player
@@ -204,7 +210,7 @@ Everything lives under `/api/local` with JSON requests/responses; `Cache-Control
 | `GET /api/local/status` | `{ ok: true, local: true, version, save: true, rename_cooldown_days }`; the frontend uses it to decide whether to enable sync/local leaderboards |
 | `POST /api/local/session/nickname` | Rename (login required): `{ nickname }`; during cooldown 409 `{ error: "rename cooldown", remain_days }`, taken 409 `nickname taken`, taken online 409 `online name taken`, online outage 503 `online unavailable`; success returns `{ ok: true, account }` |
 | `POST /api/local/session/email` | Change email (login required): `{ email }`; empty string / `null` clears it, an omitted field is a no-op; invalid 400 `invalid email`, taken 409 `email taken`; success returns `{ ok: true, email }` |
-| `POST /api/local/admin/accounts/update` | Admin (`accounts`): edit an account `{ uid, nickname?, email?, password? }`; only supplied fields change; 404 `account not found`, 409 `email taken` / `nickname taken` / `online name taken` / `rename cooldown` / `cannot modify owner` (non-owner targeting the owner), 400 `invalid name` / `invalid email` / `invalid password` / `invalid json`; resetting the password signs the account out everywhere; returns `{ ok: true }` |
+| `POST /api/local/admin/accounts/update` | Admin (`accounts`): edit an account `{ uid, username?, nickname?, email?, password? }`; only supplied fields change; 404 `account not found`, 409 `username taken` / `email taken` / `nickname taken` / `online name taken` / `rename cooldown` / `cannot modify owner` (non-owner targeting the owner), 400 `invalid username` / `invalid name` / `invalid email` / `invalid password` / `invalid json`; resetting the password signs the account out everywhere; returns `{ ok: true }` |
 | `POST /api/local/admin/accounts/lock` | Admin (`accounts`): lock or unlock an account `{ uid, locked }`; locking deletes all sessions; 409 `cannot lock self` / `cannot modify owner`; unknown account 404; returns `{ ok: true, locked }` |
 | `POST /api/local/admin/accounts/purge` | Admin (`accounts`): immediately delete an account `{ uid }` (skips the grace period, clears linked online records first); 409 `cannot delete self` / `cannot delete owner`; unknown account 404; returns `{ ok: true }` |
 | `POST /api/local/admin/accounts/role` | Admin (`admins`): set a co-admin role and permissions `{ uid, role: "admin" \| "player", permissions: ["accounts" \| "invites" \| "tickets" \| "scores" \| "settings" \| "admins"] }`; 404 `account not found`, 409 `cannot modify owner` / `cannot modify self` / `cannot grant permission` (non-owner granting a permission it lacks), 400 `invalid role` / `invalid permission` / `invalid json`; returns `{ ok: true, role, permissions }` |

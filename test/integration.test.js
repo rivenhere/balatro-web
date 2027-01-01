@@ -598,7 +598,7 @@ describe('/api/local/session (local accounts)', () => {
     // Register: nickname + password + session cookie (no recovery code)
     const PASS = 'alice-password-123';
     const reg = await call('POST', '/api/local/session/register', {
-      json: { nickname: 'Alice', email: 'alice@local.test', password: PASS },
+      json: { username: 'alice', nickname: 'Alice', email: 'alice@local.test', password: PASS },
     });
     assert.equal(reg.status, 201);
     assert.equal('recovery_code' in reg.json, false);
@@ -690,7 +690,7 @@ describe('/api/local/session (local accounts)', () => {
     });
     assert.equal(changed.status, 200);
     const oldLogin = await call('POST', '/api/local/session/login', {
-      json: { account: 'Alice', password: PASS },
+      json: { account: 'alice', password: PASS },
     });
     assert.equal(oldLogin.status, 401);
 
@@ -701,7 +701,7 @@ describe('/api/local/session (local accounts)', () => {
 
     // A regular player may request deletion: logout is immediate, login during the grace period cancels
     const bobReg = await call('POST', '/api/local/session/register', {
-      json: { nickname: 'Bob', password: 'bob-password-789' },
+      json: { username: 'bob', nickname: 'Bob', password: 'bob-password-789' },
     });
     assert.equal(bobReg.status, 201);
     const bobCookie = bobReg.headers.get('set-cookie').split(';')[0];
@@ -711,7 +711,7 @@ describe('/api/local/session (local accounts)', () => {
     const meDeleted = await call('GET', '/api/local/session', { headers: { Cookie: bobCookie } });
     assert.equal(meDeleted.json.account, null);
     const back = await call('POST', '/api/local/session/login', {
-      json: { account: 'Bob', password: 'bob-password-789' },
+      json: { account: 'bob', password: 'bob-password-789' },
     });
     assert.equal(back.status, 200);
     assert.equal(back.json.deletion_cancelled, true);
@@ -723,7 +723,7 @@ describe('/api/local/session (local accounts)', () => {
     const del2 = await call('POST', '/api/local/session/delete', { headers: { Cookie: cookie3 } });
     assert.equal(del2.status, 200);
     const back2 = await call('POST', '/api/local/session/login', {
-      json: { account: 'Bob', password: 'bob-password-789' },
+      json: { account: 'bob', password: 'bob-password-789' },
     });
     assert.equal(back2.json.deletion_cancelled, true);
     const cookie4 = back2.headers.get('set-cookie').split(';')[0];

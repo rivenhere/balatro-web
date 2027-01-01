@@ -12,6 +12,7 @@
 - **15 种官方语言**：`en-us`、`de`、`es_419`、`es_ES`、`fr`、`id`、`it`、`ja`、`ko`、`nl`、`pl`、`pt_BR`、`ru`、`zh_CN`、`zh_TW`，可在主菜单切换；中文/日文/韩文使用 Noto Sans CJK 字体。
 - **存档同步（按槽位）**：服务器端 `saves` 表保存槽位 `0`（`settings.jkr`、`metrics.jkr` 等根目录共享文件）与 `1/2/3`（P1/P2/P3 三个档案，各自独立 ETag）。谁玩哪个档案就只写对应槽位；`If-Match` 乐观锁，冲突返回 412，不会静默覆盖。
 - **本地 PK 排行榜**：底注征程榜与进度榜（`/api/local/leaderboard`、`/api/local/progress`），作弊档（`all_unlocked`）不上榜。
+- **账号：username + 昵称**：每个账号有一个用于登录的**用户名（username）**（3–20 位，字母开头，仅字母/数字/下划线，注册时由玩家自己填写，查重不区分大小写）和一个**昵称**（唯一的显示名，本地榜与工单中展示）。玩家可以在个人中心改昵称，但不能改用户名——只有管理员能在管理面板里改用户名。登录支持「用户名或邮箱 + 密码」，昵称不能用于登录。
 - **个人中心改昵称（含冷却）**：改名受冷却限制（默认 7 天，管理员可设为 0 关闭），新昵称不能与现有账号重名；已绑定在线榜的账号改名会先同步在线榜昵称，在线侧冷却/重名/不可用会阻止本地改名，两边名字不会漂移。
 - **个人中心自助改邮箱**：个人中心还可以添加、修改或清除账号邮箱（作为登录邮箱），邮箱在全站账号间保持唯一。
 - **角色与权限（主管理员 / 副管理员 / 玩家）**：账号分为 `player`（玩家）、`admin`（副管理员）和全站唯一的 `owner`（主管理员）；第一个注册的账号自动成为主管理员。权限共 6 项：`accounts`（编辑/锁定/删除账号）、`invites`（邀请码）、`tickets`（反馈收件箱）、`scores`（排行榜成绩）、`settings`（设置）、`admins`（任免副管理员），主管理员拥有全部权限。主管理员在账号行的「权限」弹窗里给副管理员勾选权限；管理面板只显示当前账号有权限的页签，所有管理接口在服务端同样校验权限。副管理员永远不能碰主管理员（编辑、锁定、解锁、删除、改角色、转让都会被拒绝：`409 cannot modify owner` / `cannot delete owner`），任何人不能改自己的角色；持有 `admins` 权限的副管理员可以任免其他副管理员，但只能授予自己拥有的权限（`409 cannot grant permission`）。主管理员可以把主管理员身份**转让**给任意可用账号（二次确认）：原主管理员变回玩家，目标账号成为受保护的新主管理员。主管理员账号在个人中心也不能删除（`409 cannot delete owner`，删除按钮禁用并给出提示）。若数据库里没有任何管理员（例如旧库），启动时会把最早的副管理员（没有则最早的账号）提升为主管理员，站点不会失去管理员。
@@ -66,7 +67,7 @@ bun install
 bun run build:love -- <base-game.love>
 
 bun run dev      # http://127.0.0.1:3000
-bun test         # 119 个用例
+bun test         # 123 个用例
 ```
 
 启动前会检查 `public/game/love/`（或 `--web-dir` 对应目录）里是否存在 `game.love`，或同时存在非空的 `game.love.part1` 与 `game.love.part2`；找不到就打印提示并退出，不会带着缺失游戏包的站点空跑。
@@ -81,11 +82,11 @@ bun test         # 119 个用例
 | `--port <number>` | `3000` | 监听端口（`0` 为随机端口） |
 
 **玩游戏前先注册/登录**：打开页面时先检查本地会话，未登录则显示注册/登录门禁，登录成功后再载入游戏。
-账号为「昵称（选填邮箱）+ 密码」（PBKDF2-SHA256 加盐入库），登录态用 HttpOnly `bl_session` cookie；
+账号由「用户名（注册时自填的登录名）+ 唯一昵称（系统随机预填、玩家可改的显示名）+ 选填邮箱 + 密码」（PBKDF2-SHA256 加盐入库）组成，登录态用 HttpOnly `bl_session` cookie；登录时填用户名或邮箱，昵称不能用于登录；
 存档与本地 PK 榜成绩按账号 `(uid, slot)` 归属，换设备登录同一账号即可恢复。恢复码只用于在线榜
 （`balatro.025060.xyz` / Riven 侧）加密浏览器私钥，不属于本地服务器账号。
 
-个人中心可以修改密码、**修改昵称**、**修改邮箱**、退出或申请删号。主管理员账号不能删除（「删除账号」按钮禁用并提示，接口返回 409 `cannot delete owner`），要移交站点请先转让主管理员。邮箱为选填，也可作为登录账号；留空即清除，已被其他账号占用的邮箱会被拒绝。改昵称有冷却（默认 7 天，管理员可调，0 表示不限制），
+个人中心会显示用户名（玩家只读，仅管理员可改）、昵称、uid 与邮箱，可以修改密码、**修改昵称**、**修改邮箱**、退出或申请删号。主管理员账号不能删除（「删除账号」按钮禁用并提示，接口返回 409 `cannot delete owner`），要移交站点请先转让主管理员。邮箱为选填，也可作为登录账号；留空即清除，已被其他账号占用的邮箱会被拒绝。改昵称有冷却（默认 7 天，管理员可调，0 表示不限制），
 冷却中再改会提示剩余天数；未绑定在线榜的账号只在本地改名，已绑定的账号会先改在线榜昵称再改本地，
 在线侧拒绝（冷却/重名/服务不可用）时本地名字保持不变。本地榜与工单都按 `uid` 关联账号，改名后自动显示新昵称。
 在线榜的云 ID 绑定与代理见上文「功能」；`/api/local/online/*` 的写入与绑定需要登录，公开榜读取不需要。
@@ -97,7 +98,7 @@ bun test         # 119 个用例
 如果数据库里一个管理员都没有（例如从旧备份恢复），启动时会把最早的副管理员（没有则最早的账号）提升为主管理员，
 站点不会失去管理员。
 
-管理面板「账号」页每行会显示主管理员 / 副管理员徽章，并提供**编辑**（改昵称、改邮箱、重置密码；密码留空则不改；所有本地字段先全部校验再写入）、**锁定 / 解锁**（锁定需再点一次确认，并立即清空该账号的所有登录态）、**权限**（选择 `admin` / `player` 并勾选允许的权限；非主管理员只能授予自己拥有的权限）、**转让主管理员**（仅主管理员可见，二次确认；自己变回玩家，对方成为新的主管理员）、**删除**；被锁定的账号显示「已锁定」徽章。当前账号无权操作的账号行会禁用按钮并给出提示（自己那一行不能锁定、删除或改角色；副管理员不能编辑、锁定、删除或改主管理员的角色）。
+管理面板「账号」页每行会显示昵称、用户名、uid、邮箱、状态与创建时间，并带主管理员 / 副管理员徽章，提供**编辑**（改用户名、改昵称、改邮箱、重置密码；密码留空则不改；所有本地字段先全部校验再写入——用户名为 3–20 位字母/数字/下划线、字母开头、查重不区分大小写）、**锁定 / 解锁**（锁定需再点一次确认，并立即清空该账号的所有登录态）、**权限**（选择 `admin` / `player` 并勾选允许的权限；非主管理员只能授予自己拥有的权限）、**转让主管理员**（仅主管理员可见，二次确认；自己变回玩家，对方成为新的主管理员）、**删除**；被锁定的账号显示「已锁定」徽章。当前账号无权操作的账号行会禁用按钮并给出提示（自己那一行不能锁定、删除或改角色；副管理员不能编辑、锁定、删除或改主管理员的角色）。
 管理面板只显示当前账号有权限的页签（「账号」页对持有 `accounts` 或 `admins` 权限者可见，「设置」需 `settings`，「成绩」需 `scores`，「邀请」需 `invites`，「反馈」需 `tickets`），服务端接口也会校验同一套权限。管理员面板的「设置」页直接修改数据库（保存后立即生效）：注册模式（`open` / `invite`）、
 删号冷静期、改名冷却天数（`rename_cooldown_days`，0 = 不限制）、在线榜服务地址（`online_api_base`，默认 `https://balatro.025060.xyz`，留空则关闭在线榜转发）、给管理员的反馈表单是否允许填写邮箱、以及可选的 SMTP 邮件通知（回复反馈时发信）。
 「关于」弹窗里只有一个**反馈**按钮，点击后选择收件人：**反馈给管理员**打开本地站内信面板（数据在 `tickets` 表，玩家给本服务器管理员留言并查看回复，未读回复在按钮上显示小红点）；**反馈给 Riven**打开经典表单向官方站的 `/api/feedback` 提交（邮箱必填，附带云 ID，回复通过邮箱联系）。「关于」里的 `rivenhere` 也可以点击打开官方站（`https://www.025060.xyz`）。
@@ -170,7 +171,7 @@ docker run -d --name balatro-web -p 3000:3000 \
 | `GET /api/local/status` | `{ ok: true, local: true, version, save: true, rename_cooldown_days }`，前端据此判断是否启用同步/本地榜 |
 | `POST /api/local/session/nickname` | 改昵称（需登录）：`{ nickname }`；冷却中 409 `{ error: "rename cooldown", remain_days }`、重名 409 `nickname taken`、在线侧重名 409 `online name taken`、在线不可用 503 `online unavailable`；成功返回 `{ ok: true, account }` |
 | `POST /api/local/session/email` | 改邮箱（需登录）：`{ email }`；空串/`null` 清除，缺省该字段则不改；非法 400 `invalid email`、被占用 409 `email taken`；成功返回 `{ ok: true, email }` |
-| `POST /api/local/admin/accounts/update` | 管理员（`accounts` 权限）编辑账号：`{ uid, nickname?, email?, password? }`，只改提供的字段；404 `account not found`、409 `email taken` / `nickname taken` / `online name taken` / `rename cooldown` / `cannot modify owner`（非主管理员操作主管理员），400 `invalid name` / `invalid email` / `invalid password` / `invalid json`；重置密码会让该账号所有登录态失效；返回 `{ ok: true }` |
+| `POST /api/local/admin/accounts/update` | 管理员（`accounts` 权限）编辑账号：`{ uid, username?, nickname?, email?, password? }`，只改提供的字段；404 `account not found`、409 `username taken` / `email taken` / `nickname taken` / `online name taken` / `rename cooldown` / `cannot modify owner`（非主管理员操作主管理员），400 `invalid username` / `invalid name` / `invalid email` / `invalid password` / `invalid json`；重置密码会让该账号所有登录态失效；返回 `{ ok: true }` |
 | `POST /api/local/admin/accounts/lock` | 管理员（`accounts` 权限）锁定/解锁账号：`{ uid, locked }`；锁定时删除该账号全部会话；409 `cannot lock self` / `cannot modify owner`；账号不存在 404；返回 `{ ok: true, locked }` |
 | `POST /api/local/admin/accounts/purge` | 管理员（`accounts` 权限）立即删除账号：`{ uid }`（跳过删号冷静期，先清理绑定的在线榜数据）；409 `cannot delete self` / `cannot delete owner`；账号不存在 404；返回 `{ ok: true }` |
 | `POST /api/local/admin/accounts/role` | 管理员（`admins` 权限）设置副管理员角色与权限：`{ uid, role: "admin" \| "player", permissions: ["accounts" \| "invites" \| "tickets" \| "scores" \| "settings" \| "admins"] }`；404 `account not found`、409 `cannot modify owner` / `cannot modify self` / `cannot grant permission`（非主管理员授予自己没有的权限）、400 `invalid role` / `invalid permission` / `invalid json`；返回 `{ ok: true, role, permissions }` |
