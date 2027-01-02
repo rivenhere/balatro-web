@@ -535,7 +535,7 @@ html, body {
 .lb-table td.lb-rank-2 { color: #cfdadd; }
 .lb-table td.lb-rank-3 { color: #d99a6c; }
 
-#lb-back {
+#lb-back, .pf-back {
   position: sticky;
   bottom: 0;
   z-index: 1;
@@ -553,8 +553,8 @@ html, body {
   box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3);
 }
 
-#lb-back:hover { background: #ffb238; }
-#lb-back:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
+#lb-back:hover, .pf-back:hover { background: #ffb238; }
+#lb-back:active, .pf-back:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
 
 .lb-sec-title {
   color: #d7e1e2;
@@ -994,7 +994,7 @@ html, body {
   .lb-loading, .lb-empty { padding: 8px 0; font-size: 14px; line-height: 1.5; }
   .lb-table { font-size: 13px; }
   .lb-mebest { margin-top: 6px; padding: 6px 8px; font-size: 13px; }
-  #lb-back { margin-top: 8px; padding: 8px 0; font-size: 15px; }
+  #lb-back, .pf-back { margin-top: 8px; padding: 8px 0; font-size: 15px; }
   .lb-ptitle { margin-bottom: 8px; font-size: 15px; }
   #lb-optin-btns { margin-top: 8px; gap: 6px; }
   #lb-optin-btns button { padding: 7px 0; font-size: 14px; }

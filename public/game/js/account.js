@@ -118,8 +118,14 @@ function ensureBackdrop(locked) {
 
 function frame(html, locked) {
   var bd = ensureBackdrop(locked);
-  bd.innerHTML = '<div class="lb-frame"><div class="lb-panel pf-panel">' + html + '</div></div>';
+  var back = locked ? '' : '<button class="pf-back" id="pf-close" type="button">' + esc(t('common.back')) + '</button>';
+  bd.innerHTML = '<div class="lb-frame"><div class="lb-panel pf-panel">' + html + back + '</div></div>';
   bd.classList.add('show');
+  if (!locked) {
+    bd.querySelector('#pf-close').addEventListener('click', function () {
+      bd.classList.remove('show');
+    });
+  }
   return bd.querySelector('.pf-panel');
 }
 
@@ -144,16 +150,11 @@ function renderLoading() {
 }
 
 function renderNoServer() {
-  var panel = frame(
+  frame(
     '<div class="lb-ptitle">' + esc(t('pf.title')) + '</div>' +
-    '<div class="pf-lead">' + esc(t('pf.noServer')) + '</div>' +
-    '<div class="pf-btns"><button class="pf-btn pf-primary" id="pf-close" type="button">' + esc(t('common.back')) + '</button></div>',
+    '<div class="pf-lead">' + esc(t('pf.noServer')) + '</div>',
     false,
   );
-  panel.querySelector('#pf-close').addEventListener('click', function () {
-    var bd = document.getElementById('profile-backdrop');
-    if (bd) bd.classList.remove('show');
-  });
 }
 
 function renderGuest(status, opts) {
