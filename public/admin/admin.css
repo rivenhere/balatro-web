@@ -111,6 +111,21 @@ select option { background: var(--inset); color: #fff; }
 .adm-modal .status { margin: -6px 0 12px; }
 .adm-modal .adm-actions { margin-top: 16px; }
 .adm-note { color: var(--muted); font-size: 12px; margin-top: 12px; }
+.adm-pw-row { display: flex; gap: 8px; align-items: stretch; min-width: 0; }
+.adm-pw-row input { flex: 1; min-width: 0; }
+.adm-pw-row .btn { flex: 0 0 auto; }
+.adm-pw-reveal {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  background: var(--inset);
+  border: 1px solid rgba(255, 210, 63, 0.55);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.adm-pw-reveal code { color: #ffd23f; font-size: 15px; word-break: break-all; }
 
 /* role & permissions dialog */
 .adm-role-opts { display: flex; gap: 20px; flex-wrap: wrap; padding: 2px 0; }

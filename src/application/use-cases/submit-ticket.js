@@ -1,4 +1,4 @@
-import { ticketEmail, ticketMessage, ticketSender } from '../../domain/ticket.js';
+import { normalizeTicketCode, ticketEmail, ticketMessage, ticketSender } from '../../domain/ticket.js';
 import { cleanText, isValidCid } from '../../domain/text.js';
 
 /** Use case: submit an in-site feedback ticket (logged-in account or legacy guest device). */
@@ -15,6 +15,9 @@ export async function submitTicket({ input, uid = null, cid = null, now, tickets
   }
 
   const id = identity.createTicketId();
-  tickets.create({ id, uid, guestCid, name, email, message, createdAt: now });
-  return { ok: true, id };
+  const code = identity.createTicketCode();
+  const codeHash = identity.hashToken(normalizeTicketCode(code));
+  tickets.create({ id, uid, guestCid, name, email, message, codeHash, createdAt: now });
+  // The plain code is returned once so a logged-out player can retrieve the admin's reply later.
+  return { ok: true, id, code };
 }

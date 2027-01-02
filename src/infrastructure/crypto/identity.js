@@ -72,6 +72,11 @@ export function createTicketId() {
   return randomUUID();
 }
 
+/** Anonymous ticket lookup code: TK-XXXXX-XXXXX-XXXXX (75 bits of entropy, Crockford alphabet). */
+export function createTicketCode() {
+  return `TK-${crockfordGroup(5)}-${crockfordGroup(5)}-${crockfordGroup(5)}`;
+}
+
 /** Constant-time comparison of two same-length hex strings. */
 export function hexTokensEqual(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;

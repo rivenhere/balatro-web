@@ -1202,3 +1202,15 @@ html, body {
 .tk-reply { color: #ffd23f; font-size: 13px; white-space: pre-wrap; word-break: break-word; margin-top: 8px; }
 .tk-reply-label { color: #ffd23f; font-weight: bold; margin-right: 4px; }
 .tk-pending { color: #ff9a90; font-size: 12px; margin-top: 8px; }
+.tk-code-box {
+  background: rgba(255, 210, 63, 0.12);
+  border: 1px solid rgba(255, 210, 63, 0.55);
+  border-radius: 6px;
+  padding: 8px 10px;
+  margin: 0 0 10px;
+}
+.tk-code-label { color: #ffd23f; font-size: 12px; margin-bottom: 4px; }
+.tk-code-line { display: flex; align-items: center; gap: 8px; justify-content: space-between; flex-wrap: wrap; }
+.tk-code-line code { color: #fff; font-size: 15px; letter-spacing: 1px; word-break: break-all; }
+.tk-code-hint { color: rgba(255, 255, 255, 0.7); font-size: 12px; margin-top: 6px; }
+.tk-copy { padding: 4px 10px; font-size: 12px; flex: 0 0 auto; }

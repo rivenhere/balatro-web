@@ -1,6 +1,6 @@
 import { TicketRepository } from '../../../application/ports/ticket-repository.js';
 
-const COLUMNS = 'id, uid, guest_cid, name, email, message, reply, created_at, replied_at, read_at';
+const COLUMNS = 'id, uid, guest_cid, name, email, message, code_hash, reply, created_at, replied_at, read_at';
 
 function toDomain(row) {
   if (!row) return null;
@@ -25,9 +25,10 @@ export class SqliteTicketRepository extends TicketRepository {
     this.db = db;
     this.statements = {
       insert: db.prepare(
-        `INSERT INTO tickets(${COLUMNS}) VALUES(?,?,?,?,?,?,?,?,?,?)`,
+        `INSERT INTO tickets(${COLUMNS}) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
       ),
       byId: db.prepare(`SELECT ${COLUMNS} FROM tickets WHERE id = ?`),
+      byCodeHash: db.prepare(`SELECT ${COLUMNS} FROM tickets WHERE code_hash = ?`),
       mine: db.prepare(`SELECT ${COLUMNS} FROM tickets WHERE uid = ? OR (uid IS NULL AND guest_cid = ?) ORDER BY created_at DESC`),
       all: db.prepare(`SELECT ${COLUMNS} FROM tickets ORDER BY created_at DESC`),
       setReply: db.prepare('UPDATE tickets SET reply = ?, replied_at = ?, read_at = NULL WHERE id = ?'),
@@ -45,6 +46,7 @@ export class SqliteTicketRepository extends TicketRepository {
       ticket.name,
       ticket.email,
       ticket.message,
+      ticket.codeHash ?? null,
       null,
       ticket.createdAt,
       null,
@@ -55,6 +57,10 @@ export class SqliteTicketRepository extends TicketRepository {
 
   findById(id) {
     return toDomain(this.statements.byId.get(id));
+  }
+
+  findByCodeHash(codeHash) {
+    return toDomain(this.statements.byCodeHash.get(codeHash));
   }
 
   listMine(uid, guestCid) {

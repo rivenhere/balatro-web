@@ -659,7 +659,42 @@
     if (old) old.remove();
   }
 
-  /** Edit dialog: nickname, email and reset password for one account. */
+  /** Strong 16-character password generated locally with WebCrypto (no cleartext leaves the browser until save). */
+  function generatePassword() {
+    var alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*-_';
+    var out = '';
+    var buf = new Uint32Array(16);
+    if (window.crypto && window.crypto.getRandomValues) {
+      window.crypto.getRandomValues(buf);
+      for (var i = 0; i < buf.length; i++) out += alphabet[buf[i] % alphabet.length];
+    } else {
+      for (var j = 0; j < 16; j++) out += alphabet[Math.floor(Math.random() * alphabet.length)];
+    }
+    return out;
+  }
+
+  /** Show the generated/reset password once so the admin can pass it to the player. */
+  function showGeneratedPassword(name, password) {
+    closeAccountModal();
+    var bd = document.createElement('div');
+    bd.className = 'adm-modal-backdrop';
+    bd.id = 'adm-modal';
+    bd.innerHTML =
+      '<div class="adm-modal" role="dialog" aria-modal="true">' +
+        '<h3>' + esc(t('adm.edPwDone', { name: name })) + '</h3>' +
+        '<div class="adm-pw-reveal"><code id="adm-pw-val">' + esc(password) + '</code>' +
+          '<button class="btn" id="adm-pw-copy" type="button">' + esc(t('tk.copy')) + '</button></div>' +
+        '<div class="adm-note">' + esc(t('adm.pwOnce')) + '</div>' +
+        '<div class="adm-actions"><button class="btn primary" id="adm-pw-close" type="button">' + esc(t('common.back')) + '</button></div>' +
+      '</div>';
+    document.body.appendChild(bd);
+    bd.querySelector('#adm-pw-close').addEventListener('click', closeAccountModal);
+    bd.querySelector('#adm-pw-copy').addEventListener('click', function () {
+      copyText(password, bd.querySelector('#adm-pw-copy'));
+    });
+  }
+
+  /** Edit dialog: nickname, email and reset password (self-set or generated) for one account. */
   function openEditAccount(acc) {
     closeAccountModal();
     var bd = document.createElement('div');
@@ -677,7 +712,10 @@
           field('adm-ed-email', esc(t('pf.emailLabel')),
             '<input id="adm-ed-email" type="email" maxlength="254" autocomplete="off" placeholder="' + esc(t('pf.emailPh')) + '" value="' + esc(acc.email || '') + '">') +
           field('adm-ed-pw', esc(t('pf.newPassword')),
-            '<input id="adm-ed-pw" type="password" maxlength="128" autocomplete="new-password" placeholder="' + esc(t('adm.edPwPh')) + '">') +
+            '<div class="adm-pw-row">' +
+              '<input id="adm-ed-pw" type="password" maxlength="128" autocomplete="new-password" placeholder="' + esc(t('adm.edPwPh')) + '">' +
+              '<button class="btn" id="adm-ed-gen" type="button">' + esc(t('adm.genPw')) + '</button>' +
+            '</div>') +
         '</div>' +
         '<div class="adm-note">' + esc(t('adm.edPwHint')) + '</div>' +
         '<div class="adm-actions">' +
@@ -700,6 +738,12 @@
     var emailInput = bd.querySelector('#adm-ed-email');
     var pwInput = bd.querySelector('#adm-ed-pw');
     bd.querySelector('#adm-ed-cancel').addEventListener('click', closeAccountModal);
+    bd.querySelector('#adm-ed-gen').addEventListener('click', function () {
+      pwInput.value = generatePassword();
+      pwInput.type = 'text';
+      pwInput.focus();
+      pwInput.select();
+    });
 
     var saveBtn = bd.querySelector('#adm-ed-save');
     saveBtn.addEventListener('click', function () {
@@ -735,6 +779,7 @@
         }
         loadAccounts();
         setStatus(t('adm.edSaved'), true);
+        if (pw !== '') showGeneratedPassword(acc.nickname, pw);
       }).catch(function (err) {
         saveBtn.disabled = false;
         if (err && err.status === 401) { closeAccountModal(); renderNeedLogin(); return; }

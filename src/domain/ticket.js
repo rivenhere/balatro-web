@@ -4,6 +4,12 @@ import { cleanText, normalizeName, requireEmail } from './text.js';
 export const MAX_TICKET_MESSAGE = 1000;
 export const MAX_TICKET_REPLY = 2000;
 
+/** Normalize a typed ticket lookup code: upper case, Crockford look-alikes, strip separators/spaces. */
+export function normalizeTicketCode(value) {
+  if (typeof value !== 'string') return '';
+  return value.toUpperCase().replace(/[IL]/g, '1').replace(/O/g, '0').replace(/[^0-9A-Z]/g, '');
+}
+
 /** Normalize a player's ticket message; strips control characters, preserves newlines. */
 export function ticketMessage(value) {
   const message = cleanText(value, MAX_TICKET_MESSAGE);

@@ -441,6 +441,12 @@ export class InMemoryIdentity {
     return `ticket-${this.counter}`;
   }
 
+  createTicketCode() {
+    this.counter += 1;
+    const n = String(this.counter).padStart(15, '0');
+    return `TK-${n.slice(0, 5)}-${n.slice(5, 10)}-${n.slice(10, 15)}`;
+  }
+
   createResetCode() {
     this.counter += 1;
     return `RSTC${String(this.counter).padStart(6, '0')}`;
@@ -523,6 +529,10 @@ export class InMemoryTicketRepository extends TicketRepository {
 
   findById(id) {
     return this.tickets.get(id) ?? null;
+  }
+
+  findByCodeHash(codeHash) {
+    return [...this.tickets.values()].find((t) => t.codeHash === codeHash) ?? null;
   }
 
   listMine(uid, guestCid) {

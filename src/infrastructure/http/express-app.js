@@ -33,6 +33,7 @@ const KNOWN_PATHS = new Set([
   '/tickets',
   '/tickets/unread',
   '/tickets/read',
+  '/tickets/view',
 ]);
 const KNOWN_METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'DELETE']);
 // Exact-match public paths plus admin prefixes (the admin surface has parameter-free routes only)
@@ -154,6 +155,7 @@ function createApiRouter({ controllers, adminControllers, logger, bodyLimit }) {
   api.get('/tickets/unread', (req, res, next) => via(res, next, () => controllers.tickets.unread(requestContext(req))));
   api.post('/tickets', (req, res, next) => via(res, next, () => controllers.tickets.submit(requestContext(req))));
   api.post('/tickets/read', (req, res, next) => via(res, next, () => controllers.tickets.read(requestContext(req))));
+  api.post('/tickets/view', (req, res, next) => via(res, next, () => controllers.tickets.view(requestContext(req))));
 
   api.get('/admin/session', (req, res, next) => via(res, next, () => adminControllers.session.get(requestContext(req))));
 

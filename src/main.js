@@ -45,6 +45,7 @@ import {
   createSessionToken,
   createUid,
   createTicketId,
+  createTicketCode,
   hashPassword,
   hashToken,
   hexTokensEqual,
@@ -97,6 +98,7 @@ import { submitProgress } from './application/use-cases/submit-progress.js';
 import { submitRun } from './application/use-cases/submit-run.js';
 import { submitTicket } from './application/use-cases/submit-ticket.js';
 import { updateSettings } from './application/use-cases/update-settings.js';
+import { viewTicketByCode } from './application/use-cases/view-ticket-by-code.js';
 
 // Identity adapter (infrastructure/crypto), exposed as the IdentityProvider port shape
 const identity = {
@@ -108,6 +110,7 @@ const identity = {
   createInviteCode,
   createResetCode,
   createTicketId,
+  createTicketCode,
   hashToken,
   hexTokensEqual,
 };
@@ -196,6 +199,7 @@ export function createApplication({ argv = process.argv.slice(2), config: config
       countUnreadTickets: (args) => countUnreadTickets({ ...args, tickets }),
       submitTicket: (args) => submitTicket({ ...args, tickets, settings, identity, users }),
       markTicketRead: (args) => markTicketRead({ ...args, tickets }),
+      viewTicketByCode: (args) => viewTicketByCode({ ...args, tickets, users, identity }),
     };
 
     // Startup guard: any existing database always keeps exactly one owner (see ensureOwner).

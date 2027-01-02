@@ -1,6 +1,6 @@
 /** Port: in-site feedback tickets (SQLite `tickets` table). */
 export class TicketRepository {
-  /** Create a ticket { id, uid, guestCid, name, email, message, createdAt }. */
+  /** Create a ticket { id, uid, guestCid, name, email, message, codeHash, createdAt }. */
   create(_ticket) {
     throw new Error('TicketRepository.create is not implemented');
   }
@@ -17,6 +17,11 @@ export class TicketRepository {
 
   findById(_id) {
     throw new Error('TicketRepository.findById is not implemented');
+  }
+
+  /** Look up a ticket by SHA256 of its anonymous lookup code. */
+  findByCodeHash(_codeHash) {
+    throw new Error('TicketRepository.findByCodeHash is not implemented');
   }
 
   /** Save the admin reply: { id, reply, repliedAt }. */

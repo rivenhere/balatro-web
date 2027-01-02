@@ -17,6 +17,8 @@ const REGISTER_WINDOW_MS = 60 * 60_000;
 const REGISTER_MAX_ATTEMPTS = 10;
 const TICKET_WINDOW_MS = 10 * 60_000;
 const TICKET_MAX_ATTEMPTS = 20;
+const TICKET_VIEW_WINDOW_MS = 10 * 60_000;
+const TICKET_VIEW_MAX_ATTEMPTS = 20;
 const RESET_WINDOW_MS = 10 * 60_000;
 const RESET_MAX_ATTEMPTS = 10;
 
@@ -72,6 +74,7 @@ export function createLocalApiController({ useCases, clock, logger }) {
   const loginLimiter = createRateLimiter({ windowMs: LOGIN_WINDOW_MS, max: LOGIN_MAX_ATTEMPTS });
   const registerLimiter = createRateLimiter({ windowMs: REGISTER_WINDOW_MS, max: REGISTER_MAX_ATTEMPTS });
   const ticketLimiter = createRateLimiter({ windowMs: TICKET_WINDOW_MS, max: TICKET_MAX_ATTEMPTS });
+  const ticketViewLimiter = createRateLimiter({ windowMs: TICKET_VIEW_WINDOW_MS, max: TICKET_VIEW_MAX_ATTEMPTS });
   const forgotLimiter = createRateLimiter({ windowMs: RESET_WINDOW_MS, max: RESET_MAX_ATTEMPTS });
   const resetLimiter = createRateLimiter({ windowMs: RESET_WINDOW_MS, max: RESET_MAX_ATTEMPTS });
 
@@ -427,6 +430,14 @@ export function createLocalApiController({ useCases, clock, logger }) {
           if (typeof input.id !== 'string' || input.id === '') return failResponse(400, 'invalid json');
           return jsonResponse(await useCases.markTicketRead({ id: input.id, uid, cid, now: clock.nowIso() }));
         },
+      }),
+
+      view: ({ body, ip }) => guardedAction({
+        body,
+        ip,
+        limiter: ticketViewLimiter,
+        limitLabel: 'ticket-view',
+        run: async (input) => jsonResponse(await useCases.viewTicketByCode({ input, now: clock.nowIso() })),
       }),
     },
   };

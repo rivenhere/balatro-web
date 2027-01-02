@@ -3,6 +3,8 @@
  * Backed by the local server's SQLite `tickets` table: the logged-in account (uid) owns each
  * ticket, the admin replies from /admin/, and unread replies drive a red dot on the About entry.
  * Email collection is controlled by the database setting `ticket_email_enabled`.
+ * Each submission returns a one-time lookup code so a logged-out player can still retrieve the
+ * admin's reply with that code (+ login username for account tickets) via "Check a ticket by code".
  */
 import { t, esc, uiRoot, record } from './core.js';
 import { LB_LOCAL_BASE, deviceCid } from './player.js';
@@ -72,6 +74,37 @@ export function hideTickets() {
   if (bd) bd.classList.remove('show');
 }
 
+function copyText(text, btn) {
+  var done = function () {
+    if (!btn) return;
+    var original = btn.getAttribute('data-label') || btn.textContent;
+    btn.setAttribute('data-label', original);
+    btn.textContent = t('adm.copied');
+    setTimeout(function () {
+      if (btn.isConnected) btn.textContent = original;
+    }, 1600);
+  };
+  var fallback = function () {
+    var active = document.activeElement;
+    var area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    try { document.execCommand('copy'); } catch (e) { }
+    area.remove();
+    if (active && active.focus) active.focus();
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done, function () { fallback(); done(); });
+  } else {
+    fallback();
+    done();
+  }
+}
+
 /** Update every red-dot badge in the UI from the server's unread reply count. */
 export function refreshTicketBadge() {
   return jsonRequest('GET', '/tickets/unread' + cidQuery()).then(function (res) {
@@ -97,7 +130,7 @@ function itemHtml(item) {
 }
 
 /** Unified feedback panel: own messages + admin replies above the form for a new message. */
-export function openFeedback(notice) {
+export function openFeedback(notice, code) {
   frame('<div class="pf-lead">' + esc(t('common.loading')) + '</div>');
   Promise.all([
     jsonRequest('GET', '/tickets' + cidQuery()).catch(function () { return { tickets: [] }; }),
@@ -105,7 +138,7 @@ export function openFeedback(notice) {
   ]).then(function (res) {
     var list = (res[0] && res[0].tickets) || [];
     var status = res[1] || {};
-    renderFeedback(list, status, notice);
+    renderFeedback(list, status, notice, code);
     // Replies are on screen now: mark them read and clear the red dot.
     var unread = list.filter(function (item) { return item.unread; });
     if (unread.length) {
@@ -116,13 +149,21 @@ export function openFeedback(notice) {
   });
 }
 
-function renderFeedback(list, status, notice) {
+function renderFeedback(list, status, notice, code) {
   var items = list.map(itemHtml).join('');
   var panel = frame(
     '<div class="lb-ptitle">' + esc(t('tk.title')) + '</div>' +
     '<div class="pf-lead">' + esc(t('tk.lead')) + '</div>' +
-    (items ? '<div class="tk-list">' + items + '</div>' : '') +
     '<div class="tk-ok"' + (notice ? '' : ' hidden') + '>' + esc(notice || '') + '</div>' +
+    (code
+      ? '<div class="tk-code-box" id="tk-code-box">' +
+          '<div class="tk-code-label">' + esc(t('tk.codeLabel')) + '</div>' +
+          '<div class="tk-code-line"><code id="tk-code-val">' + esc(code) + '</code>' +
+            '<button class="pf-btn tk-copy" id="tk-code-copy" type="button">' + esc(t('tk.copy')) + '</button></div>' +
+          '<div class="tk-code-hint">' + esc(t('tk.saveCode')) + '</div>' +
+        '</div>'
+      : '') +
+    (items ? '<div class="tk-list">' + items + '</div>' : '') +
     '<div class="tk-err" hidden></div>' +
     '<form id="tk-form">' +
       '<textarea class="tk-textarea" id="tk-msg" maxlength="1000" rows="4" placeholder="' + esc(t('tk.placeholder')) + '"></textarea>' +
@@ -131,11 +172,17 @@ function renderFeedback(list, status, notice) {
         : '') +
       '<div class="pf-btns">' +
         '<button class="pf-btn pf-primary" type="submit">' + esc(t('tk.send')) + '</button>' +
+        '<button class="pf-btn" id="tk-lookup-open" type="button">' + esc(t('tk.lookupOpen')) + '</button>' +
         '<button class="pf-btn" id="tk-back" type="button">' + esc(t('common.back')) + '</button>' +
       '</div>' +
     '</form>'
   );
 
+  var copyBtn = panel.querySelector('#tk-code-copy');
+  if (copyBtn) copyBtn.addEventListener('click', function () {
+    copyText(code, copyBtn);
+  });
+  panel.querySelector('#tk-lookup-open').addEventListener('click', renderLookup);
   panel.querySelector('#tk-back').addEventListener('click', hideTickets);
   panel.querySelector('#tk-form').addEventListener('submit', function (e) {
     e.preventDefault();
@@ -163,11 +210,54 @@ function renderFeedback(list, status, notice) {
     }
     var submit = panel.querySelector('#tk-form button[type=submit]');
     submit.disabled = true;
-    jsonRequest('POST', '/tickets', payload).then(function () {
-      openFeedback(t('tk.sent'));
+    jsonRequest('POST', '/tickets', payload).then(function (res) {
+      openFeedback(t('tk.sent'), res && res.code ? res.code : null);
     }).catch(function () {
       submit.disabled = false;
       showErr(panel, t('tk.errGeneric'));
     });
   });
+}
+
+/** Anonymous lookup: code (+ login username for account tickets) retrieves one ticket & its reply. */
+function renderLookup() {
+  var panel = frame(
+    '<div class="lb-ptitle">' + esc(t('tk.lookupTitle')) + '</div>' +
+    '<div class="pf-lead">' + esc(t('tk.lookupHint')) + '</div>' +
+    '<div class="tk-err" hidden></div>' +
+    '<form id="tk-lookup-form">' +
+      '<div class="tk-row"><input class="pf-input" id="tk-lookup-code" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="' + esc(t('tk.codePh')) + '"></div>' +
+      '<div class="tk-row"><input class="pf-input" id="tk-lookup-user" maxlength="20" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="' + esc(t('tk.usernamePh')) + '"></div>' +
+      '<div class="pf-btns">' +
+        '<button class="pf-btn pf-primary" type="submit">' + esc(t('tk.lookupBtn')) + '</button>' +
+        '<button class="pf-btn" id="tk-lookup-back" type="button">' + esc(t('common.back')) + '</button>' +
+      '</div>' +
+    '</form>' +
+    '<div id="tk-lookup-result"></div>'
+  );
+  panel.querySelector('#tk-lookup-back').addEventListener('click', function () { openFeedback(); });
+  panel.querySelector('#tk-lookup-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var errEl = panel.querySelector('.tk-err');
+    errEl.hidden = true;
+    var codeEl = panel.querySelector('#tk-lookup-code');
+    var userEl = panel.querySelector('#tk-lookup-user');
+    var submit = panel.querySelector('#tk-lookup-form button[type=submit]');
+    submit.disabled = true;
+    jsonRequest('POST', '/tickets/view', {
+      code: (codeEl.value || '').trim(),
+      username: (userEl.value || '').trim(),
+    }).then(function (res) {
+      var result = panel.querySelector('#tk-lookup-result');
+      result.innerHTML = '<div class="tk-list">' + itemHtml(res.ticket) + '</div>';
+      codeEl.value = '';
+      userEl.value = '';
+      submit.disabled = false;
+      codeEl.focus();
+    }).catch(function () {
+      submit.disabled = false;
+      showErr(panel, t('tk.errCode'));
+    });
+  });
+  panel.querySelector('#tk-lookup-code').focus();
 }

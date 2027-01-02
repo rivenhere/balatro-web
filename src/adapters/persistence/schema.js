@@ -109,6 +109,7 @@ CREATE TABLE IF NOT EXISTS settings (
 );
 -- In-site feedback: players submit tickets, admins reply in the panel, unread replies badge the UI.
 -- uid identifies account owners; guest_cid identifies anonymous owners via their device cid.
+-- code_hash is SHA256 of the one-time-shown lookup code for anonymous reply retrieval (nullable for legacy rows).
 CREATE TABLE IF NOT EXISTS tickets (
   id TEXT PRIMARY KEY,
   uid TEXT,
@@ -116,6 +117,7 @@ CREATE TABLE IF NOT EXISTS tickets (
   name TEXT NOT NULL,
   email TEXT,
   message TEXT NOT NULL,
+  code_hash TEXT,
   reply TEXT,
   created_at TEXT NOT NULL,
   replied_at TEXT,
@@ -123,6 +125,7 @@ CREATE TABLE IF NOT EXISTS tickets (
 );
 CREATE INDEX IF NOT EXISTS idx_tickets_uid ON tickets(uid);
 CREATE INDEX IF NOT EXISTS idx_tickets_guest_cid ON tickets(guest_cid);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_tickets_code_hash ON tickets(code_hash) WHERE code_hash IS NOT NULL;
 -- One-time email password-reset codes (SHA256 of the normalized code; never stored in the clear)
 CREATE TABLE IF NOT EXISTS password_resets (
   code_hash TEXT PRIMARY KEY,

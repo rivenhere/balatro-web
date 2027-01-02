@@ -137,6 +137,12 @@ export class SqliteDatabase {
       created_at TEXT NOT NULL
     )`);
     this.connection.exec('CREATE INDEX IF NOT EXISTS idx_password_resets_uid ON password_resets(uid)');
+    // Anonymous ticket lookup codes: legacy tickets have no code and remain readable by their owner.
+    const ticketColumns = this.prepare('PRAGMA table_info(tickets)').all().map((col) => col.name);
+    if (!ticketColumns.includes('code_hash')) {
+      this.connection.exec('ALTER TABLE tickets ADD COLUMN code_hash TEXT');
+    }
+    this.connection.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_tickets_code_hash ON tickets(code_hash) WHERE code_hash IS NOT NULL');
   }
 
   /**

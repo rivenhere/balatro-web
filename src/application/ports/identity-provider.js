@@ -44,6 +44,11 @@ export class IdentityProvider {
     throw new Error('IdentityProvider.createTicketId is not implemented');
   }
 
+  /** Random ticket lookup code shown once to the submitter (TK-XXXXX-XXXXX-XXXXX). */
+  createTicketCode() {
+    throw new Error('IdentityProvider.createTicketCode is not implemented');
+  }
+
   /** Constant-time comparison of two token hashes. */
   hexTokensEqual(_a, _b) {
     throw new Error('IdentityProvider.hexTokensEqual is not implemented');
