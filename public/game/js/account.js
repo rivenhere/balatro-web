@@ -84,6 +84,9 @@ function errText(code, data) {
     'invalid password': 'pf.errPassword',
     'invalid email': 'pf.errEmail',
     'invalid name': 'pf.errName',
+    'invalid reset code': 'pf.errResetCode',
+    'smtp not configured': 'pf.forgotNoSmtp',
+    'mail delivery failed': 'pf.errMail',
     'too many requests': 'pf.errRate',
   };
   return t(map[code] || 'pf.errGeneric');
@@ -116,17 +119,28 @@ function ensureBackdrop(locked) {
   return bd;
 }
 
-function frame(html, locked) {
+function frame(html, locked, onBack) {
   var bd = ensureBackdrop(locked);
   var back = locked ? '' : '<button class="pf-back" id="pf-close" type="button">' + esc(t('common.back')) + '</button>';
   bd.innerHTML = '<div class="lb-frame"><div class="lb-panel pf-panel">' + html + back + '</div></div>';
   bd.classList.add('show');
   if (!locked) {
     bd.querySelector('#pf-close').addEventListener('click', function () {
-      bd.classList.remove('show');
+      if (onBack) onBack();
+      else bd.classList.remove('show');
     });
   }
   return bd.querySelector('.pf-panel');
+}
+
+/** Locked views (boot gate and its sub-screens) need their own back button; unlocked views get #pf-close from frame(). */
+function lockedBackRow(locked) {
+  return locked ? '<div class="pf-btns"><button class="pf-btn pf-primary" id="pf-forgot-back" type="button">' + esc(t('common.back')) + '</button></div>' : '';
+}
+
+function bindLockedBack(panel, locked, onBack) {
+  if (!locked) return;
+  panel.querySelector('#pf-forgot-back').addEventListener('click', onBack);
 }
 
 function setBusy(panel, busy) {
@@ -198,13 +212,23 @@ function renderGuest(status, opts) {
     '<button class="pf-btn pf-primary" type="submit">' + esc(loginMode ? t('pf.login') : t('pf.register')) + '</button>' +
     '</div>' +
     '</form>' +
-    '<button class="pf-link" id="pf-toggle" type="button">' + esc(loginMode ? t('pf.registerToggle') : t('pf.loginToggle')) + '</button>';
+    '<button class="pf-link" id="pf-toggle" type="button">' + esc(loginMode ? t('pf.registerToggle') : t('pf.loginToggle')) + '</button>' +
+    (loginMode ? '<button class="pf-link" id="pf-forgot" type="button">' + esc(t('pf.forgot')) + '</button>' : '');
   var panel = frame(html, locked);
   setBusy(panel, !!opts.busy);
 
   panel.querySelector('#pf-toggle').addEventListener('click', function () {
     renderGuest(status, { loginMode: !loginMode, locked: locked });
   });
+  var forgotBtn = panel.querySelector('#pf-forgot');
+  if (forgotBtn) {
+    forgotBtn.addEventListener('click', function () {
+      openForgot(status, {
+        locked: locked,
+        onBack: function () { renderGuest(status, { loginMode: true, locked: locked }); },
+      });
+    });
+  }
 
   panel.querySelector('#pf-form').addEventListener('submit', function (e) {
     e.preventDefault();
@@ -475,10 +499,17 @@ function renderChangePassword(status) {
     '<button class="pf-btn" id="pf-back" type="button">' + esc(t('common.cancel')) + '</button>' +
     '<button class="pf-btn pf-primary" type="submit">' + esc(t('pf.changePassword')) + '</button>' +
     '</div>' +
-    '</form>',
+    '</form>' +
+    '<button class="pf-link" id="pf-forgot" type="button">' + esc(t('pf.forgot')) + '</button>',
     false,
   );
   panel.querySelector('#pf-back').addEventListener('click', function () { renderAccount(status); });
+  panel.querySelector('#pf-forgot').addEventListener('click', function () {
+    openForgot(status, {
+      locked: false,
+      onBack: function () { renderChangePassword(status); },
+    });
+  });
   panel.querySelector('#pf-pw-form').addEventListener('submit', function (e) {
     e.preventDefault();
     setBusy(panel, true);
@@ -492,6 +523,99 @@ function renderChangePassword(status) {
       showErr(panel, errText(err.code));
     });
   });
+}
+
+// ---------- forgot password (SMTP self-service, otherwise contact an admin) ----------
+
+function openForgot(status, opts) {
+  if (status && status.smtp_configured) renderForgot(status, opts);
+  else renderForgotNoSmtp(opts);
+}
+
+function renderForgotNoSmtp(opts) {
+  var panel = frame(
+    '<div class="lb-ptitle">' + esc(t('pf.forgot')) + '</div>' +
+    '<div class="pf-lead">' + esc(t('pf.forgotNoSmtp')) + '</div>' +
+    lockedBackRow(opts.locked),
+    opts.locked,
+    opts.onBack,
+  );
+  bindLockedBack(panel, opts.locked, opts.onBack);
+}
+
+function renderForgot(status, opts) {
+  var email = (status && status.account && status.account.email) || '';
+  var panel = frame(
+    '<div class="lb-ptitle">' + esc(t('pf.forgot')) + '</div>' +
+    '<div class="pf-lead">' + esc(t('pf.forgotLead')) + '</div>' +
+    '<div class="pf-err" hidden></div>' +
+    '<form id="pf-forgot-form">' +
+    '<label class="pf-label">' + esc(t('pf.forgotEmail')) + '</label>' +
+    '<input class="pf-input" id="pf-forgot-email" type="email" autocomplete="email" value="' + esc(email) + '">' +
+    '<div class="pf-btns"><button class="pf-btn pf-primary" type="submit">' + esc(t('pf.forgotSend')) + '</button></div>' +
+    '</form>' +
+    lockedBackRow(opts.locked),
+    opts.locked,
+    opts.onBack,
+  );
+  bindLockedBack(panel, opts.locked, opts.onBack);
+  panel.querySelector('#pf-forgot-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var addr = (panel.querySelector('#pf-forgot-email').value || '').trim();
+    var errEl = panel.querySelector('.pf-err');
+    errEl.hidden = true;
+    setBusy(panel, true);
+    post('/password/forgot', { email: addr }).then(function () {
+      renderForgotCode(addr, opts);
+    }).catch(function (err) {
+      setBusy(panel, false);
+      showErr(panel, errText(err.code));
+    });
+  });
+}
+
+function renderForgotCode(email, opts) {
+  var panel = frame(
+    '<div class="lb-ptitle">' + esc(t('pf.forgot')) + '</div>' +
+    '<div class="pf-lead">' + esc(t('pf.forgotSent')) + '</div>' +
+    '<div class="pf-err" hidden></div>' +
+    '<form id="pf-reset-form">' +
+    '<label class="pf-label">' + esc(t('pf.forgotCode')) + '</label>' +
+    '<input class="pf-input" id="pf-forgot-code" type="text" autocomplete="one-time-code" maxlength="24" placeholder="XXXXX-XXXXX">' +
+    '<label class="pf-label">' + esc(t('pf.forgotNewPw')) + '</label>' +
+    '<input class="pf-input" id="pf-forgot-new" type="password" autocomplete="new-password" placeholder="' + esc(t('pf.passwordPh')) + '">' +
+    '<div class="pf-btns"><button class="pf-btn pf-primary" type="submit">' + esc(t('pf.forgotSubmit')) + '</button></div>' +
+    '</form>' +
+    lockedBackRow(opts.locked),
+    opts.locked,
+    opts.onBack,
+  );
+  bindLockedBack(panel, opts.locked, opts.onBack);
+  panel.querySelector('#pf-reset-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var errEl = panel.querySelector('.pf-err');
+    errEl.hidden = true;
+    setBusy(panel, true);
+    post('/password/reset', {
+      email: email,
+      code: (panel.querySelector('#pf-forgot-code').value || '').trim(),
+      password: panel.querySelector('#pf-forgot-new').value || '',
+    }).then(function () {
+      renderForgotDone();
+    }).catch(function (err) {
+      setBusy(panel, false);
+      showErr(panel, errText(err.code));
+    });
+  });
+}
+
+function renderForgotDone() {
+  frame(
+    '<div class="lb-ptitle">' + esc(t('pf.title')) + '</div>' +
+    '<div class="pf-lead">' + esc(t('pf.forgotDone')) + '</div>' +
+    '<div class="pf-btns"><button class="pf-btn pf-primary" id="pf-done-login" type="button">' + esc(t('pf.login')) + '</button></div>',
+    true,
+  ).querySelector('#pf-done-login').addEventListener('click', switchIdentity);
 }
 
 /** Boot gate: resolves true when the game may start, false when the login gate is shown. */
