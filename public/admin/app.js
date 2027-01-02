@@ -694,9 +694,73 @@
     });
   }
 
-  /** Edit dialog: nickname, email and reset password (self-set or generated) for one account. */
+  /** Edit dialog: account fields, role & permissions and ownership transfer for one account. */
   function openEditAccount(acc) {
     closeAccountModal();
+    var viewerOwner = isOwner();
+    var canAccounts = hasPerm('accounts');
+    var canAdmins = hasPerm('admins');
+    var isSelf = !!(state.account && acc.uid === state.account.uid);
+    var isOwnerRow = acc.role === 'owner';
+    var locked = !!acc.lockedAt;
+    var pending = acc.purgeAt !== null && acc.purgeAt !== undefined;
+    // Co-admins with only the `admins` permission can still open this dialog to manage roles.
+    var showFields = canAccounts;
+    var showRole = canAdmins && !isOwnerRow && !isSelf;
+    var showTransfer = viewerOwner && !isSelf && !isOwnerRow;
+
+    var fieldsHtml = '';
+    if (showFields) {
+      fieldsHtml =
+        field('adm-ed-user', esc(t('pf.usernameLabel')),
+          '<input id="adm-ed-user" type="text" maxlength="20" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="' + esc(t('pf.usernamePh')) + '" value="' + esc(acc.username || '') + '">') +
+        field('adm-ed-nick', esc(t('pf.nick')),
+          '<input id="adm-ed-nick" type="text" maxlength="20" autocomplete="off" value="' + esc(acc.nickname) + '">') +
+        field('adm-ed-email', esc(t('pf.emailLabel')),
+          '<input id="adm-ed-email" type="email" maxlength="254" autocomplete="off" placeholder="' + esc(t('pf.emailPh')) + '" value="' + esc(acc.email || '') + '">') +
+        field('adm-ed-pw', esc(t('pf.newPassword')),
+          '<div class="adm-pw-row">' +
+            '<input id="adm-ed-pw" type="password" maxlength="128" autocomplete="new-password" placeholder="' + esc(t('adm.edPwPh')) + '">' +
+            '<button class="btn adm-icon-btn" id="adm-ed-gen" type="button" title="' + esc(t('adm.genPw')) + '" aria-label="' + esc(t('adm.genPw')) + '">' +
+              '<svg class="adm-ico" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' +
+                '<circle cx="5" cy="11" r="2.6"/><path d="M6.9 9.1L13.5 2.5M11 5l2 2M13 3l1.4 1.4"/>' +
+              '</svg>' +
+            '</button>' +
+          '</div>');
+    }
+
+    var roleHtml = '';
+    if (showRole) {
+      var currentRole = acc.role === 'admin' ? 'admin' : 'player';
+      var selectedPerms = acc.permissions || [];
+      var permHtml = ALL_PERMS.map(function (perm) {
+        var allowed = viewerOwner || hasPerm(perm);
+        var checked = allowed && selectedPerms.indexOf(perm) !== -1;
+        return '<label class="adm-perm">' +
+          '<input type="checkbox" data-perm="' + esc(perm) + '"' + (checked ? ' checked' : '') + (allowed ? '' : ' disabled') + '>' +
+          '<span>' + esc(t(PERM_KEYS[perm])) + '</span></label>';
+      }).join('');
+      roleHtml =
+        '<div class="adm-field full adm-role-section" id="adm-ed-role-box">' +
+          '<label>' + esc(t('adm.permTitle')) + '</label>' +
+          '<div class="adm-role-opts">' +
+            '<label><input type="radio" name="adm-ed-role-opt" value="player"' + (currentRole === 'player' ? ' checked' : '') + '> ' + esc(t('adm.permPlayer')) + '</label>' +
+            '<label><input type="radio" name="adm-ed-role-opt" value="admin"' + (currentRole === 'admin' ? ' checked' : '') + '> ' + esc(t('adm.permAdmin')) + '</label>' +
+          '</div>' +
+          '<div class="adm-perm-list" id="adm-perm-box">' + permHtml + '</div>' +
+        '</div>';
+    }
+
+    var transferBtnHtml = '';
+    if (showTransfer) {
+      var transferBlocked = locked || pending;
+      transferBtnHtml =
+        '<button class="btn danger adm-transfer-btn" id="adm-ed-transfer" type="button"' +
+          (transferBlocked ? ' disabled title="' + esc(t('adm.errTargetUnavailable')) + '"' : '') + '>' +
+          esc(t('adm.transfer')) +
+        '</button>';
+    }
+
     var bd = document.createElement('div');
     bd.className = 'adm-modal-backdrop';
     bd.id = 'adm-modal';
@@ -704,25 +768,10 @@
       '<div class="adm-modal" role="dialog" aria-modal="true">' +
         '<h3>' + esc(t('adm.editTitle')) + ' · ' + esc(acc.nickname) + '</h3>' +
         '<div class="status err" id="adm-ed-err" hidden></div>' +
-        '<div class="adm-form">' +
-          field('adm-ed-user', esc(t('pf.usernameLabel')),
-            '<input id="adm-ed-user" type="text" maxlength="20" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="' + esc(t('pf.usernamePh')) + '" value="' + esc(acc.username || '') + '">') +
-          field('adm-ed-nick', esc(t('pf.nick')),
-            '<input id="adm-ed-nick" type="text" maxlength="20" autocomplete="off" value="' + esc(acc.nickname) + '">') +
-          field('adm-ed-email', esc(t('pf.emailLabel')),
-            '<input id="adm-ed-email" type="email" maxlength="254" autocomplete="off" placeholder="' + esc(t('pf.emailPh')) + '" value="' + esc(acc.email || '') + '">') +
-          field('adm-ed-pw', esc(t('pf.newPassword')),
-            '<div class="adm-pw-row">' +
-              '<input id="adm-ed-pw" type="password" maxlength="128" autocomplete="new-password" placeholder="' + esc(t('adm.edPwPh')) + '">' +
-              '<button class="btn adm-icon-btn" id="adm-ed-gen" type="button" title="' + esc(t('adm.genPw')) + '" aria-label="' + esc(t('adm.genPw')) + '">' +
-                '<svg class="adm-ico" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' +
-                  '<circle cx="5" cy="11" r="2.6"/><path d="M6.9 9.1L13.5 2.5M11 5l2 2M13 3l1.4 1.4"/>' +
-                '</svg>' +
-              '</button>' +
-            '</div>') +
-        '</div>' +
-        '<div class="adm-note">' + esc(t('adm.edPwHint')) + '</div>' +
-        '<div class="adm-actions">' +
+        '<div class="adm-form">' + fieldsHtml + roleHtml + '</div>' +
+        (showRole && !viewerOwner ? '<div class="adm-note">' + esc(t('adm.permGrantNote')) + '</div>' : '') +
+        (showFields ? '<div class="adm-note">' + esc(t('adm.edPwHint')) + '</div>' : '') +
+        '<div class="adm-actions">' + transferBtnHtml +
           '<button class="btn" id="adm-ed-cancel" type="button">' + esc(t('common.cancel')) + '</button>' +
           '<button class="btn primary" id="adm-ed-save" type="button">' + esc(t('adm.edSave')) + '</button>' +
         '</div>' +
@@ -737,144 +786,132 @@
     bd.addEventListener('click', function (e) {
       if (e.target === bd) closeAccountModal();
     });
+
     var userInput = bd.querySelector('#adm-ed-user');
     var nickInput = bd.querySelector('#adm-ed-nick');
     var emailInput = bd.querySelector('#adm-ed-email');
     var pwInput = bd.querySelector('#adm-ed-pw');
+    if (showFields) {
+      bd.querySelector('#adm-ed-gen').addEventListener('click', function () {
+        pwInput.value = generatePassword();
+        pwInput.type = 'text';
+        pwInput.focus();
+        pwInput.select();
+      });
+    }
     bd.querySelector('#adm-ed-cancel').addEventListener('click', closeAccountModal);
-    bd.querySelector('#adm-ed-gen').addEventListener('click', function () {
-      pwInput.value = generatePassword();
-      pwInput.type = 'text';
-      pwInput.focus();
-      pwInput.select();
-    });
+
+    if (showRole) {
+      var permBox = bd.querySelector('#adm-perm-box');
+      var syncPerms = function () {
+        permBox.hidden = bd.querySelector('input[name="adm-ed-role-opt"]:checked').value !== 'admin';
+      };
+      var radios = bd.querySelectorAll('input[name="adm-ed-role-opt"]');
+      for (var r = 0; r < radios.length; r++) radios[r].addEventListener('change', syncPerms);
+      syncPerms();
+    }
+
+    var transferBtn = bd.querySelector('#adm-ed-transfer');
+    if (transferBtn) {
+      transferBtn.addEventListener('click', function () {
+        if (!armButton(transferBtn, t('adm.confirmTransfer'))) return;
+        transferBtn.disabled = true;
+        api('POST', '/accounts/transfer-owner', { uid: acc.uid }).then(function () {
+          closeAccountModal();
+          // This account is a regular player now: re-boot so the panel reflects the new role.
+          boot();
+        }).catch(function (err) {
+          transferBtn.disabled = false;
+          transferBtn.removeAttribute('data-armed');
+          transferBtn.classList.remove('armed');
+          transferBtn.textContent = t('adm.transfer');
+          if (err && err.status === 401) { closeAccountModal(); renderNeedLogin(); return; }
+          if (err && err.status === 403) { closeAccountModal(); boot(); return; }
+          showModalErr(accountErrText(err));
+        });
+      });
+    }
 
     var saveBtn = bd.querySelector('#adm-ed-save');
     saveBtn.addEventListener('click', function () {
       errEl.hidden = true;
       var payload = { uid: acc.uid };
-      var uname = (userInput.value || '').trim();
-      var nick = (nickInput.value || '').trim();
-      var email = (emailInput.value || '').trim();
-      var pw = pwInput.value || '';
-      if (uname !== (acc.username || '')) payload.username = uname;
-      if (nick !== acc.nickname) payload.nickname = nick;
-      if (email !== (acc.email || '')) payload.email = email;
-      if (pw !== '') payload.password = pw;
-      if (!('username' in payload) && !('nickname' in payload) && !('email' in payload) && !('password' in payload)) {
+      var pw = '';
+      if (showFields) {
+        var uname = (userInput.value || '').trim();
+        var nick = (nickInput.value || '').trim();
+        var email = (emailInput.value || '').trim();
+        pw = pwInput.value || '';
+        if (uname !== (acc.username || '')) payload.username = uname;
+        if (nick !== acc.nickname) payload.nickname = nick;
+        if (email !== (acc.email || '')) payload.email = email;
+        if (pw !== '') payload.password = pw;
+      }
+      var hasFieldChanges = 'username' in payload || 'nickname' in payload || 'email' in payload || 'password' in payload;
+
+      var rolePayload = null;
+      if (showRole) {
+        var role = bd.querySelector('input[name="adm-ed-role-opt"]:checked').value;
+        var perms = [];
+        if (role === 'admin') {
+          var permBoxes = bd.querySelectorAll('#adm-perm-box input[data-perm]');
+          for (var b = 0; b < permBoxes.length; b++) {
+            if (permBoxes[b].checked) perms.push(permBoxes[b].getAttribute('data-perm'));
+          }
+        }
+        var curRole = acc.role === 'admin' ? 'admin' : 'player';
+        var curPerms = (acc.permissions || []).slice().sort();
+        perms.sort();
+        var permsChanged = role === 'admin' && perms.join(',') !== curPerms.join(',');
+        if (role !== curRole || permsChanged) {
+          rolePayload = { uid: acc.uid, role: role, permissions: perms };
+        }
+      }
+
+      if (!hasFieldChanges && !rolePayload) {
         closeAccountModal();
         return;
       }
       saveBtn.disabled = true;
-      api('POST', '/accounts/update', payload).then(function () {
+      var chain = Promise.resolve();
+      if (hasFieldChanges) chain = chain.then(function () { return api('POST', '/accounts/update', payload); });
+      if (rolePayload) chain = chain.then(function () { return api('POST', '/accounts/role', rolePayload); });
+      chain.then(function () {
         closeAccountModal();
-        if (acc.uid === state.account.uid && pw !== '') {
+        if (hasFieldChanges && isSelf && pw !== '') {
           // Resetting the own password dropped every session of this account, including this one.
           state.account = null;
           renderNeedLogin();
           return;
         }
-        if (acc.uid === state.account.uid && payload.nickname) {
+        if (hasFieldChanges && isSelf && payload.nickname) {
           state.account.nickname = payload.nickname;
           setHeader();
         }
-        if (acc.uid === state.account.uid && payload.username) {
+        if (hasFieldChanges && isSelf && payload.username) {
           state.account.username = payload.username;
         }
         loadAccounts();
-        setStatus(t('adm.edSaved'), true);
-        if (pw !== '') showGeneratedPassword(acc.nickname, pw);
-      }).catch(function (err) {
-        saveBtn.disabled = false;
-        if (err && err.status === 401) { closeAccountModal(); renderNeedLogin(); return; }
-        if (err && err.status === 403) { closeAccountModal(); boot(); return; }
-        showModalErr(accountErrText(err));
-      });
-    });
-    nickInput.focus();
-  }
-
-  /** Role & permissions dialog for one non-owner account (co-admin toggle + permission checkboxes). */
-  function openRoleModal(acc) {
-    closeAccountModal();
-    var viewerOwner = isOwner();
-    var current = acc.role === 'admin' ? 'admin' : 'player';
-    var selected = acc.permissions || [];
-    var permHtml = ALL_PERMS.map(function (perm) {
-      var allowed = viewerOwner || hasPerm(perm);
-      var checked = allowed && selected.indexOf(perm) !== -1;
-      return '<label class="adm-perm">' +
-        '<input type="checkbox" data-perm="' + esc(perm) + '"' + (checked ? ' checked' : '') + (allowed ? '' : ' disabled') + '>' +
-        '<span>' + esc(t(PERM_KEYS[perm])) + '</span></label>';
-    }).join('');
-    var bd = document.createElement('div');
-    bd.className = 'adm-modal-backdrop';
-    bd.id = 'adm-modal';
-    bd.innerHTML =
-      '<div class="adm-modal" role="dialog" aria-modal="true">' +
-        '<h3>' + esc(t('adm.permTitle')) + ' · ' + esc(acc.nickname) + '</h3>' +
-        '<div class="status err" id="adm-role-err" hidden></div>' +
-        '<div class="adm-form">' +
-          '<div class="adm-field full">' +
-            '<label>' + esc(t('adm.permRole')) + '</label>' +
-            '<div class="adm-role-opts">' +
-              '<label><input type="radio" name="adm-role-opt" value="player"' + (current === 'player' ? ' checked' : '') + '> ' + esc(t('adm.permPlayer')) + '</label>' +
-              '<label><input type="radio" name="adm-role-opt" value="admin"' + (current === 'admin' ? ' checked' : '') + '> ' + esc(t('adm.permAdmin')) + '</label>' +
-            '</div>' +
-          '</div>' +
-          '<div class="adm-field full" id="adm-perm-box">' + permHtml + '</div>' +
-        '</div>' +
-        (viewerOwner ? '' : '<div class="adm-note">' + esc(t('adm.permGrantNote')) + '</div>') +
-        '<div class="adm-actions">' +
-          '<button class="btn" id="adm-role-cancel" type="button">' + esc(t('common.cancel')) + '</button>' +
-          '<button class="btn primary" id="adm-role-save" type="button">' + esc(t('adm.edSave')) + '</button>' +
-        '</div>' +
-      '</div>';
-    document.body.appendChild(bd);
-
-    var errEl = bd.querySelector('#adm-role-err');
-    var permBox = bd.querySelector('#adm-perm-box');
-    var syncPerms = function () {
-      permBox.hidden = bd.querySelector('input[name="adm-role-opt"]:checked').value !== 'admin';
-    };
-    var radios = bd.querySelectorAll('input[name="adm-role-opt"]');
-    for (var r = 0; r < radios.length; r++) radios[r].addEventListener('change', syncPerms);
-    syncPerms();
-    bd.addEventListener('click', function (e) {
-      if (e.target === bd) closeAccountModal();
-    });
-    bd.querySelector('#adm-role-cancel').addEventListener('click', closeAccountModal);
-
-    var saveBtn = bd.querySelector('#adm-role-save');
-    saveBtn.addEventListener('click', function () {
-      errEl.hidden = true;
-      var role = bd.querySelector('input[name="adm-role-opt"]:checked').value;
-      var perms = [];
-      if (role === 'admin') {
-        var boxes = permBox.querySelectorAll('input[data-perm]');
-        for (var b = 0; b < boxes.length; b++) {
-          if (boxes[b].checked) perms.push(boxes[b].getAttribute('data-perm'));
-        }
-      }
-      saveBtn.disabled = true;
-      api('POST', '/accounts/role', { uid: acc.uid, role: role, permissions: perms }).then(function () {
-        closeAccountModal();
-        loadAccounts();
-        setStatus(t('adm.permSaved'), true);
+        if (rolePayload && !hasFieldChanges) setStatus(t('adm.permSaved'), true);
+        else setStatus(t('adm.edSaved'), true);
+        if (pw !== '') showGeneratedPassword(payload.nickname || acc.nickname, pw);
       }).catch(function (err) {
         saveBtn.disabled = false;
         if (err && err.status === 401) { closeAccountModal(); renderNeedLogin(); return; }
         if (err && err.status === 403 && err.message !== 'forbidden') { closeAccountModal(); boot(); return; }
-        errEl.textContent = accountErrText(err);
-        errEl.hidden = false;
+        showModalErr(accountErrText(err));
       });
     });
+    if (nickInput) nickInput.focus();
+    else {
+      var firstRadio = bd.querySelector('input[name="adm-ed-role-opt"]:checked');
+      if (firstRadio) firstRadio.focus();
+    }
   }
 
   function loadAccounts() {
     api('GET', '/accounts').then(function (res) {
       var list = res.accounts || [];
-      var ownerViewer = isOwner();
       var canAccounts = hasPerm('accounts');
       var canAdmins = hasPerm('admins');
       var rows = list.map(function (acc) {
@@ -890,12 +927,15 @@
           : (acc.role === 'admin' ? ' <span class="badge admin">' + esc(t('adm.adminTag')) + '</span>' : '');
         // Row-action guards: missing `accounts` permission disables the whole account-management group;
         // co-admins can never touch the owner row; self-lock / self-delete mirror the server guards.
-        var ownerBlocked = isOwnerRow && !ownerViewer;
+        var ownerBlocked = isOwnerRow && !isOwner();
         var noAccounts = !canAccounts;
-        var editDisabled = noAccounts || ownerBlocked;
+        // Role/permission management now lives inside the edit dialog, so a co-admin with only
+        // the `admins` permission may open the dialog for other non-owner accounts.
+        var canEditTarget = canAccounts || (canAdmins && !isSelf && !isOwnerRow);
+        var editDisabled = ownerBlocked || !canEditTarget;
         var lockDisabled = noAccounts || ownerBlocked || (isSelf && !locked);
         var purgeDisabled = noAccounts || ownerBlocked || isSelf;
-        var editTitle = noAccounts ? t('adm.noPermBtn') : (ownerBlocked ? t('adm.cannotTouchOwner') : '');
+        var editTitle = ownerBlocked ? t('adm.cannotTouchOwner') : (!canEditTarget ? t('adm.noPermBtn') : '');
         var lockTitle = noAccounts ? t('adm.noPermBtn')
           : (ownerBlocked ? t('adm.cannotTouchOwner') : ((isSelf && !locked) ? t('adm.cannotLockSelf') : ''));
         var purgeTitle = noAccounts ? t('adm.noPermBtn')
@@ -912,16 +952,10 @@
           '<td class="dim">' + esc(fmtDate(acc.createdAt)) + '</td>' +
           '<td class="actions">' +
             '<button class="btn" data-edit="' + esc(acc.uid) + '"' + dis(editDisabled, editTitle) + '>' + esc(t('adm.edit')) + '</button>' +
-            (canAdmins && !isOwnerRow
-              ? '<button class="btn" data-role="' + esc(acc.uid) + '"' + (isSelf ? ' disabled title="' + esc(t('adm.permSelf')) + '"' : '') + '>' + esc(t('adm.permBtn')) + '</button>'
-              : '') +
             '<button class="btn" data-lock="' + esc(acc.uid) + '" data-locked="' + (locked ? '1' : '0') + '"' + dis(lockDisabled, lockTitle) + '>' +
               esc(locked ? t('adm.unlock') : t('adm.lock')) + '</button>' +
             (pending ? '<button class="btn" data-cancel="' + esc(acc.uid) + '"' + dis(noAccounts || ownerBlocked, editTitle) + '>' + esc(t('adm.cancelDelete')) + '</button>' : '') +
             '<button class="btn danger" data-purge="' + esc(acc.uid) + '"' + dis(purgeDisabled, purgeTitle) + '>' + esc(t('adm.purge')) + '</button>' +
-            (ownerViewer && !isSelf && !isOwnerRow
-              ? '<button class="btn" data-transfer="' + esc(acc.uid) + '">' + esc(t('adm.transfer')) + '</button>'
-              : '') +
           '</td>' +
         '</tr>';
       }).join('');
@@ -975,29 +1009,6 @@
           btn.disabled = true;
           api('POST', '/accounts/purge', { uid: btn.getAttribute('data-purge') }).then(function () {
             loadAccounts();
-          }).catch(function (err) {
-            btn.disabled = false;
-            setStatus(errText(err), false);
-          });
-        });
-      }
-      var roles = bodyEl.querySelectorAll('[data-role]');
-      for (var r = 0; r < roles.length; r++) {
-        roles[r].addEventListener('click', function (e) {
-          var uid = e.currentTarget.getAttribute('data-role');
-          var acc = list.filter(function (a) { return a.uid === uid; })[0];
-          if (acc) openRoleModal(acc);
-        });
-      }
-      var transfers = bodyEl.querySelectorAll('[data-transfer]');
-      for (var tr = 0; tr < transfers.length; tr++) {
-        transfers[tr].addEventListener('click', function (e) {
-          var btn = e.currentTarget;
-          if (!armButton(btn, t('adm.confirmTransfer'))) return;
-          btn.disabled = true;
-          api('POST', '/accounts/transfer-owner', { uid: btn.getAttribute('data-transfer') }).then(function () {
-            // This account is a regular player now: re-boot so the panel reflects the new role.
-            boot();
           }).catch(function (err) {
             btn.disabled = false;
             setStatus(errText(err), false);

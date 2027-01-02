@@ -102,14 +102,20 @@ select option { background: var(--inset); color: #fff; }
 }
 .adm-modal {
   width: min(560px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
   background: var(--panel);
   border-radius: 14px;
   padding: 20px 22px 18px;
   box-shadow: 0 0 0 6px var(--frame), 0 16px 44px rgba(0, 0, 0, 0.5);
 }
+.adm-modal [hidden] { display: none !important; }
 .adm-modal h3 { margin: 0 0 14px; font-size: 17px; color: #fff; letter-spacing: 0.5px; word-break: break-word; }
 .adm-modal .status { margin: -6px 0 12px; }
-.adm-modal .adm-actions { margin-top: 16px; }
+.adm-modal .adm-actions { margin-top: 16px; flex-wrap: wrap; }
+.adm-modal .adm-actions .adm-transfer-btn { margin-right: auto; }
+.adm-role-section { border-top: 1px solid rgba(255, 255, 255, 0.14); padding-top: 12px; margin-top: 2px; }
+.adm-perm-list { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
 .adm-note { color: var(--muted); font-size: 12px; margin-top: 12px; }
 .adm-pw-row { display: flex; gap: 8px; align-items: center; min-width: 0; }
 .adm-pw-row input { flex: 1; min-width: 0; height: 42px; }
