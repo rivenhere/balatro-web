@@ -355,17 +355,19 @@ function renderAccount(status, notice) {
       '<div class="pf-lead pf-warn">' + esc(t('pf.purgeWarn', { date: purge.toLocaleString() })) + '</div>' +
       '<div class="pf-btns"><button class="pf-btn pf-primary" id="pf-cancel-purge" type="button">' + esc(t('pf.cancelPurge')) + '</button></div>';
   }
+  // Row 1: delete + admin panel (admins); row 2: change password + logout.
+  var actions =
+    '<button class="pf-btn pf-danger" id="pf-delete" type="button"' +
+      (ownerAccount ? ' disabled title="' + esc(t('pf.ownerNoDelete')) + '"' : '') + '>' + esc(t('pf.delete')) + '</button>';
   if (acc.is_admin) {
-    html += '<button class="pf-btn pf-primary pf-admin-open" id="pf-admin" type="button">' + esc(t('adm.title')) + '</button>';
+    actions += '<button class="pf-btn pf-primary pf-admin-open" id="pf-admin" type="button">' + esc(t('adm.title')) + '</button>';
   }
+  actions +=
+    '<button class="pf-btn" id="pf-password" type="button">' + esc(t('pf.changePassword')) + '</button>' +
+    '<button class="pf-btn" id="pf-logout" type="button">' + esc(t('pf.logout')) + '</button>';
   html +=
     '<div class="pf-err" hidden></div>' +
-    '<div class="pf-actions">' +
-    '<button class="pf-btn" id="pf-password" type="button">' + esc(t('pf.changePassword')) + '</button>' +
-    '<button class="pf-btn" id="pf-logout" type="button">' + esc(t('pf.logout')) + '</button>' +
-    '<button class="pf-btn pf-danger" id="pf-delete" type="button"' +
-      (ownerAccount ? ' disabled title="' + esc(t('pf.ownerNoDelete')) + '"' : '') + '>' + esc(t('pf.delete')) + '</button>' +
-    '</div>';
+    '<div class="pf-actions' + (acc.is_admin ? '' : ' pf-actions-solo') + '">' + actions + '</div>';
 
   var panel = frame(html, false);
   panel.querySelectorAll('[data-pf-edit]').forEach(function (wrap) {
