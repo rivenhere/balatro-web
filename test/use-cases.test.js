@@ -150,6 +150,7 @@ describe('use cases (in-memory fake repositories, verifying dependency inversion
       now: NOW,
       progress,
       userProgress,
+      userRuns,
       uid: 'u1',
     });
     assert.equal(userProgress.records.size, 1);

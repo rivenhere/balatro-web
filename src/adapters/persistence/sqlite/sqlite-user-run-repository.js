@@ -34,6 +34,7 @@ export class SqliteUserRunRepository extends UserRunRepository {
         + 'LEFT JOIN users u ON u.uid = r.uid ORDER BY r.updated_at DESC',
       ),
       remove: db.prepare('DELETE FROM user_runs WHERE uid = ? AND slot = ?'),
+      career: db.prepare('SELECT COALESCE(SUM(rounds), 0) AS rounds, COALESCE(SUM(win), 0) AS wins FROM user_runs WHERE uid = ?'),
     };
   }
 
@@ -100,5 +101,10 @@ export class SqliteUserRunRepository extends UserRunRepository {
 
   remove(uid, slot) {
     this.statements.remove.run(uid, slot);
+  }
+
+  careerStats(uid) {
+    const row = this.statements.career.get(uid);
+    return { rounds: Number(row.rounds), wins: Number(row.wins) };
   }
 }

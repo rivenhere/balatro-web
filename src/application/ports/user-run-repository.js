@@ -20,6 +20,11 @@ export class UserRunRepository {
     throw new Error('UserRunRepository.listAll is not implemented');
   }
 
+  /** Career totals for one account: { rounds, wins } summed across all slots. */
+  careerStats(_uid) {
+    throw new Error('UserRunRepository.careerStats is not implemented');
+  }
+
   /** Delete one account best (admin score management). */
   remove(_uid, _slot) {
     throw new Error('UserRunRepository.remove is not implemented');

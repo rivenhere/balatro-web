@@ -978,7 +978,8 @@
 
       var progressRows = progress.map(function (r) {
         return '<tr>' +
-          '<td><span class="adm-nick">' + esc(r.nickname || r.uid.slice(0, 8)) + '</span></td>' +
+          '<td><span class="adm-nick">' + esc(r.nickname || r.uid.slice(0, 8)) + '</span>' +
+          (r.suspicious ? ' <span class="adm-warn" title="' + esc(t('adm.suspicious')) + '">&#9888;</span>' : '') + '</td>' +
           '<td>P' + esc(String(r.slot)) + '</td>' +
           '<td class="dim">' + esc(fmtDate(r.updatedAt)) + '</td>' +
           '<td class="actions"><button class="btn danger" data-del-progress="' + esc(r.uid) + '" data-slot="' + esc(String(r.slot)) + '">' + esc(t('adm.delete')) + '</button></td>' +

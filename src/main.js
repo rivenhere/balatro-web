@@ -146,7 +146,7 @@ export function createApplication({ argv = process.argv.slice(2), config: config
       listLeaderboard: (args = {}) => listLeaderboard({ ...args, runs, userRuns }),
       submitRun: (args) => submitRun({ ...args, runs, userRuns }),
       listProgress: (args = {}) => listProgress({ ...args, progress, userProgress }),
-      submitProgress: (args) => submitProgress({ ...args, progress, userProgress }),
+      submitProgress: (args) => submitProgress({ ...args, progress, userProgress, userRuns }),
       getSave: (args = {}) => getSave({ ...args, saves, userSaves }),
       putSave: (args) => putSave({ ...args, saves, userSaves }),
       register: (args) => register({ ...args, users, sessions, invites, identity, regMode: settings.get('reg_mode') }),

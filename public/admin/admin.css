@@ -74,6 +74,16 @@ select option { background: var(--inset); color: #fff; }
 .adm-table .actions .btn.armed { background: var(--red); }
 
 .adm-nick { color: #fff; font-size: 14px; }
+.adm-warn {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--orange);
+  color: #4a2f00;
+  font-size: 12px;
+  vertical-align: middle;
+}
 .badge.admin { background: var(--orange); color: #4a2f00; }
 .badge.owner { background: var(--gold); color: #3a2a00; }
 .badge.locked { background: var(--inset-deep); color: var(--gold); }

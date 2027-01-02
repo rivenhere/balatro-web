@@ -68,6 +68,11 @@ export class SqliteDatabase {
     if (!saveColumns.includes('device_id')) {
       this.connection.exec('ALTER TABLE user_saves ADD COLUMN device_id TEXT');
     }
+    // Progress consistency flag: full discovery with no real play record (admin review only).
+    const progressColumns = this.prepare('PRAGMA table_info(user_progress)').all().map((col) => col.name);
+    if (!progressColumns.includes('suspicious')) {
+      this.connection.exec('ALTER TABLE user_progress ADD COLUMN suspicious INTEGER NOT NULL DEFAULT 0');
+    }
     // Columns added for account rename cooldown and the linked online cloud ID.
     const columns = this.prepare('PRAGMA table_info(users)').all().map((col) => col.name);
     if (!columns.includes('last_rename_at')) {

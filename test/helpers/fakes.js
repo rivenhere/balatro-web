@@ -136,6 +136,17 @@ export class InMemoryUserRunRepository extends UserRunRepository {
     return new Set([...this.runs.values()].map((run) => run.uid)).size;
   }
 
+  careerStats(uid) {
+    let rounds = 0;
+    let wins = 0;
+    for (const run of this.runs.values()) {
+      if (run.uid !== uid) continue;
+      rounds += run.rounds;
+      wins += run.win === 1 ? 1 : 0;
+    }
+    return { rounds, wins };
+  }
+
   listAll() {
     return [...this.runs.values()]
       .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))

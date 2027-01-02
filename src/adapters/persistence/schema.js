@@ -87,6 +87,7 @@ CREATE TABLE IF NOT EXISTS user_progress (
   uid TEXT NOT NULL,
   slot INTEGER NOT NULL CHECK (slot BETWEEN 1 AND 3),
   payload TEXT NOT NULL,
+  suspicious INTEGER NOT NULL DEFAULT 0,
   updated_at TEXT NOT NULL,
   PRIMARY KEY (uid, slot)
 );
