@@ -128,6 +128,15 @@ export class SqliteDatabase {
     this.connection.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON users(username COLLATE NOCASE)');
     this.connection.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email IS NOT NULL');
     this.connection.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_online_cid ON users(online_cid) WHERE online_cid IS NOT NULL');
+    // Self-service email password reset codes (created on demand when SMTP is configured).
+    this.connection.exec(`CREATE TABLE IF NOT EXISTS password_resets (
+      code_hash TEXT PRIMARY KEY,
+      uid TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    )`);
+    this.connection.exec('CREATE INDEX IF NOT EXISTS idx_password_resets_uid ON password_resets(uid)');
   }
 
   /**

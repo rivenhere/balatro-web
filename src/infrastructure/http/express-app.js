@@ -24,6 +24,8 @@ const KNOWN_PATHS = new Set([
   '/session/email',
   '/session/delete',
   '/session/delete/cancel',
+  '/password/forgot',
+  '/password/reset',
   '/online/bind',
   '/online/leaderboard',
   '/online/progress',
@@ -138,6 +140,8 @@ function createApiRouter({ controllers, adminControllers, logger, bodyLimit }) {
   api.post('/session/email', (req, res, next) => via(res, next, () => controllers.session.email(requestContext(req))));
   api.post('/session/delete', (req, res, next) => via(res, next, () => controllers.session.requestDeletion(requestContext(req))));
   api.post('/session/delete/cancel', (req, res, next) => via(res, next, () => controllers.session.cancelDeletion(requestContext(req))));
+  api.post('/password/forgot', (req, res, next) => via(res, next, () => controllers.password.forgot(requestContext(req))));
+  api.post('/password/reset', (req, res, next) => via(res, next, () => controllers.password.reset(requestContext(req))));
 
   api.post('/online/bind', (req, res, next) => via(res, next, () => controllers.online.bind(requestContext(req))));
   api.get('/online/leaderboard', (req, res, next) => via(res, next, () => controllers.online.leaderboard.get(requestContext(req))));

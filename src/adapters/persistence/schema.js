@@ -123,4 +123,13 @@ CREATE TABLE IF NOT EXISTS tickets (
 );
 CREATE INDEX IF NOT EXISTS idx_tickets_uid ON tickets(uid);
 CREATE INDEX IF NOT EXISTS idx_tickets_guest_cid ON tickets(guest_cid);
+-- One-time email password-reset codes (SHA256 of the normalized code; never stored in the clear)
+CREATE TABLE IF NOT EXISTS password_resets (
+  code_hash TEXT PRIMARY KEY,
+  uid TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_password_resets_uid ON password_resets(uid);
 `;

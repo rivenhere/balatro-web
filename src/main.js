@@ -27,6 +27,7 @@ import { SqliteRunRepository } from './adapters/persistence/sqlite/sqlite-run-re
 import { SqliteSaveRepository } from './adapters/persistence/sqlite/sqlite-save-repository.js';
 import { SqliteSessionRepository } from './adapters/persistence/sqlite/sqlite-session-repository.js';
 import { SqliteSettingsRepository } from './adapters/persistence/sqlite/sqlite-settings-repository.js';
+import { SqlitePasswordResetRepository } from './adapters/persistence/sqlite/sqlite-password-reset-repository.js';
 import { SqliteTicketRepository } from './adapters/persistence/sqlite/sqlite-ticket-repository.js';
 import { createSmtpMailer } from './infrastructure/email/smtp-mailer.js';
 import { SqliteUserProgressRepository } from './adapters/persistence/sqlite/sqlite-user-progress-repository.js';
@@ -40,6 +41,7 @@ import { createAdminApiController } from './adapters/http/controllers/admin-api-
 import {
   createInviteCode,
   createOnlineCid,
+  createResetCode,
   createSessionToken,
   createUid,
   createTicketId,
@@ -52,6 +54,8 @@ import {
 import { cancelAccountDeletion } from './application/use-cases/cancel-account-deletion.js';
 import { changeEmail } from './application/use-cases/change-email.js';
 import { changePassword } from './application/use-cases/change-password.js';
+import { requestPasswordReset } from './application/use-cases/request-password-reset.js';
+import { resetPassword } from './application/use-cases/reset-password.js';
 import { adminDeleteScore } from './application/use-cases/admin-delete-score.js';
 import { adminDeleteTicket } from './application/use-cases/admin-delete-ticket.js';
 import { adminListScores } from './application/use-cases/admin-list-scores.js';
@@ -102,12 +106,13 @@ const identity = {
   createUid,
   createOnlineCid,
   createInviteCode,
+  createResetCode,
   createTicketId,
   hashToken,
   hexTokensEqual,
 };
 
-export function createApplication({ argv = process.argv.slice(2), config: configOverride = null, online: onlineOverride = null } = {}) {
+export function createApplication({ argv = process.argv.slice(2), config: configOverride = null, online: onlineOverride = null, mailer: mailerOverride = null } = {}) {
   const config = configOverride ?? loadConfig(argv);
   fs.mkdirSync(config.dataDir, { recursive: true });
 
@@ -124,7 +129,8 @@ export function createApplication({ argv = process.argv.slice(2), config: config
     const sessions = new SqliteSessionRepository({ db });
     const settings = new SqliteSettingsRepository({ db });
     const tickets = new SqliteTicketRepository({ db });
-    const mailer = createSmtpMailer({ settings });
+    const resets = new SqlitePasswordResetRepository({ db });
+    const mailer = mailerOverride ?? createSmtpMailer({ settings });
     const invites = new SqliteInviteRepository({ db });
     const onlineBoard = onlineOverride ?? createHttpOnlineBoard({ enabled: config.onlineBoardEnabled });
     const userRuns = new SqliteUserRunRepository({ db });
@@ -154,6 +160,8 @@ export function createApplication({ argv = process.argv.slice(2), config: config
       getSession: (args) => getSession({ ...args, users, sessions, identity }),
       logout: (args) => logout({ ...args, sessions, identity }),
       changePassword: (args) => changePassword({ ...args, users, identity }),
+      requestPasswordReset: (args) => requestPasswordReset({ ...args, users, mailer, resets, identity, logger }),
+      resetPassword: (args) => resetPassword({ ...args, users, sessions, resets, identity }),
       changeEmail: (args) => changeEmail({ ...args, users }),
       renameAccount: (args) => renameAccount({
         ...args,

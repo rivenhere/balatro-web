@@ -49,17 +49,23 @@ export function hashToken(token) {
   return createHash('sha256').update(String(token)).digest('hex');
 }
 
+function crockfordGroup(size) {
+  const chars = [];
+  while (chars.length < size) {
+    const byte = randomBytes(1)[0];
+    if (byte < 248) chars.push(INVITE_ALPHABET[byte % 32]); // rejection keeps the distribution uniform
+  }
+  return chars.join('');
+}
+
 /** One-time registration invite code: INV-XXXXX-XXXXX-XXXXX (Crockford alphabet, no I L O U). */
 export function createInviteCode() {
-  const group = () => {
-    const chars = [];
-    while (chars.length < 5) {
-      const byte = randomBytes(1)[0];
-      if (byte < 248) chars.push(INVITE_ALPHABET[byte % 32]); // rejection keeps the distribution uniform
-    }
-    return chars.join('');
-  };
-  return `INV-${group()}-${group()}-${group()}`;
+  return `INV-${crockfordGroup(5)}-${crockfordGroup(5)}-${crockfordGroup(5)}`;
+}
+
+/** One-time email password-reset code: XXXXX-XXXXX (50 bits of entropy). */
+export function createResetCode() {
+  return `${crockfordGroup(5)}-${crockfordGroup(5)}`;
 }
 
 export function createTicketId() {

@@ -17,6 +17,8 @@ const REGISTER_WINDOW_MS = 60 * 60_000;
 const REGISTER_MAX_ATTEMPTS = 10;
 const TICKET_WINDOW_MS = 10 * 60_000;
 const TICKET_MAX_ATTEMPTS = 20;
+const RESET_WINDOW_MS = 10 * 60_000;
+const RESET_MAX_ATTEMPTS = 10;
 
 /** Parse a raw request body into a JSON object; return null for non-UTF-8, invalid JSON, or non-objects. */
 function parseJsonObject(buffer) {
@@ -70,6 +72,8 @@ export function createLocalApiController({ useCases, clock, logger }) {
   const loginLimiter = createRateLimiter({ windowMs: LOGIN_WINDOW_MS, max: LOGIN_MAX_ATTEMPTS });
   const registerLimiter = createRateLimiter({ windowMs: REGISTER_WINDOW_MS, max: REGISTER_MAX_ATTEMPTS });
   const ticketLimiter = createRateLimiter({ windowMs: TICKET_WINDOW_MS, max: TICKET_MAX_ATTEMPTS });
+  const forgotLimiter = createRateLimiter({ windowMs: RESET_WINDOW_MS, max: RESET_MAX_ATTEMPTS });
+  const resetLimiter = createRateLimiter({ windowMs: RESET_WINDOW_MS, max: RESET_MAX_ATTEMPTS });
 
   async function resolveUid(sessionToken) {
     const account = await useCases.getSession({ sessionToken, now: clock.nowIso() });
@@ -245,6 +249,24 @@ export function createLocalApiController({ useCases, clock, logger }) {
         await useCases.cancelAccountDeletion({ uid, now: clock.nowIso() });
         return jsonResponse({ ok: true });
       },
+    },
+
+    password: {
+      forgot: ({ body, ip }) => guardedAction({
+        body,
+        ip,
+        limiter: forgotLimiter,
+        limitLabel: 'forgot',
+        run: async (input) => jsonResponse(await useCases.requestPasswordReset({ input, now: clock.nowIso() })),
+      }),
+
+      reset: ({ body, ip }) => guardedAction({
+        body,
+        ip,
+        limiter: resetLimiter,
+        limitLabel: 'reset',
+        run: async (input) => jsonResponse(await useCases.resetPassword({ input, now: clock.nowIso() })),
+      }),
     },
 
     leaderboard: {

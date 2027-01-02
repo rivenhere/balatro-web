@@ -3,6 +3,7 @@ import { ProgressRepository } from '../../src/application/ports/progress-reposit
 import { SettingsRepository } from '../../src/application/ports/settings-repository.js';
 import { TicketRepository } from '../../src/application/ports/ticket-repository.js';
 import { Mailer } from '../../src/application/ports/mailer.js';
+import { PasswordResetRepository } from '../../src/application/ports/password-reset-repository.js';
 import { RunRepository } from '../../src/application/ports/run-repository.js';
 import { SaveRepository } from '../../src/application/ports/save-repository.js';
 import {
@@ -440,8 +441,53 @@ export class InMemoryIdentity {
     return `ticket-${this.counter}`;
   }
 
+  createResetCode() {
+    this.counter += 1;
+    return `RSTC${String(this.counter).padStart(6, '0')}`;
+  }
+
   hashToken(token) {
     return `hash(${token})`;
+  }
+
+  hexTokensEqual(a, b) {
+    return a === b;
+  }
+}
+
+export class InMemoryPasswordResetRepository extends PasswordResetRepository {
+  constructor() {
+    super();
+    this.codes = new Map();
+  }
+
+  create({ codeHash, uid, expiresAt, createdAt }) {
+    for (const [hash, row] of this.codes) {
+      if (row.uid === uid) this.codes.delete(hash);
+    }
+    this.codes.set(codeHash, { codeHash, uid, expiresAt, attempts: 0, createdAt });
+  }
+
+  findByUid(uid) {
+    for (const row of this.codes.values()) {
+      if (row.uid === uid) return { ...row };
+    }
+    return null;
+  }
+
+  bumpAttempts(codeHash) {
+    const row = this.codes.get(codeHash);
+    if (row) row.attempts += 1;
+  }
+
+  deleteByUid(uid) {
+    for (const [hash, row] of this.codes) {
+      if (row.uid === uid) this.codes.delete(hash);
+    }
+  }
+
+  deleteByCodeHash(codeHash) {
+    this.codes.delete(codeHash);
   }
 }
 
