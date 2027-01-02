@@ -13,7 +13,7 @@ import { canvas, spinner, t, fail, record, loadInfoShow, loadInfoHide, fmtMB } f
 import './idb-patch.js';
 import { setupClipboardBridge, registerBridgeCommand } from './clipboard.js';
 import { LB_LOCAL_BASE, getLbName } from './player.js';
-import { openLeaderboard, submitScore, syncStats } from './leaderboard.js';
+import { openLeaderboard, submitScore, syncStats, replayQueuedUploads } from './leaderboard.js';
 import { openAbout, openFeedbackPicker } from './about.js';
 import { openProfile, ensureAuthenticated } from './account.js';
 import { openFeedback } from './tickets.js';
@@ -22,6 +22,9 @@ import { showPrivacy } from './privacy.js';
 import { openSave } from './save-backup.js';
 import { IS_TOUCH } from './pointer-fix.js';
 import './debug.js';
+
+// Replay uploads queued by previous sessions (transient board failures while offline).
+replayQueuedUploads();
 
 // Acceptance hooks
 window.__getLbNameForTest = getLbName;

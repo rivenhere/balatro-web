@@ -19,6 +19,35 @@ import { showPrivacy } from './privacy.js';
 var lbSeq = 0; // tab-switch race guard (shared by the progress and ante-run boards)
 var cheatProfile = false; // current profile used "Unlock All": excluded from all four boards, no score/progress uploads
 
+// ---- pending upload queue (pending_queue.js): transient failures replay on a later load ----
+function queueOpts() {
+  return {
+    targets: {
+      local: {
+        leaderboard: LB_LOCAL_BASE + '/api/local/leaderboard',
+        progress: LB_LOCAL_BASE + '/api/local/progress',
+      },
+      online: {
+        leaderboard: onlineUrl('/leaderboard'),
+        progress: onlineUrl('/progress'),
+      },
+    },
+    getIdentity: function () {
+      return { cid: deviceCid(), name: getLbName() || t('common.unknownJoker') };
+    },
+  };
+}
+function queueAdd(kind, payload, target) {
+  try { if (window.BalatroPendingQueue) window.BalatroPendingQueue.add(kind, payload, target); } catch (_) { }
+}
+function queueFlush() {
+  try { if (window.BalatroPendingQueue) window.BalatroPendingQueue.flush(queueOpts()).catch(function () { }); } catch (_) { }
+}
+/** Replay uploads queued by previous sessions (called once at page load). */
+export function replayQueuedUploads() {
+  queueFlush();
+}
+
 // Cheat-profile notice bar (follows the UI language; applyUiLanguage reopens the popup via openLeaderboard)
 function updateCheatNote() {
   var el = document.getElementById('lb-cheat-note');
@@ -507,9 +536,12 @@ function submitScore(jsonText) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data)
       }).then(function (r) {
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        localWritten = true;
+        if (r.ok) { localWritten = true; return; }
+        if (r.status === 429 || r.status >= 500) queueAdd('leaderboard', data, 'local');
+        throw new Error('HTTP ' + r.status);
       }).catch(function (e) {
+        // non-HTTP failures are network-level problems: queue for replay
+        if (!/^HTTP /.test(String(e && e.message))) queueAdd('leaderboard', data, 'local');
         record('error', ['local score submit failed', e && e.message ? e.message : String(e)]);
       }));
     }
@@ -519,7 +551,12 @@ function submitScore(jsonText) {
       tasks.push(fetch(onlineUrl('/leaderboard'), {
         method: 'POST',
         body: JSON.stringify(data)
-      }).then(function (r) { return r.json(); }).then(function (res) {
+      }).then(function (r) {
+        return r.json().catch(function () { return null; }).then(function (res) {
+          if (r.status === 429 || r.status >= 500) queueAdd('leaderboard', data, 'online');
+          return res;
+        });
+      }).then(function (res) {
         if (res && res.ok) {
           // Remember the nickname used for the latest upload so a rename can ask the server to migrate old scores
           try { localStorage.setItem('balatro_lb_lastsub', data.name); } catch (_) { }
@@ -528,11 +565,13 @@ function submitScore(jsonText) {
           onlineErr = (res && res.error) || t('common.unknownError');
         }
       }).catch(function (err) {
+        queueAdd('leaderboard', data, 'online');
         onlineErr = err && err.message ? err.message : String(err);
       }));
     }
 
     return Promise.all(tasks).then(function () {
+      queueFlush();
       if (isOnlineJoined() && isOnlineBoardEnabled()) {
         if (onlineErr) showLbToast(t('score.onlineFail') + onlineErr);
         else showLbToast((localWritten ? t('score.localPlusOnline') : t('score.onlineOnly')) +
@@ -570,7 +609,12 @@ function syncStats(jsonText) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data)
+      }).then(function (r) {
+        if (r.ok) return;
+        if (r.status === 429 || r.status >= 500) queueAdd('progress', data, 'local');
+        throw new Error('HTTP ' + r.status);
       }).catch(function (e) {
+        if (!/^HTTP /.test(String(e && e.message))) queueAdd('progress', data, 'local');
         record('error', ['local stats sync failed', e && e.message ? e.message : String(e)]);
       }));
     }
@@ -579,14 +623,22 @@ function syncStats(jsonText) {
       tasks.push(fetch(onlineUrl('/progress'), {
         method: 'POST',
         body: JSON.stringify(data)
-      }).then(function (r) { return r.json(); }).then(function (res) {
+      }).then(function (r) {
+        return r.json().catch(function () { return null; }).then(function (res) {
+          if (r.status === 429 || r.status >= 500) queueAdd('progress', data, 'online');
+          return res;
+        });
+      }).then(function (res) {
         if (res && res.ok) record('log', ['stats synced for', data.name]);
         else record('error', ['stats sync failed', 'worker returned ok=false']);
       }).catch(function (err) {
+        queueAdd('progress', data, 'online');
         record('error', ['stats sync failed', err && err.message ? err.message : String(err)]);
       }));
     }
-    return Promise.all(tasks);
+    return Promise.all(tasks).then(function () {
+      queueFlush();
+    });
   });
 }
 

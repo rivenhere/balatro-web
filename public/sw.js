@@ -37,6 +37,7 @@ var SHELL = [
   "/game/js/idb-patch.js",
   "/game/js/leaderboard.js",
   "/game/js/main.js",
+  "/game/js/pending_queue.js",
   "/game/js/player.js",
   "/game/js/pointer-fix.js",
   "/game/js/privacy.js",
