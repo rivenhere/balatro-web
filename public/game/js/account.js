@@ -144,11 +144,16 @@ function renderLoading() {
 }
 
 function renderNoServer() {
-  frame(
+  var panel = frame(
     '<div class="lb-ptitle">' + esc(t('pf.title')) + '</div>' +
-    '<div class="pf-lead">' + esc(t('pf.noServer')) + '</div>',
-    true,
+    '<div class="pf-lead">' + esc(t('pf.noServer')) + '</div>' +
+    '<div class="pf-btns"><button class="pf-btn pf-primary" id="pf-close" type="button">' + esc(t('common.back')) + '</button></div>',
+    false,
   );
+  panel.querySelector('#pf-close').addEventListener('click', function () {
+    var bd = document.getElementById('profile-backdrop');
+    if (bd) bd.classList.remove('show');
+  });
 }
 
 function renderGuest(status, opts) {
