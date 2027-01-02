@@ -47,8 +47,8 @@
 │   ├── infrastructure/     Express 装配、http.Server、config、clock、logger
 │   └── main.js             组合根
 ├── test/                   bun:test 用例（domain / use-cases / integration / architecture）
-├── tools/                  构建脚本
-│   └── build-love.mjs      由 base game.love 生成 public/game/love/game.love + 分片
+├── tools/                  补丁脚本
+│   └── patch-love.mjs      把移植版 base game.love 打补丁生成 public/game/love/game.love + 分片
 ├── .github/workflows/
 │   └── docker.yml          多架构镜像构建并推送到 GHCR
 ├── Dockerfile
@@ -64,7 +64,7 @@ bun install
 
 # 准备 game.love：从移植版 W0W53R/web-balatro 构建得到 base（见下节），
 # 运行前必须先打补丁生成 public/game/love/game.love
-bun run build:love -- <base-game.love>
+bun run patch:love -- <base-game.love>
 
 bun run dev      # http://127.0.0.1:3000
 bun test         # 134 个用例
@@ -110,12 +110,12 @@ bun test         # 134 个用例
 
 本项目的 `game.love` 是在网页移植版 [`W0W53R/web-balatro`](https://github.com/W0W53R/web-balatro) 的移植包（带 `web_patches.lua` 网页桥）基础上，打上本项目必要的 web 补丁得到的。仓库不提供移植包本身，也不提供补丁后的成品。
 
-**获取移植版**：前往 [`W0W53R/web-balatro`](https://github.com/W0W53R/web-balatro)，按它的 README 提供 `Balatro.exe` 在浏览器里 Build 得到移植版 `game.love`（该项目是否提供现成 `.love` 下载以其说明为准）。正版玩家这样构建出的包自带原版全部功能（15 语、官方 CJK 字体、P1/P2/P3 档案标签页、昵称输入、解锁全部等）；拿到后必须先运行下面的 `build:love` 打补丁生成 `public/game/love/game.love` 才能运行。
+**获取移植版**：前往 [`W0W53R/web-balatro`](https://github.com/W0W53R/web-balatro)，按它的 README 提供 `Balatro.exe` 在浏览器里 Build 得到移植版 `game.love`（该项目是否提供现成 `.love` 下载以其说明为准）。正版玩家这样构建出的包自带原版全部功能（15 语、官方 CJK 字体、P1/P2/P3 档案标签页、昵称输入、解锁全部等）；拿到后必须先运行下面的 `patch:love` 打补丁生成 `public/game/love/game.love` 才能运行。
 
 **打补丁（运行前必须执行）**：脚本会自动补齐网页外壳所需的补丁与个人中心入口（排行榜/进度上报、存档落盘通知、语言桥、主菜单排行榜入口与个人中心入口、隐藏视频页签、15 语与主菜单语言切换、P1/P2/P3 默认名与三档档案标签、昵称输入、解锁全部），执行：
 
 ```bash
-bun run build:love -- <base-game.love> [--assets <full-game.love>]
+bun run patch:love -- <base-game.love> [--assets <full-game.love>]
 ```
 
 若 base 只带 `en-us` / `zh_CN` 两种语言，用 `--assets` 指向一份完整官方语言包，脚本会补入其余 13 个语言文件和 TC/JP/KR 字体。
@@ -146,7 +146,7 @@ bun run build:love -- <base-game.love> [--assets <full-game.love>]
 镜像由 GitHub Actions 构建并推送到 GHCR，`compose.yaml` 直接使用预构建的多架构镜像（`linux/amd64` + `linux/arm64`）：
 
 ```bash
-# 先用 build:love 打补丁生成 public/game/love/game.love（运行前必须执行，镜像里不含游戏包）
+# 先用 patch:love 打补丁生成 public/game/love/game.love（运行前必须执行，镜像里不含游戏包）
 docker compose up -d
 ```
 
@@ -244,4 +244,4 @@ docker run -d --name balatro-web -p 3000:3000 \
 - love.js（`public/game/engine/love.min.js`、`love.wasm`）：MIT
 - Noto Sans CJK（`public/shared/fonts/balatro-cjk.ttf`）：SIL Open Font License 1.1，见 `public/shared/fonts/OFL.txt`
 - `m6x11plus.ttf`：Daniel Linssen 的 m6x11 字体，免费使用需署名
-- Balatro 游戏本体及官方文本/美术资源：版权归 LocalThunk，**不在本仓库中**；`tools/build-love.mjs` 只包含补丁逻辑
+- Balatro 游戏本体及官方文本/美术资源：版权归 LocalThunk，**不在本仓库中**；`tools/patch-love.mjs` 只包含补丁逻辑

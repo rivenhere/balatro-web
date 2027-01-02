@@ -6,7 +6,7 @@
 # The image does NOT include the game package. Before the server starts it looks for
 # game.love (or the split game.love.part1 + game.love.part2) in /app/public/game/love and
 # exits with an error when they are missing. Build your own patched package first
-# (bun run build:love -- <base-game.love>), then it is mounted read-only from
+# (bun run patch:love -- <base-game.love>), then it is mounted read-only from
 # ./public/game/love. Saves, boards, tickets and settings land in ./data/balatro.db.
 name: balatro-web
 

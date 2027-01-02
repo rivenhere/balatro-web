@@ -47,8 +47,8 @@ A web version of Balatro powered by LÖVE wasm (love.js), bundled with a Bun + E
 │   ├── infrastructure/     Express wiring, http.Server, config, clock, logger
 │   └── main.js             composition root
 ├── test/                   bun:test suites (domain / use-cases / integration / architecture)
-├── tools/                  build scripts
-│   └── build-love.mjs      generates public/game/love/game.love + parts from a base game.love
+├── tools/                  patch scripts
+│   └── patch-love.mjs      patches a ported base game.love into public/game/love/game.love + parts
 ├── .github/workflows/
 │   └── docker.yml          builds the multi-arch image and pushes it to GHCR
 ├── Dockerfile
@@ -64,7 +64,7 @@ bun install
 
 # Prepare game.love: build the base from the port W0W53R/web-balatro (see below),
 # then apply the patches to generate public/game/love/game.love before running
-bun run build:love -- <base-game.love>
+bun run patch:love -- <base-game.love>
 
 bun run dev      # http://127.0.0.1:3000
 bun test         # 134 test cases
@@ -152,12 +152,12 @@ between messages; after sending a reply the ticket moves to the Replied folder a
 
 This project's `game.love` is based on the web port package from [`W0W53R/web-balatro`](https://github.com/W0W53R/web-balatro) (with the `web_patches.lua` web bridge), plus the necessary web patches applied by this project. Neither the port package itself nor the patched output is included in this repository.
 
-**Get the port**: go to [`W0W53R/web-balatro`](https://github.com/W0W53R/web-balatro) and follow its README to provide a `Balatro.exe` and Build in the browser to obtain the ported `game.love` (whether that project offers a ready-made `.love` download is subject to its documentation). Built this way from a legitimate copy, the package already carries all original features (15 languages, official CJK fonts, P1/P2/P3 profile tabs, nickname input, unlock all, etc.); you must then run `build:love` below to patch it into `public/game/love/game.love` before running.
+**Get the port**: go to [`W0W53R/web-balatro`](https://github.com/W0W53R/web-balatro) and follow its README to provide a `Balatro.exe` and Build in the browser to obtain the ported `game.love` (whether that project offers a ready-made `.love` download is subject to its documentation). Built this way from a legitimate copy, the package already carries all original features (15 languages, official CJK fonts, P1/P2/P3 profile tabs, nickname input, unlock all, etc.); you must then run `patch:love` below to patch it into `public/game/love/game.love` before running.
 
 **Apply patches (required before running)**: the script adds the web-shell patches and the personal-center entry (leaderboard/progress reporting, save flush notification, language bridge, main-menu leaderboard and profile entries, hiding the video tab, 15 languages with main-menu switcher, P1/P2/P3 defaults and profile tabs, nickname input, unlock all). Run:
 
 ```bash
-bun run build:love -- <base-game.love> [--assets <full-game.love>]
+bun run patch:love -- <base-game.love> [--assets <full-game.love>]
 ```
 
 If the base only ships `en-us` / `zh_CN`, pass `--assets` pointing to a complete official language package so the other 13 localization files and TC/JP/KR fonts are appended.
@@ -188,7 +188,7 @@ Build output:
 The image is built by GitHub Actions and pushed to GHCR; `compose.yaml` uses the prebuilt multi-arch image (`linux/amd64` + `linux/arm64`):
 
 ```bash
-# Generate public/game/love/game.love with build:love first (required before running; the image does not ship it)
+# Patch public/game/love/game.love with patch:love first (required before running; the image does not ship it)
 docker compose up -d
 ```
 
@@ -286,4 +286,4 @@ This project's own code (web shell, local server, build script) is released unde
 - love.js (`public/game/engine/love.min.js`, `love.wasm`): MIT
 - Noto Sans CJK (`public/shared/fonts/balatro-cjk.ttf`): SIL Open Font License 1.1, see `public/shared/fonts/OFL.txt`
 - `m6x11plus.ttf`: Daniel Linssen's m6x11 font, free to use with attribution
-- Balatro itself and its official text/art assets: copyright LocalThunk, **not in this repository**; `tools/build-love.mjs` contains only patching logic
+- Balatro itself and its official text/art assets: copyright LocalThunk, **not in this repository**; `tools/patch-love.mjs` contains only patching logic

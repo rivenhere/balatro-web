@@ -50,6 +50,6 @@ describe('startup game package check', () => {
     fs.mkdirSync(path.join(webDir, 'game'), { recursive: true });
     fs.writeFileSync(path.join(webDir, 'game', 'game.love'), 'wrong-dir');
     assert.equal(hasGameAssets(webDir), false);
-    assert.throws(() => assertGameAssets(webDir), /bun run build:love/);
+    assert.throws(() => assertGameAssets(webDir), /bun run patch:love/);
   });
 });

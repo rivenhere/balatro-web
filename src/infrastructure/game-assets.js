@@ -32,6 +32,6 @@ export function assertGameAssets(webDir) {
   const dir = gameAssetsDir(webDir);
   throw new Error(
     `game.love not found in ${dir}. Place game.love there, or both game.love.part1 and game.love.part2 `
-    + '(build it with: bun run build:love -- <base-game.love>).',
+    + '(patch it with: bun run patch:love -- <base-game.love>).',
   );
 }

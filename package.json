@@ -11,7 +11,7 @@
     "start": "bun src/main.js",
     "dev": "bun --watch src/main.js",
     "test": "bun test",
-    "build:love": "bun tools/build-love.mjs"
+    "patch:love": "bun tools/patch-love.mjs"
   },
   "dependencies": {
     "express": "^5.3.0",
