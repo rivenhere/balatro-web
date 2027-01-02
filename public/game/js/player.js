@@ -23,8 +23,15 @@ export var LB_API = (function () {
 //   /             → /api/local/* (LAN server at the root)
 export var LB_LOCAL_BASE = (location.pathname || '').replace(/\/[^/]*$/, '').replace(/\/$/, '');
 
-// Public online board switch reported by the local server (default on; only the server can turn it off)
-var onlineBoardEnabled = true;
+// Public online board switch reported by the local server (default on; only the server can turn it off).
+// Remember the last reported value so an offline cold start still respects --no-online-board.
+var ONLINE_ENABLED_KEY = 'balatro_online_board_enabled';
+var onlineBoardEnabled = (function () {
+  try {
+    var v = localStorage.getItem(ONLINE_ENABLED_KEY);
+    return v === null ? true : v === 'true';
+  } catch (e) { return true; }
+})();
 export function isOnlineBoardEnabled() { return onlineBoardEnabled; }
 
 // Probe whether the local board service is really available (do not guess from the URL); cache success, retry 10s after failure
@@ -39,7 +46,10 @@ export function getLocalBoardReady() {
       return r.json().then(function (res) {
         // Dedicated status endpoint so other services' responses are not mistaken for ours
         var ok = !!(res && res.ok === true && res.local === true);
-        if (ok) onlineBoardEnabled = res.online_board_enabled !== false;
+        if (ok) {
+          onlineBoardEnabled = res.online_board_enabled !== false;
+          try { localStorage.setItem(ONLINE_ENABLED_KEY, onlineBoardEnabled ? 'true' : 'false'); } catch (_) { }
+        }
         return ok;
       });
     })

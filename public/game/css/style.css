@@ -364,6 +364,8 @@ html, body {
   color: #d7e1e2;
 }
 
+/* Flex containers override the UA [hidden] rule, so state hidden by the offline notice must be explicit */
+#lb-backdrop [hidden] { display: none !important; }
 #lb-online-row[hidden] { display: none; }
 
 /* Profile used "Unlock All": excluded from all four score/progress boards */

@@ -5,7 +5,7 @@
  * server; online board writes to LB_API only after the player opts in.
  */
 import { t, esc, uiRoot, fmtScore, record, showOnlineDialog } from './core.js';
-import { LB_LOCAL_BASE, getLocalBoardReady, isOnlineJoined, setOnlineJoined, deviceCid, getLbName, setLbName, isLocalAccount, onlineUrl, isOnlineBoardEnabled } from './player.js';
+import { LB_API, LB_LOCAL_BASE, getLocalBoardReady, isOnlineJoined, setOnlineJoined, deviceCid, getLbName, setLbName, isLocalAccount, onlineUrl, isOnlineBoardEnabled } from './player.js';
 import { showPrivacy } from './privacy.js';
 
 // Online board data source: the online leaderboard server (LB_API, default https://balatro.025060.xyz):
@@ -487,19 +487,30 @@ function loadOnlineBoard() {
     });
 }
 
-// With no local server detected, neither the local PK board nor the proxied online board is
-// reachable — hide all board UI and show a single dismissible notice (mirrors the personal center).
-function setLbNoServer(noServer) {
+// Lightweight reachability probe of the public online board (bypasses the local proxy, CORS-open GET /api/ping).
+function pingOnlineBoard() {
+  var url = String(LB_API || '').replace(/\/$/, '') + '/api/ping';
+  var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 2500) : null;
+  return fetch(url, { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (j) { return !!(j && j.ok); })
+    .catch(function () { return false; })
+    .finally(function () { if (timer) clearTimeout(timer); });
+}
+
+// Hide all board UI and show a single dismissible notice (loading / network failure).
+function setLbNotice(show, message) {
   var ids = ['lb-tabs', 'lb-subtabs', 'lb-name-row', 'lb-online-row', 'lb-cheat-note', 'lb-me'];
   for (var i = 0; i < ids.length; i++) {
     var el = document.getElementById(ids[i]);
-    if (el) el.hidden = noServer;
+    if (el) el.hidden = show;
   }
   var list = document.getElementById('lb-list');
   if (!list) return;
-  if (noServer) {
+  if (show) {
     list.innerHTML = '<div class="lb-empty"></div>';
-    list.firstChild.textContent = t('pf.noServer');
+    list.firstChild.textContent = message;
   } else {
     list.innerHTML = '';
   }
@@ -511,15 +522,30 @@ function openLeaderboard() {
   var nameInput = document.getElementById('lb-name');
   nameInput.value = getLbName();
   bd.classList.add('show');
+  setLbNotice(true, t('common.loading'));
   getLocalBoardReady().then(function (ok) {
-    if (!ok) {
-      setLbNoServer(true);
+    if (ok) {
+      setLbNotice(false);
+      updateCheatNote();
+      syncLocalTab(true);
+      loadLbTab();
       return;
     }
-    setLbNoServer(false);
-    updateCheatNote();
-    syncLocalTab(ok);
-    loadLbTab();
+    // Local server is absent: if the online board is enabled, ping it directly before declaring failure
+    if (!isOnlineBoardEnabled()) {
+      setLbNotice(true, t('lb.networkError'));
+      return;
+    }
+    pingOnlineBoard().then(function (reachable) {
+      if (!reachable) {
+        setLbNotice(true, t('lb.networkError'));
+        return;
+      }
+      setLbNotice(false);
+      updateCheatNote();
+      syncLocalTab(false);
+      loadLbTab();
+    });
   });
 }
 
