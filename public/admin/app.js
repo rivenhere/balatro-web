@@ -714,7 +714,11 @@
           field('adm-ed-pw', esc(t('pf.newPassword')),
             '<div class="adm-pw-row">' +
               '<input id="adm-ed-pw" type="password" maxlength="128" autocomplete="new-password" placeholder="' + esc(t('adm.edPwPh')) + '">' +
-              '<button class="btn" id="adm-ed-gen" type="button">' + esc(t('adm.genPw')) + '</button>' +
+              '<button class="btn adm-icon-btn" id="adm-ed-gen" type="button" title="' + esc(t('adm.genPw')) + '" aria-label="' + esc(t('adm.genPw')) + '">' +
+                '<svg class="adm-ico" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' +
+                  '<circle cx="5" cy="11" r="2.6"/><path d="M6.9 9.1L13.5 2.5M11 5l2 2M13 3l1.4 1.4"/>' +
+                '</svg>' +
+              '</button>' +
             '</div>') +
         '</div>' +
         '<div class="adm-note">' + esc(t('adm.edPwHint')) + '</div>' +

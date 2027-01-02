@@ -111,9 +111,19 @@ select option { background: var(--inset); color: #fff; }
 .adm-modal .status { margin: -6px 0 12px; }
 .adm-modal .adm-actions { margin-top: 16px; }
 .adm-note { color: var(--muted); font-size: 12px; margin-top: 12px; }
-.adm-pw-row { display: flex; gap: 8px; align-items: stretch; min-width: 0; }
-.adm-pw-row input { flex: 1; min-width: 0; }
+.adm-pw-row { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.adm-pw-row input { flex: 1; min-width: 0; height: 42px; }
 .adm-pw-row .btn { flex: 0 0 auto; }
+.adm-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  line-height: 1;
+}
+.adm-ico { display: block; flex: none; }
 .adm-pw-reveal {
   display: flex;
   gap: 10px;
