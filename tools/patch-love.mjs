@@ -1,9 +1,9 @@
 #!/usr/bin/env bun
 /**
- * Build this project's public/game/love/game.love from a "web port" Balatro game.love.
+ * Patch this project's public/game/love/game.love out of a "web port" Balatro game.love.
  *
  * Usage:
- *   bun run build:love -- <base-game.love> [--assets <reference-game.love>] [--out <path>] [--no-split]
+ *   bun run patch:love -- <base-game.love> [--assets <reference-game.love>] [--out <path>] [--no-split]
  *
  * This repository does not include the game itself. base must be a ported game.love carrying the
  * web_patches.lua web bridge (e.g. built from a legitimate copy with W0W53R/web-balatro).
@@ -17,7 +17,7 @@
  *   - --assets <path> copies the 13 extra localization lua files and 3 CJK fonts from a full
  *     reference game.love when base only ships en-us/zh_CN
  *
- * After building it:
+ * After patching:
  *   - writes game.love and splits it into game.love.part1 / game.love.part2 (matching main.js's part fallback)
  *   - updates GAME_VER in public/game/js/main.js to the first 10 hex chars of the output's SHA-256
  */
@@ -62,7 +62,7 @@ function parseArgs(argv) {
   return args;
 }
 
-const USAGE = `Usage: bun run build:love -- <base-game.love> [options]
+const USAGE = `Usage: bun run patch:love -- <base-game.love> [options]
 
 base is a ported game.love carrying the web_patches.lua web bridge (e.g. built with W0W53R/web-balatro).
 
@@ -229,7 +229,7 @@ function replaceOnceOptional(files, name, oldStr, newStr, label) {
   if (s === undefined) return;
   const count = s.split(oldStr).length - 1;
   if (count !== 1) {
-    console.warn(`[build-love] ${label}: expected 1 match in ${name}, found ${count} (skipped)`);
+    console.warn(`[patch-love] ${label}: expected 1 match in ${name}, found ${count} (skipped)`);
     return;
   }
   files[name] = s.replace(oldStr, () => newStr);
@@ -261,7 +261,7 @@ function patchProfileEntry(files) {
   const re = /love\.system\.openURL\(\s*(['"])(?:https?:\/\/)?(?:025060|690075)\.xyz\/?\1\s*\)/g;
   const matches = s.match(re) ?? [];
   if (matches.length !== 1) {
-    console.warn(`[build-love] button_callbacks.lua (profile entry): expected 1 match, found ${matches.length} (skipped)`);
+    console.warn(`[patch-love] button_callbacks.lua (profile entry): expected 1 match, found ${matches.length} (skipped)`);
     return;
   }
   files[name] = s.replace(re, "love.system.openURL('web-balatro:profile:')");
@@ -291,7 +291,7 @@ function patchGameLanguages(files) {
   const zhTwLine = `            ['zh_TW'] = {font = 3, label = "繁體中文", key = 'zh_TW', beta = nil, button = "意見回饋", warning = {'這個語言目前尚為Beta版本。請幫助我們改善翻譯品質，','點擊”意見回饋” 來提供你的意見。', "再按一下即可確認"}},\n`;
 
   if (!s.includes(enLine) || !s.includes(zhCnLine)) {
-    console.warn('[build-love] game.lua: 15-language block not found (skipped)');
+    console.warn('[patch-love] game.lua: 15-language block not found (skipped)');
     return;
   }
   s = replaceOnce(s,
@@ -318,7 +318,7 @@ function patchProfileUi(files) {
 
   const replace = (oldStr, newStr, label) => {
     try { ui = replaceOnce(ui, oldStr, newStr, `UI_definitions.lua (${label})`); }
-    catch { console.warn(`[build-love] UI_definitions.lua (${label}): pattern not found (skipped)`); }
+    catch { console.warn(`[patch-love] UI_definitions.lua (${label}): pattern not found (skipped)`); }
   };
 
   replace(
