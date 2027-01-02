@@ -1,14 +1,28 @@
 // Balatro offline support (service worker).
 // Strategy:
-// - Small shell assets (HTML/CSS/JS/fonts/manifest/icons) are precached at install.
-// - Big game binaries (engine JS/WASM, game.love parts) are runtime-cached on first
-//   successful fetch, so the whole game is available offline after one full online load.
+// - Small shell assets (HTML/CSS/JS/manifest/icons) are precached at install and served
+//   NETWORK-FIRST afterwards: online users always get the latest code on a plain reload,
+//   offline users fall back to the cached copy.
+// - Big game binaries (engine JS/WASM, game.love parts, fonts) are runtime-cached on first
+//   successful fetch and served cache-first, so the whole game is available offline after
+//   one full online load without re-downloading tens of megabytes.
 // - Navigation requests go network-first and fall back to the cached index.html offline.
 // - /api/* is never cached; the game front end already degrades gracefully when offline.
-// - Bump VERSION whenever shipped assets change, so clients refresh on the next visit.
+// - VERSION only needs a bump when the big binaries change (their URLs are cache keys);
+//   small assets refresh themselves through the network-first strategy.
 var VERSION = 'v1';
 var CACHE = 'balatro-offline-' + VERSION;
 var API_PREFIX = '/api/';
+// Big binaries stay cache-first: tens of megabytes that rarely change (bump VERSION when they do).
+// Everything else (HTML/CSS/JS, admin panel, manifest, icons) goes network-first.
+var BIG_PREFIXES = ['/game/love/', '/game/engine/', '/shared/fonts/'];
+var BIG_RE = /\.(wasm|love|png|jpe?g|gif|webp|avif|ttf|otf|woff2?|mp3|ogg|wav)$/i;
+function isBigAsset(url) {
+  for (var i = 0; i < BIG_PREFIXES.length; i++) {
+    if (url.pathname.indexOf(BIG_PREFIXES[i]) === 0) return true;
+  }
+  return BIG_RE.test(url.pathname);
+}
 var SHELL = [
   "/",
   "/index.html",
@@ -78,14 +92,34 @@ self.addEventListener('fetch', function (event) {
     return;
   }
 
-  event.respondWith(
-    caches.open(CACHE).then(function (cache) {
-      return cache.match(req).then(function (hit) {
-        if (hit) return hit;
-        return fetch(req).then(function (res) {
-          if (res && res.ok && res.type === 'basic') cache.put(req, res.clone());
-          return res;
+  if (isBigAsset(url)) {
+    // cache-first: huge binaries stay offline-friendly and stable across deploys
+    event.respondWith(
+      caches.open(CACHE).then(function (cache) {
+        return cache.match(req).then(function (hit) {
+          if (hit) return hit;
+          return fetch(req).then(function (res) {
+            if (res && res.ok && res.type === 'basic') cache.put(req, res.clone());
+            return res;
+          });
         });
+      })
+    );
+    return;
+  }
+
+  // small shell asset: network-first so a plain reload always ships the latest code;
+  // the cache is updated in the background and used when offline
+  event.respondWith(
+    fetch(req).then(function (res) {
+      if (res && res.ok && res.type === 'basic') {
+        var copy = res.clone();
+        caches.open(CACHE).then(function (cache) { cache.put(req, copy); });
+      }
+      return res;
+    }).catch(function () {
+      return caches.open(CACHE).then(function (cache) {
+        return cache.match(req).then(function (hit) { return hit || Response.error(); });
       });
     })
   );

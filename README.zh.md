@@ -222,9 +222,9 @@ docker run -d --name balatro-web -p 3000:3000 \
 `public/sw.js` + `public/manifest.webmanifest` 让游戏可安装、可离线游玩：
 
 1. `game/js/sw-register.js` 只在安全上下文注册 Service Worker（HTTPS，开发时 `localhost` 也可以）。局域网纯 HTTP（`http://192.168.x.x:3000`）无法注册，游戏照常在线游玩。
-2. Service Worker 在 install 时预缓存小体积外壳（HTML/CSS/JS/字体/manifest/图标），大文件（引擎 JS/WASM、`game.love*`）首次请求时运行时缓存；完整在线加载一次后即可离线冷启动。
+2. Service Worker 在 install 时预缓存小体积外壳（HTML/CSS/JS/manifest/图标）；此后小文件走**网络优先**——普通刷新总是拿到最新代码，缓存只作离线回退；大文件（引擎 JS/WASM、`game.love*`、字体）首次请求时运行时缓存并缓存优先，完整在线加载一次后即可离线冷启动，无需反复下载几十 MB。
 3. 页面导航网络优先、离线回退到缓存的 `index.html`；`/api/*` 永不缓存——离线时走前端既有降级（`nosync`，存档留在浏览器 IndexedDB）。
-4. 更新资源后需手动递增 `sw.js` 的 `VERSION`，客户端下次访问才会刷新缓存（引擎已自带 `?v=<sha>` 版本参数，love 包更换会自动走新 URL）。
+4. `sw.js` 的 `VERSION` 只在大文件变化时需要递增（它们的 URL 就是缓存键）；小文件靠网络优先策略自行刷新（引擎已自带 `?v=<sha>` 版本参数，love 包更换会自动走新 URL）。
 5. 注意：iOS Safari 未「添加到主屏幕」约 7 天会清网站存储；首访需下载约 45 MB。
 
 ## 开发与约定

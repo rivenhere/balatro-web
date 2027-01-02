@@ -264,9 +264,9 @@ The save management dialog lists all four server slots with `updated_at` / write
 `public/sw.js` + `public/manifest.webmanifest` make the game installable and playable offline:
 
 1. `game/js/sw-register.js` registers the service worker on secure contexts only (HTTPS, or `localhost` for dev). Plain-HTTP LAN deployments (`http://192.168.x.x:3000`) cannot register; the game keeps working online as before.
-2. The service worker precaches the small shell (HTML/CSS/JS/fonts/manifest/icons) at install and runtime-caches the big binaries (engine JS/WASM, `game.love*`) on first fetch, so after one full online load the game cold-starts offline.
+2. The service worker precaches the small shell (HTML/CSS/JS/manifest/icons) at install; afterwards small assets are served **network-first** (a plain reload always ships the latest code, the cache is the offline fallback), while the big binaries (engine JS/WASM, `game.love*`, fonts) are runtime-cached on first fetch and served cache-first, so after one full online load the game cold-starts offline without re-downloading them.
 3. Navigations are network-first with a cached `index.html` fallback; `/api/*` is never cached — the existing front-end degradation applies offline (`nosync` saves stay in the browser's IndexedDB).
-4. `sw.js` `VERSION` must be bumped whenever shipped assets change so clients refresh their cache on the next visit (the engine already version-busts `game.love*` with `?v=<sha>`).
+4. `sw.js` `VERSION` only needs a bump when the big binaries change (their URLs are the cache keys); small assets refresh themselves through the network-first strategy (the engine already version-busts `game.love*` with `?v=<sha>`).
 5. Caveats: iOS Safari purges website storage after ~7 days unless the game is added to the home screen; first load downloads ~45 MB.
 
 ## Development & conventions
