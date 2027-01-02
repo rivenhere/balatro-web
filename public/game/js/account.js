@@ -346,14 +346,9 @@ function renderAccount(status, notice) {
       '<span class="pf-key">' + esc(t('pf.uid')) + '</span><span class="pf-val pf-mono">' + esc(acc.uid) + '</span>' +
       '<span class="pf-key">' + esc(t('pf.emailLabel')) + '</span><span class="pf-val pf-editable" id="pf-email-val" data-pf-edit="email"' + editTip + '>' +
         esc(acc.email || '—') + '<span class="pf-edit-btn">' + ICON_PEN + '</span></span>' +
-    '</div>' +
-    '<div class="pf-note">' + esc(t('pf.usernameNote')) + '</div>' +
-    '<div class="pf-note">' + esc(t('pf.boardNick')) + '</div>';
+    '</div>';
   if (notice) {
     html += '<div class="pf-note pf-ok">' + esc(notice) + '</div>';
-  }
-  if (ownerAccount) {
-    html += '<div class="pf-note">' + esc(t('pf.ownerNoDelete')) + '</div>';
   }
   if (purge) {
     html +=
