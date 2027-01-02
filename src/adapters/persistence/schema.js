@@ -125,7 +125,6 @@ CREATE TABLE IF NOT EXISTS tickets (
 );
 CREATE INDEX IF NOT EXISTS idx_tickets_uid ON tickets(uid);
 CREATE INDEX IF NOT EXISTS idx_tickets_guest_cid ON tickets(guest_cid);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_tickets_code_hash ON tickets(code_hash) WHERE code_hash IS NOT NULL;
 -- One-time email password-reset codes (SHA256 of the normalized code; never stored in the clear)
 CREATE TABLE IF NOT EXISTS password_resets (
   code_hash TEXT PRIMARY KEY,

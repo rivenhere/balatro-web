@@ -3,8 +3,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, test } from 'bun:test';
+import { Database } from 'bun:sqlite';
 
 import { createApplication } from '../src/main.js';
+import { SqliteDatabase } from '../src/adapters/persistence/sqlite/sqlite-database.js';
+import { SqliteTicketRepository } from '../src/adapters/persistence/sqlite/sqlite-ticket-repository.js';
 import { normalizeTicketCode } from '../src/domain/ticket.js';
 import { submitTicket } from '../src/application/use-cases/submit-ticket.js';
 import { viewTicketByCode } from '../src/application/use-cases/view-ticket-by-code.js';
@@ -183,5 +186,58 @@ describe('ticket lookup code over HTTP', () => {
     assert.equal(accTicket.status, 201);
     assert.equal((await call('POST', '/api/local/tickets/view', { json: { code: accTicket.json.code, username: '' } })).status, 400);
     assert.equal((await call('POST', '/api/local/tickets/view', { json: { code: accTicket.json.code, username: 'player1' } })).status, 200);
+  });
+});
+
+describe('legacy database migration: tickets.code_hash', () => {
+  test('opens an existing database whose tickets table predates code_hash', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'balatro-ticket-migrate-'));
+    const file = path.join(dir, 'balatro.db');
+    try {
+      const raw = new Database(file);
+      raw.exec(`
+        CREATE TABLE tickets (
+          id TEXT PRIMARY KEY,
+          uid TEXT,
+          guest_cid TEXT,
+          name TEXT NOT NULL,
+          email TEXT,
+          message TEXT NOT NULL,
+          reply TEXT,
+          created_at TEXT NOT NULL,
+          replied_at TEXT,
+          read_at TEXT
+        );
+        INSERT INTO tickets(id, uid, guest_cid, name, email, message, reply, created_at, replied_at, read_at)
+          VALUES ('old-1', NULL, 'bal-old', 'Old', NULL, 'Legacy question', 'Legacy reply', '2026-12-01', '2026-12-02', NULL);
+      `);
+      raw.close();
+
+      const db = new SqliteDatabase(file);
+      try {
+        const cols = db.prepare('PRAGMA table_info(tickets)').all().map((col) => col.name);
+        assert.equal(cols.includes('code_hash'), true);
+        const indexes = db.prepare("PRAGMA index_list(tickets)").all().map((row) => row.name);
+        assert.equal(indexes.includes('idx_tickets_code_hash'), true);
+        const tickets = new SqliteTicketRepository({ db });
+        const legacy = tickets.findById('old-1');
+        assert.equal(legacy.message, 'Legacy question');
+        assert.equal(legacy.reply, 'Legacy reply');
+        assert.equal(tickets.findByCodeHash('missing'), null);
+      } finally {
+        db.close();
+      }
+
+      // reopening is idempotent
+      const again = new SqliteDatabase(file);
+      try {
+        const cols = again.prepare('PRAGMA table_info(tickets)').all().map((col) => col.name);
+        assert.equal(cols.filter((name) => name === 'code_hash').length, 1);
+      } finally {
+        again.close();
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
