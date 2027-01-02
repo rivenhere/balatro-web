@@ -487,14 +487,37 @@ function loadOnlineBoard() {
     });
 }
 
+// With no local server detected, neither the local PK board nor the proxied online board is
+// reachable — hide all board UI and show a single dismissible notice (mirrors the personal center).
+function setLbNoServer(noServer) {
+  var ids = ['lb-tabs', 'lb-subtabs', 'lb-name-row', 'lb-online-row', 'lb-cheat-note', 'lb-me'];
+  for (var i = 0; i < ids.length; i++) {
+    var el = document.getElementById(ids[i]);
+    if (el) el.hidden = noServer;
+  }
+  var list = document.getElementById('lb-list');
+  if (!list) return;
+  if (noServer) {
+    list.innerHTML = '<div class="lb-empty"></div>';
+    list.firstChild.textContent = t('pf.noServer');
+  } else {
+    list.innerHTML = '';
+  }
+}
+
 function openLeaderboard() {
   ensureLeaderboardUI();
   var bd = document.getElementById('lb-backdrop');
   var nameInput = document.getElementById('lb-name');
   nameInput.value = getLbName();
   bd.classList.add('show');
-  updateCheatNote();
   getLocalBoardReady().then(function (ok) {
+    if (!ok) {
+      setLbNoServer(true);
+      return;
+    }
+    setLbNoServer(false);
+    updateCheatNote();
     syncLocalTab(ok);
     loadLbTab();
   });
